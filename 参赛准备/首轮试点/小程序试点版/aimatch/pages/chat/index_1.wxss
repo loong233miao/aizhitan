@@ -1,0 +1,281 @@
+.chat {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+/* 顶部需求上下文条：聊的是哪条需求 */
+.ctx {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  background: #fff;
+  padding: 20rpx 30rpx;
+  border-bottom: 1rpx solid var(--line);
+}
+.ctx:active {
+  background: #FAFBFC;
+}
+.ctx__t {
+  flex: 1;
+  min-width: 0;
+  font-size: 25rpx;
+  color: var(--t2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ctx__b {
+  flex-shrink: 0;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: var(--price);
+  margin-left: 16rpx;
+}
+.ctx__arw {
+  margin-left: 14rpx;
+  width: 12rpx;
+  height: 12rpx;
+}
+
+/* 消息区 */
+.scroll {
+  flex: 1;
+  height: 0;
+}
+/* 消息少的时候贴在底部，不顶着顶端往下排 */
+.msg-wrap {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-top: 8rpx;
+}
+.chat-empty {
+  text-align: center;
+  font-size: 24rpx;
+  color: #BFC4CC;
+  padding: 72rpx 0 24rpx;
+}
+.msg-time {
+  text-align: center;
+  font-size: 22rpx;
+  color: #BFC4CC;
+  margin: 24rpx 0 28rpx;
+}
+.msg {
+  display: flex;
+  align-items: flex-start;
+  padding: 0 28rpx;
+  margin-bottom: 28rpx;
+}
+.msg--me {
+  flex-direction: row-reverse;
+}
+.msg__ava {
+  width: 64rpx;
+  height: 64rpx;
+  font-size: 24rpx;
+}
+.bubble {
+  max-width: 470rpx;
+  margin: 0 16rpx;
+  padding: 18rpx 24rpx;
+  border-radius: 20rpx;
+  font-size: 27rpx;
+  line-height: 1.6;
+  background: #fff;
+  word-break: break-all;
+}
+.msg--me .bubble {
+  background: var(--brand);
+  color: #fff;
+}
+.scroll-pad {
+  height: 24rpx;
+}
+
+/* 案例卡（聊天里） */
+.ccard {
+  width: 480rpx;
+  margin: 0 16rpx;
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 22rpx 24rpx;
+}
+.msg--me .ccard {
+  background: #EEF3FF;
+}
+.ccard__hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+.ccard__tag {
+  font-size: 21rpx;
+  color: var(--brand);
+  background: #E6EDFF;
+  padding: 5rpx 12rpx;
+  border-radius: 6rpx;
+}
+.msg--me .ccard__tag {
+  background: #DDE7FF;
+}
+.ccard__t {
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.ccard__m {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: var(--price);
+  font-weight: 500;
+  line-height: 1.5;
+}
+.ccard__w {
+  margin-top: 10rpx;
+  font-size: 23rpx;
+  color: #4B5563;
+  line-height: 1.6;
+}
+.ccard__k {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: var(--t3);
+  line-height: 1.6;
+}
+.ccard__p {
+  margin-top: 10rpx;
+  padding-top: 10rpx;
+  border-top: 1rpx solid #EDEFF3;
+  font-size: 22rpx;
+  color: var(--t3);
+  line-height: 1.6;
+}
+
+/* 试测卡 */
+.tcard {
+  width: 480rpx;
+  margin: 0 16rpx;
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 22rpx 24rpx;
+  border: 2rpx solid #E9EDF5;
+}
+.msg--me .tcard {
+  background: #F7FAFF;
+  border-color: #D7E2FF;
+}
+.tcard__hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 14rpx;
+  border-bottom: 1rpx solid #F0F2F6;
+}
+.tcard__tag {
+  font-size: 25rpx;
+  font-weight: 600;
+}
+.tcard__s {
+  font-size: 22rpx;
+  color: var(--brand);
+}
+.tcard__row {
+  display: flex;
+  padding-top: 12rpx;
+  font-size: 24rpx;
+}
+.tcard__k {
+  width: 72rpx;
+  flex-shrink: 0;
+  color: var(--t3);
+}
+.tcard__v {
+  flex: 1;
+  color: #3B4048;
+}
+.tcard__acts {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+.tcard__btn {
+  flex: 1;
+  height: 66rpx;
+  border-radius: 10rpx;
+  background: var(--brand);
+  color: #fff;
+  font-size: 25rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tcard__btn--ghost {
+  background: #F2F3F5;
+  color: var(--t2);
+}
+
+/* 快捷短语 */
+.quick {
+  flex-shrink: 0;
+  display: flex;
+  gap: 16rpx;
+  padding: 0 28rpx 18rpx;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.quick__i {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  color: var(--brand);
+  background: var(--brand-weak);
+  padding: 12rpx 22rpx;
+  border-radius: 28rpx;
+}
+.quick__i--act {
+  color: #fff;
+  background: var(--brand);
+}
+
+/* 输入区 */
+.composer {
+  flex-shrink: 0;
+  background: #F7F8FA;
+  border-top: 1rpx solid var(--line);
+  padding: 14rpx 24rpx;
+  padding-bottom: calc(14rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(14rpx + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+}
+.composer__input {
+  flex: 1;
+  min-width: 0;
+  height: 72rpx;
+  background: #fff;
+  border-radius: 36rpx;
+  padding: 0 28rpx;
+  font-size: 27rpx;
+}
+.composer__ph {
+  color: #A8ADB5;
+}
+.composer__send {
+  flex-shrink: 0;
+  height: 72rpx;
+  padding: 0 30rpx;
+  margin-left: 16rpx;
+  border-radius: 36rpx;
+  background: #DDE1E8;
+  color: #fff;
+  font-size: 27rpx;
+  display: flex;
+  align-items: center;
+}
+.composer__send--on {
+  background: var(--brand);
+}

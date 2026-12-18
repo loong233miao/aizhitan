@@ -1,0 +1,73 @@
+<view class="topbar" style="padding-top:{{statusBarHeight}}px">
+  <view class="topbar__row" style="height:{{navHeight}}px; padding-right:{{navRightGap}}px">
+    <view class="searchbar__box">
+      <view class="ico-search"></view>
+      <input
+        class="searchbar__input"
+        value="{{kw}}"
+        placeholder="搜技术、做过什么项目"
+        placeholder-class="searchbar__ph"
+        confirm-type="search"
+        bindinput="onSearch"
+      />
+      <view wx:if="{{kw}}" class="searchbar__clear" bindtap="onClear">×</view>
+    </view>
+  </view>
+</view>
+
+<view class="body" style="padding-top:{{navTotal}}px">
+  <view class="chips" style="top:{{navTotal}}px">
+    <view class="chips__inner">
+      <view
+        wx:for="{{filters}}"
+        wx:key="key"
+        class="chip {{fkey === item.key ? 'chip--on' : ''}}"
+        data-k="{{item.key}}"
+        bindtap="onFilter"
+      >{{item.label}}</view>
+    </view>
+  </view>
+
+  <view wx:if="{{ready}}" class="mode-note" bindtap="onIdentity">{{online ? '双机联调' : '本机演示'}} · {{isClient ? '企业方' : '服务方'}}{{online ? '' : '　切换身份 ›'}}</view>
+  <view wx:if="{{ready && list.length === 0}}" class="empty">
+    <view class="empty__t">没有符合条件的人</view>
+    <view class="empty__d">换个技术标签再试</view>
+  </view>
+
+  <view
+    wx:for="{{list}}"
+    wx:key="id"
+    class="pcard"
+    data-id="{{item.id}}"
+    bindtap="onOpen"
+  >
+    <view class="pcard__ava" style="background:{{item.avaBg}}">{{item.initial}}</view>
+    <view class="pcard__main">
+      <view class="pcard__line">
+        <text class="pcard__name">{{item.name}}</text>
+        <text class="pcard__role">{{item.role}}</text>
+        <text class="pcard__price">{{item.price}}</text>
+      </view>
+      <view class="pcard__org">{{item.org}} · {{item.years}}</view>
+
+      <view wx:if="{{item.leadCase}}" class="pcase">
+        <view class="pcase__hd">
+          <text class="pcase__tag">做过</text>
+          <text class="badge {{item.leadCase.resultClass}}">{{item.leadCase.resultLabel}}</text>
+        </view>
+        <view class="pcase__t">{{item.leadCase.title}}</view>
+        <view class="pcase__m">{{item.leadCase.metric}}</view>
+      </view>
+
+      <view class="pcard__tags">
+        <view wx:for="{{item.techLabels}}" wx:for-item="t" wx:for-index="i" wx:key="*this" class="{{i === 0 ? 'tag tag--brand' : 'tag'}}">{{t}}</view>
+        <view wx:if="{{item.visible}}" class="tag tag--green">本周可接单</view>
+      </view>
+
+      <view class="pcard__go">
+        <text>案例 {{item.caseCount}} 个</text>
+        <text class="pcard__more">{{item.caseCount ? '查看案例' : '查看主页'}}<view class="arw"></view></text>
+      </view>
+    </view>
+  </view>
+</view>

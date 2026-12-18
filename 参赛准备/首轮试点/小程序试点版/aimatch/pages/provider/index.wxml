@@ -1,0 +1,100 @@
+<view wx:if="{{p}}">
+  <view class="phd">
+    <view class="phd__ava" style="background:{{p.avaBg}}">{{p.initial}}</view>
+    <view class="phd__main">
+      <view class="phd__name">{{p.name}}</view>
+      <view class="phd__role">{{p.role}} · {{p.years}}</view>
+      <view class="phd__org">{{p.org}}</view>
+    </view>
+    <view class="phd__price">{{p.price}}</view>
+  </view>
+
+  <view class="strip">
+    <view class="strip__i">
+      <text class="strip__n">{{p.caseCount}}</text>
+      <text class="strip__l">案例</text>
+    </view>
+    <view class="strip__i">
+      <text class="strip__n">{{p.visible ? '本周' : '排期中'}}</text>
+      <text class="strip__l">接单状态</text>
+    </view>
+    <view class="strip__i">
+      <text class="strip__n">{{p.active}}</text>
+      <text class="strip__l">活跃</text>
+    </view>
+  </view>
+
+  <view class="blk">
+    <view class="blk__t">能做什么</view>
+    <view wx:if="{{p.city}}" class="blk__p">服务地：{{p.city}}<text wx:if="{{p.canVisit}}"> · 可到厂面谈</text></view>
+    <view class="tgrp">
+      <text class="tgrp__k">技术</text>
+      <view class="tgrp__v">
+        <view wx:for="{{p.techLabels}}" wx:for-item="t" wx:key="*this" class="tag tag--brand">{{t}}</view>
+      </view>
+    </view>
+    <view class="tgrp">
+      <text class="tgrp__k">场景</text>
+      <view class="tgrp__v">
+        <view wx:for="{{p.sceneLabels}}" wx:for-item="t" wx:key="*this" class="tag">{{t}}</view>
+      </view>
+    </view>
+    <view class="tgrp">
+      <text class="tgrp__k">交付</text>
+      <view class="tgrp__v">
+        <view wx:for="{{p.provisionLabels}}" wx:for-item="t" wx:key="*this" class="tag tag--soft">{{t}}</view>
+      </view>
+    </view>
+    <view class="blk__p">{{p.exp}}</view>
+  </view>
+
+  <view class="blk">
+    <view class="blk__t">做过的项目</view>
+    <view wx:if="{{p.cases.length === 0}}" class="empty empty--sm">
+      <view class="empty__t">还没传案例</view>
+      <view class="empty__d">可以先聊项目细节，约一次小样试做</view>
+    </view>
+    <view wx:for="{{p.cases}}" wx:key="id" class="pickcard">
+      <view class="pickcard__top">
+        <text class="pickcard__t">{{item.title}}</text>
+        <text class="badge {{item.resultClass}}">{{item.resultLabel}}</text>
+      </view>
+      <view class="pickcard__m">{{item.metric}}</view>
+      <view class="pickcard__w">{{item.what}}</view>
+      <view class="pickcard__k">负责部分：{{item.mine}}</view>
+      <view wx:if="{{item.proof}}" class="pickcard__k">可提供：{{item.proof}}</view>
+      <view class="pickcard__tags">
+        <view wx:for="{{item.sceneLabels}}" wx:for-item="t" wx:key="*this" class="tag">{{t}}</view>
+      </view>
+    </view>
+  </view>
+</view>
+
+<view class="cta" wx:if="{{isClient || own}}">
+  <view wx:if="{{isClient}}" class="cta__btn" bindtap="onContact">发送需求并沟通</view>
+  <view wx:else class="cta__btn" bindtap="onAddCase">添加项目案例</view>
+</view>
+
+<view wx:if="{{sheetShow}}" class="mask" bindtap="closeSheet"></view>
+<view wx:if="{{sheetShow}}" class="sheet" catchtap="noop">
+  <view class="sheet__hd">
+    <text class="sheet__t">发哪条需求给 {{p.name}}</text>
+    <text class="sheet__x" bindtap="closeSheet">关闭</text>
+  </view>
+  <scroll-view class="sheet__body" scroll-y>
+    <view class="sheet__hint">他会在消息里收到这条需求，直接回你。</view>
+    <view
+      wx:for="{{myNeeds}}"
+      wx:key="id"
+      class="needpick {{pickedId === item.id ? 'needpick--on' : ''}}"
+      data-id="{{item.id}}"
+      bindtap="onPickNeed"
+    >
+      <view class="needpick__t">{{item.title}}</view>
+      <view class="needpick__m">{{item.budget}} · {{item.code}} · {{item.sceneLabels[0]}}</view>
+    </view>
+  </scroll-view>
+  <view class="sheet__ft">
+    <view class="sheet__ok" bindtap="onSend">发送并进入沟通</view>
+  </view>
+</view>

@@ -1,0 +1,126 @@
+<view class="topbar" style="padding-top:{{statusBarHeight}}px">
+  <view class="topbar__row" style="height:{{navHeight}}px; padding-right:{{navRightGap}}px">
+    <view class="searchbar__box">
+      <view class="ico-search"></view>
+      <input
+        class="searchbar__input"
+        value="{{kw}}"
+        placeholder="搜场景、技术、企业"
+        placeholder-class="searchbar__ph"
+        confirm-type="search"
+        bindinput="onSearch"
+      />
+      <view wx:if="{{kw}}" class="searchbar__clear" bindtap="onClear">×</view>
+    </view>
+    <view class="searchbar__filter" bindtap="openSheet">
+      <text>筛选</text>
+      <text wx:if="{{selCount}}" class="filter__n">{{selCount}}</text>
+      <view class="caret"></view>
+    </view>
+  </view>
+</view>
+
+<view class="body" style="padding-top:{{navTotal}}px">
+  <view class="chips" style="top:{{navTotal}}px">
+    <view class="chips__inner">
+      <view
+        wx:for="{{filters}}"
+        wx:key="key"
+        class="chip {{fkey === item.key ? 'chip--on' : ''}}"
+        data-k="{{item.key}}"
+        bindtap="onFilter"
+      >{{item.label}}</view>
+    </view>
+  </view>
+
+  <view wx:if="{{selChips.length > 0}}" class="selbar">
+    <view
+      wx:for="{{selChips}}"
+      wx:key="value"
+      class="selbar__i"
+      data-g="{{item.group}}"
+      data-v="{{item.value}}"
+      bindtap="onRemoveSel"
+    >
+      <text>{{item.label}}</text>
+      <text class="selbar__x">×</text>
+    </view>
+  </view>
+
+  <view wx:if="{{ready}}" class="mode-note" bindtap="onIdentity">{{online ? '双机联调' : '本机演示'}} · {{isClient ? '企业方' : '服务方'}}{{online ? '' : '　切换身份 ›'}}</view>
+  <view wx:if="{{ready && list.length === 0}}" class="empty">
+    <view class="empty__t">没有符合条件的需求</view>
+    <view class="empty__d">去掉一两个标签再试，或者自己发一条</view>
+  </view>
+
+  <view
+    wx:for="{{list}}"
+    wx:key="id"
+    class="card card--tap"
+    data-id="{{item.id}}"
+    bindtap="onOpen"
+  >
+    <view class="card__top">
+      <view class="card__title">{{item.title}}</view>
+      <view class="card__price">{{item.budget}}</view>
+    </view>
+    <view class="card__tags">
+      <view class="tag tag--brand">{{item.sceneLabels[0]}}</view>
+      <view wx:for="{{item.techLabels}}" wx:for-item="t" wx:key="*this" class="tag">{{t}}</view>
+      <view wx:for="{{item.provisionLabels}}" wx:for-item="p" wx:key="*this" class="tag tag--soft">{{p}}</view>
+      <view wx:if="{{item.is_mine}}" class="tag tag--green">我发的</view>
+      <view wx:if="{{!item.isOpen}}" class="tag">已结束</view>
+    </view>
+    <view class="card__co">
+      <text
+        class="card__co-b"
+        catchtap="onCompany"
+        data-cid="{{item.company_id}}"
+      >{{item.company}}</text>
+      <text> · {{item.company_size}}</text>
+      <text wx:if="{{item.city}}"> · {{item.city}}</text>
+      <text class="card__code">{{item.code}}</text>
+    </view>
+    <view class="card__foot">
+      <view class="ava" style="background:{{item.pubBg}}">{{item.publisher.initial}}</view>
+      <text class="card__who">{{item.publisher.name}} · {{item.publisher.title}}</text>
+      <view class="dot"></view>
+      <text class="card__who">{{item.timeText}}</text>
+      <text wx:if="{{item.chatting > 0}}" class="card__active">{{item.chatting}} 人在聊</text>
+      <view class="card__fav {{item.isFav ? 'card__fav--on' : ''}}" catchtap="onFav" data-id="{{item.id}}">{{item.isFav ? '★' : '☆'}}</view>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{isClient}}" class="fab" bindtap="onPublish">
+  <view class="fab__plus"></view>
+  <text class="fab__t">发需求</text>
+</view>
+
+<view wx:if="{{sheetShow}}" class="mask" bindtap="closeSheet"></view>
+<view wx:if="{{sheetShow}}" class="sheet" catchtap="noop">
+  <view class="sheet__hd">
+    <text class="sheet__t">按标签筛选</text>
+    <text class="sheet__x" bindtap="closeSheet">关闭</text>
+  </view>
+  <scroll-view class="sheet__body" scroll-y>
+    <view wx:for="{{groups}}" wx:for-item="g" wx:key="key" class="grp">
+      <view class="grp__t">{{g.label}}</view>
+      <view class="grp__list">
+        <view
+          wx:for="{{g.list}}"
+          wx:for-item="o"
+          wx:key="value"
+          class="pick {{o.on ? 'pick--on' : ''}}"
+          data-g="{{g.key}}"
+          data-v="{{o.value}}"
+          bindtap="onPick"
+        >{{o.label}}</view>
+      </view>
+    </view>
+  </scroll-view>
+  <view class="sheet__ft">
+    <view class="sheet__reset" bindtap="onResetDraft">重置</view>
+    <view class="sheet__ok" bindtap="onApply">确定</view>
+  </view>
+</view>

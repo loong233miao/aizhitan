@@ -1,0 +1,138 @@
+page {
+  padding-bottom: 60rpx;
+}
+
+/* 企业头 */
+.chd {
+  display: flex;
+  align-items: center;
+  background: #fff;
+  padding: 34rpx 32rpx 30rpx;
+}
+.chd__logo {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 16rpx;
+  background: linear-gradient(135deg, #EAEFFF, #C9D6FF);
+  color: var(--brand);
+  font-size: 40rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.chd__main {
+  flex: 1;
+  min-width: 0;
+  margin-left: 22rpx;
+}
+.chd__name {
+  font-size: 34rpx;
+  font-weight: 600;
+}
+.chd__meta {
+  margin-top: 8rpx;
+  font-size: 23rpx;
+  color: var(--t3);
+}
+.vbadge {
+  flex-shrink: 0;
+  font-size: 21rpx;
+  color: #12855B;
+  background: #E8F7EE;
+  padding: 6rpx 14rpx;
+  border-radius: 6rpx;
+}
+
+/* 区块 */
+.blk {
+  background: #fff;
+  margin-top: 16rpx;
+  padding: 30rpx 32rpx 34rpx;
+}
+.blk__t {
+  font-size: 26rpx;
+  font-weight: 600;
+  margin-bottom: 20rpx;
+  display: flex;
+  align-items: center;
+}
+.blk__t::before {
+  content: '';
+  width: 6rpx;
+  height: 24rpx;
+  background: var(--brand);
+  border-radius: 4rpx;
+  margin-right: 12rpx;
+}
+.blk__p {
+  font-size: 26rpx;
+  color: #4B5563;
+  line-height: 1.75;
+}
+
+/* 发布人 */
+.pub {
+  display: flex;
+  align-items: center;
+}
+.pub__main {
+  margin-left: 16rpx;
+}
+.pub__n {
+  display: block;
+  font-size: 26rpx;
+  color: #3B4048;
+}
+.pub__m {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--t3);
+}
+
+/* 在招项目行 */
+.nrow {
+  padding: 22rpx 0;
+  border-top: 1rpx solid #F5F6F8;
+}
+.nrow:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.nrow:active {
+  background: #FAFBFC;
+}
+.nrow__top {
+  display: flex;
+  align-items: baseline;
+}
+.nrow__t {
+  flex: 1;
+  font-size: 28rpx;
+  font-weight: 500;
+  line-height: 1.4;
+  padding-right: 16rpx;
+}
+.nrow__p {
+  flex-shrink: 0;
+  font-size: 27rpx;
+  font-weight: 600;
+  color: var(--price);
+}
+.nrow__tags {
+  display: flex;
+  align-items: center;
+  margin-top: 12rpx;
+}
+.nrow__code {
+  margin-left: 12rpx;
+  font-size: 21rpx;
+  color: #C2C7CF;
+}
+.nrow__m {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: var(--t3);
+}

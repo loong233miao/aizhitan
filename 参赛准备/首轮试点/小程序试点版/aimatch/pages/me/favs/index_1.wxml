@@ -1,0 +1,32 @@
+<view wx:if="{{list.length === 0}}" class="empty">
+  <view class="empty__t">还没有收藏的项目</view>
+  <view class="empty__d">在需求列表点右侧的星号就能收藏</view>
+  <view class="empty__btn" bindtap="onBrowse">去看需求</view>
+</view>
+
+<view
+  wx:for="{{list}}"
+  wx:key="id"
+  class="card card--tap"
+  data-id="{{item.id}}"
+  bindtap="onOpen"
+>
+  <view class="card__top">
+    <view class="card__title">{{item.title}}</view>
+    <view class="card__price">{{item.budget}}</view>
+  </view>
+  <view class="card__tags">
+    <view class="tag tag--brand">{{item.sceneLabels[0]}}</view>
+    <view wx:for="{{item.provisionLabels}}" wx:for-item="p" wx:key="*this" class="tag tag--soft">{{p}}</view>
+  </view>
+  <view class="card__co">
+    <text class="card__co-b">{{item.company}}</text>
+    <text> · {{item.company_size}}</text>
+    <text class="card__code">{{item.code}}</text>
+  </view>
+  <view class="card__foot">
+    <text class="card__who">{{item.publisher.name}} · {{item.timeText}}</text>
+    <text wx:if="{{item.chatting > 0}}" class="card__active">{{item.chatting}} 人在聊</text>
+    <view class="fav__del" catchtap="onRemove" data-id="{{item.id}}">★</view>
+  </view>
+</view>

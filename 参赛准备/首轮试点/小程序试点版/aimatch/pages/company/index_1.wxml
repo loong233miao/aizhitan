@@ -1,0 +1,53 @@
+<view wx:if="{{co}}">
+  <view class="chd">
+    <view class="chd__logo">{{co.publisher.initial}}</view>
+    <view class="chd__main">
+      <view class="chd__name">{{co.name}}</view>
+      <view class="chd__meta">{{co.industryLabel}} · {{co.size}}<text wx:if="{{co.city}}"> · {{co.city}}</text></view>
+    </view>
+    <view wx:if="{{co.verified}}" class="vbadge">已认证</view>
+  </view>
+
+  <view class="blk">
+    <view class="blk__t">企业简介</view>
+    <view class="blk__p">{{co.intro}}</view>
+  </view>
+
+  <view class="blk">
+    <view class="blk__t">发布人</view>
+    <view class="pub">
+      <view class="ava" style="background:{{co.pubBg}}">{{co.publisher.initial}}</view>
+      <view class="pub__main">
+        <text class="pub__n">{{co.publisher.name}} · {{co.publisher.title}}</text>
+        <text class="pub__m">{{co.reply}} · {{co.active}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="blk">
+    <view class="blk__t">在招项目 {{co.openCount}}</view>
+
+    <view wx:if="{{co.needs.length === 0}}" class="empty empty--sm">
+      <view class="empty__t">暂时没有在招项目</view>
+      <view class="empty__d">企业把需求结束或下架后会显示在这里</view>
+    </view>
+
+    <view
+      wx:for="{{co.needs}}"
+      wx:key="id"
+      class="nrow"
+      data-id="{{item.id}}"
+      bindtap="onNeed"
+    >
+      <view class="nrow__top">
+        <text class="nrow__t">{{item.title}}</text>
+        <text class="nrow__p">{{item.budget}}</text>
+      </view>
+      <view class="nrow__tags">
+        <text class="tag tag--brand">{{item.sceneLabels[0]}}</text>
+        <text class="nrow__code">{{item.code}}</text>
+      </view>
+      <view class="nrow__m">{{item.start}} · {{item.chatting}} 人在聊</view>
+    </view>
+  </view>
+</view>

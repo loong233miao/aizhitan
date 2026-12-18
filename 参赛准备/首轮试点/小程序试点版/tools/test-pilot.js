@@ -1,0 +1,78 @@
+const assert = require('node:assert/strict')
+const { test, before } = require('node:test')
+const memory = new Map()
+global.wx = {
+  getStorageSync: key => memory.get(key),
+  setStorageSync: (key, value) => memory.set(key, structuredClone(value)),
+  showToast: () => {}
+}
+const store = require('../aimatch/utils/store')
+const search = require('../aimatch/utils/search')
+const switchTo = role => store.execute('switchRole', { role })
+before(async () => {
+  assert.equal(store.online, false, '仅供本机离线测试')
+  await store.sync()
+})
+
+function list (route, fields) {
+  let page
+  global.Page = options => { page = options }
+  const entry = require.resolve('../aimatch/pages/' + route + '/index.js')
+  delete require.cache[entry]
+  require(entry)
+  page.data = { ...page.data, ready: true, ...fields }
+  page.setData = patch => Object.assign(page.data, patch)
+  page.refresh()
+  return page.data.list.map(item => item.id)
+}
+
+test('短句仍给出五个标签', () => {
+  assert.equal(search.describe('药盒批号漏印').length, 5)
+  assert.ok(list('providers/list', { kw: '药盒批号漏印' }).includes('p1'))
+})
+test('长句按可寄样条件找到同类案例', () => {
+  const result = list('providers/list', { kw: '我们厂的药盒批号偶尔少印一位，想找能先寄样试测的团队' })
+  assert.deepEqual(result.slice().sort(), ['p1', 'p6'])
+})
+test('保留城市、交付方式和未识别的专有词约束', () => {
+  assert.deepEqual(list('providers/list', { kw: '南昌药盒批号漏印可寄样' }), ['p6'])
+  assert.deepEqual(list('providers/list', { kw: '南昌药盒批号漏印需上门' }), [])
+  assert.deepEqual(list('providers/list', { kw: '药盒批号火星材质' }), [])
+  assert.deepEqual(list('providers/list', { kw: '不存在的专有名词' }), [])
+})
+test('双方能从附近列表找到对方，同角色排除自己', async () => {
+  await switchTo('client')
+  assert.ok(list('nearby', { kind: 'providers' }).includes('p1'))
+  assert.ok(!list('nearby', { kind: 'companies' }).includes('co1'))
+  await switchTo('provider')
+  assert.ok(list('nearby', { kind: 'companies' }).includes('co1'))
+  assert.ok(!list('nearby', { kind: 'providers' }).includes('p1'))
+})
+test('单机切换角色：发布、带案例联系、已读回执、邀约、确认、关闭', async () => {
+  await switchTo('client')
+  const proposal = await store.execute('addNeed', {
+    title: '药盒喷码批号漏印复核', industry: 'print', budget: '面议', start: '时间待定',
+    desc: '仅用模拟样品验证药盒喷码批号是否有缺位，先约定复核方法再安排试测。',
+    scenes: ['label_qc'], techs: ['ocr'], provisions: ['sample']
+  })
+  await switchTo('provider')
+  assert.ok(store.getNeeds({ scenes: ['label_qc'] }).some(item => item.id === proposal.id))
+  const thread = await store.execute('withCase', { needId: proposal.id, caseId: 'ca1', note: '先确认判定口径' })
+  const cid = thread.id
+  await switchTo('client')
+  const card = store.getConv(cid).messages.at(-1)
+  assert.equal(card.kind, 'case')
+  await store.execute('markRead', { cid, throughId: card.id })
+  await store.execute('trial', { cid, samples: '模拟合格样和缺位样', date: '待双方确认', criteria: '逐件记录漏检与误检' })
+  await switchTo('provider')
+  const conversation = store.getConv(cid)
+  assert.ok(conversation.messages.find(item => item.id === card.id).read)
+  const invitation = conversation.messages.at(-1)
+  assert.equal(invitation.trial.status, 'pending')
+  await store.execute('answer', { cid, msgId: invitation.id, accept: true })
+  await switchTo('client')
+  assert.equal(store.getConv(cid).stage, 'sample')
+  assert.equal(store.getConv(cid).messages.find(item => item.id === invitation.id).trial.status, 'confirmed')
+  await store.execute('setNeedStatus', { needId: proposal.id, status: 'closed' })
+  assert.ok(!store.getNeeds({}).some(item => item.id === proposal.id))
+})

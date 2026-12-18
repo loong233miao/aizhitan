@@ -1,0 +1,148 @@
+const C = require('../config/constants.js')
+
+// 搜索口语、车间叫法和常见技术说法，映射到少量稳定筛选字段。
+const RULES = [
+  { terms: ['药盒批号', '药品标签', '药品包装', '药盒', '批号', '效期', '漏印', '错印'], groups: { industry: ['print'], scenes: ['label_qc'], techs: ['ocr', 'vision', 'defect'] } },
+  { terms: ['标签机', '彩盒', '包装印刷', '印刷厂', '印刷包装', '印刷', '包装', '标签'], groups: { industry: ['print'], scenes: ['print_qc'] } },
+  { terms: ['PCB焊点', '焊点', 'SMT', 'PCB', '电子装配'], groups: { industry: ['elec'], scenes: ['pcb_qc'], techs: ['vision', 'aoi', 'defect'] } },
+  { terms: ['食品厂', '食品', '封口', '漏气'], groups: { industry: ['food'], scenes: ['seal_qc'], techs: ['vision', 'defect'] } },
+  { terms: ['纺织服装', '布面', '面料', '纺织', '服装'], groups: { industry: ['textile'], scenes: ['fabric_qc'], techs: ['vision', 'defect'] } },
+  { terms: ['精密加工', '尺寸检测', '精密制造', '尺寸', '零件加工'], groups: { industry: ['precision'], techs: ['vision', 'defect'] } },
+  { terms: ['汽车零部件', '汽配', '汽车件'], groups: { industry: ['auto'], techs: ['vision', 'defect'] } },
+  { terms: ['送货单', '采购单', '发票识别', '单据识别', '单据', '票据', '发票'], groups: { scenes: ['doc_extract'], techs: ['ocr', 'workflow'] } },
+  { terms: ['报价核算', '自动报价', '报价', '核价', '成本核算'], groups: { scenes: ['quote'], techs: ['workflow', 'rpa'] } },
+  { terms: ['损耗分析', '车间损耗', '损耗', '废品率'], groups: { scenes: ['loss'], techs: ['timeseries', 'workflow'] } },
+  { terms: ['催回款', '回款跟踪', '催款', '回款'], groups: { scenes: ['payment'], techs: ['workflow', 'rpa'] } },
+  { terms: ['订单排产', '排产', '排单', '生产计划'], groups: { scenes: ['schedule'], techs: ['optimize', 'workflow'] } },
+  { terms: ['设备预警', '故障预警', '设备故障', '停机'], groups: { scenes: ['equip'], techs: ['timeseries'] } },
+  { terms: ['缺料', '库存预警', '仓库库存', '库存', '仓储', '物流'], groups: { industry: ['logistics'], scenes: ['stock'] } },
+  { terms: ['计算机视觉', '机器视觉', '视觉算法', '视觉团队', 'AI视觉', '视觉检测', '工业相机', '摄像头', '相机', '图像识别'], groups: { techs: ['vision'] } },
+  { terms: ['字符识别', '文字识别', '批号识别', '光学识别', 'OCR'], groups: { techs: ['ocr'] } },
+  { terms: ['误检', '漏检', '表面瑕疵', '外观缺陷', '缺陷检测', '瑕疵', '缺陷'], groups: { techs: ['defect'] } },
+  { terms: ['自动光学检测', 'AOI'], groups: { techs: ['aoi'] } },
+  { terms: ['小样本', '样本较少', '少量样本'], groups: { techs: ['fewshot'] } },
+  { terms: ['排产优化', '路径优化', '约束优化'], groups: { techs: ['optimize'] } },
+  { terms: ['异常检测', '趋势预测'], groups: { techs: ['timeseries'] } },
+  { terms: ['知识库问答', '企业知识库', '文档问答', 'RAG'], groups: { techs: ['rag'] } },
+  { terms: ['自动化流程', '工作流', '流程自动化'], groups: { techs: ['workflow'] } },
+  { terms: ['机器人流程自动化', '自动录入', 'RPA'], groups: { techs: ['rpa'] } },
+  { terms: ['ERP对接', 'ERP', 'MES', 'PLC'], groups: { techs: ['mes', 'plc'] } },
+  { terms: ['到厂面谈', '现场实施', '现场落地', '去现场', '上门服务', '到厂', '上门', '现场', '面谈', '上机'], groups: { provisions: ['onsite'] } },
+  { terms: ['远程支持', '远程开发', '远程'], groups: { provisions: ['remote'] } },
+  { terms: ['寄送样品', '样品测试', '试测', '可寄样', '寄样', '样品'], groups: { provisions: ['sample'] } },
+  { terms: ['历史数据', '生产数据', '业务数据'], groups: { provisions: ['data'] } },
+  { terms: ['保密协议', '签NDA', '保密', 'NDA'], groups: { provisions: ['nda'] } },
+  { terms: ['产线改造', '生产线', '产线'], groups: { provisions: ['line'] } }
+]
+
+const CITIES = ['南昌', '长沙', '深圳', '成都', '东莞', '苏州', '上海', '杭州', '广州', '武汉', '南京', '合肥', '郑州', '重庆', '北京', '天津']
+const STOP_WORDS = ['帮我找', '我想要', '有没有', '附近的', '解决方案', '技术人员', '人员', '开发者', '人工智能', '能不能', '能够', '帮忙', '找一个', '做一个', '工人', '工程师', '算法', '团队', '工厂', '企业', '高手', '师傅', '系统', '项目', '需求', '技术', '可以', '附近', '周边', '想找', '想要', '最好', '支持', '而且', '并且', '落地', '去', '想', '需要', '帮我', '我要', '要', '找', '做过', '自动化', 'ai', '开发', '检测', '识别', '一下', '这种', '方面', '方案', '吗', '的', '了', '和', '与', '我', '能', '一个', '人']
+
+function normalize (value) {
+  return String(value || '').toLowerCase().replace(/[\s，。！？、,.!?;；:：_\-]/g, '')
+}
+
+function queryInfo (query) {
+  const normalized = normalize(query)
+  const groups = { industry: [], scenes: [], techs: [], provisions: [], city: [] }
+  const found = []
+
+  RULES.forEach(rule => {
+    const matching = rule.terms.filter(term => normalized.includes(normalize(term)))
+    if (!matching.length) return
+    matching.forEach(term => found.push(normalize(term)))
+    Object.keys(rule.groups).forEach(key => {
+      groups[key] = groups[key].concat(rule.groups[key])
+    })
+  })
+
+  CITIES.forEach(city => {
+    if (normalized.includes(city)) {
+      groups.city.push(city)
+      found.push(city)
+    }
+  })
+
+  let residual = normalized
+  if (groups.scenes.includes('label_qc')) {
+    residual = residual.replace(/(?:漏印|少印|漏掉|少了|漏了)(?:了)?[零一二两三四五六七八九十几\d]+(?:个)?(?:数字|字符|位|码)/g, '')
+  }
+  if (groups.scenes.length) {
+    residual = residual.replace(/我们厂|我们公司|偶尔|有时候|时不时|想先|能先|先做|先(?=试测|寄样)/g, '')
+  }
+  found.sort((a, b) => b.length - a.length).forEach(term => {
+    residual = residual.split(term).join('')
+  })
+  STOP_WORDS.slice().sort((a, b) => b.length - a.length).forEach(term => {
+    residual = residual.split(normalize(term)).join('')
+  })
+
+  Object.keys(groups).forEach(key => {
+    groups[key] = Array.from(new Set(groups[key]))
+  })
+  return { normalized, residual, groups }
+}
+
+function textFor (record, selectText) {
+  const selected = selectText(record)
+  return normalize((Array.isArray(selected) ? selected : [selected]).join(' '))
+}
+
+function matches (record, info, selectText) {
+  const groups = info.groups
+  const related = [record].concat(record.cases || [], record.needs || [])
+  if (groups.industry.length && !groups.industry.some(value => related.some(item => item.industry === value))) return false
+  if (groups.scenes.length && !groups.scenes.some(value => related.some(item => (item.scenes || []).indexOf(value) >= 0))) return false
+  if (groups.techs.length && !groups.techs.some(value => related.some(item => (item.techs || []).indexOf(value) >= 0))) return false
+  if (groups.provisions.length) {
+    const provisions = record.provisions || []
+    const canVisit = record.canVisit || record.onsiteMeeting
+    const modeMatches = groups.provisions.every(value => value === 'onsite'
+      ? canVisit || provisions.includes(value) || related.some(item => (item.provisions || []).includes(value))
+      : provisions.includes(value) || related.some(item => (item.provisions || []).includes(value)))
+    if (!modeMatches) return false
+  }
+  if (groups.city.length && !groups.city.some(city => normalize(record.city).includes(city))) return false
+
+  const searchable = textFor(record, selectText)
+  return !info.residual || searchable.includes(info.residual)
+}
+
+function score (record, query, info, selectText) {
+  const searchable = textFor(record, selectText)
+  let total = info.residual ? 2 : 0
+  if (searchable.includes(info.normalized)) total += 12
+  if (record.title && normalize(record.title).includes(info.normalized)) total += 8
+  if (record.name && normalize(record.name).includes(info.normalized)) total += 8
+  const related = [record].concat(record.cases || [], record.needs || [])
+  Object.keys(info.groups).forEach(key => {
+    const values = info.groups[key]
+    if (values.length && values.some(value => key === 'city'
+      ? normalize(record.city).includes(value)
+      : related.some(item => item[key] === value || (item[key] || []).indexOf(value) >= 0))) total += 3
+  })
+  return total
+}
+
+function rank (query, records, selectText) {
+  const info = queryInfo(query)
+  if (!info.normalized) return records
+  return records
+    .filter(record => matches(record, info, selectText))
+    .map((record, index) => ({ record, index, score: score(record, query, info, selectText) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(entry => entry.record)
+}
+
+function describe (query) {
+  const groups = queryInfo(query).groups
+  return [
+    ...groups.industry.map(value => C.labelOf(C.INDUSTRIES, value)),
+    ...groups.scenes.map(value => C.labelOf(C.SCENES, value)),
+    ...groups.techs.map(value => C.labelOf(C.TECHS, value)),
+    ...groups.provisions.map(value => C.labelOf(C.PROVISIONS, value)),
+    ...groups.city
+  ].filter(Boolean)
+}
+
+module.exports = { rank, describe }

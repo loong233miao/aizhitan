@@ -1,0 +1,62 @@
+<view class="nearby-page">
+  <view class="search-box">
+    <input value="{{kw}}" placeholder="搜技术、工厂或行业" placeholder-class="search-ph" bindinput="onSearch" />
+    <view class="locate-btn" bindtap="onLocate">定位附近</view>
+  </view>
+
+  <view class="kind-tabs">
+    <view wx:for="{{kindOptions}}" wx:key="key" class="kind-tab" style="{{kind === item.key ? 'color:#2E5BFF;border-color:#2E5BFF;font-weight:600' : ''}}" data-kind="{{item.key}}" bindtap="onKind">{{item.label}}</view>
+  </view>
+
+  <view class="filter-row">
+    <scroll-view class="radius-scroll" scroll-x>
+      <view wx:for="{{radiusOptions}}" wx:key="km" class="radius-chip {{radius === item.km ? 'radius-chip--active' : ''}}" data-km="{{item.km}}" bindtap="onRadius">{{item.label}}</view>
+    </scroll-view>
+    <view class="onsite-chip {{onsiteOnly ? 'onsite-chip--active' : ''}}" bindtap="onOnsite">{{kind === 'providers' ? '可上门' : '可面谈'}}</view>
+  </view>
+
+  <view class="location-note">按直线距离排序 · {{originLabel}}{{originLabel === '示例位置' ? '，点“定位附近”获取真实位置' : ''}}</view>
+
+  <view wx:if="{{queryHints.length}}" class="search-hints">
+    <text>已识别</text>
+    <text wx:for="{{queryHints}}" wx:key="*this" class="search-hint">{{item}}</text>
+  </view>
+
+  <view wx:if="{{ready && list.length === 0}}" class="nearby-empty">
+    <view class="empty-title">附近暂时没有匹配对象</view>
+    <view class="empty-copy">试试扩大距离，或关闭上门筛选</view>
+  </view>
+
+  <view wx:if="{{kind === 'providers'}}">
+    <view wx:for="{{list}}" wx:key="id" class="nearby-card" data-id="{{item.id}}" bindtap="onOpen">
+      <view class="card-head">
+        <view class="avatar" style="background:{{item.avaBg}}">{{item.initial}}</view>
+        <view class="identity">
+          <view class="name-row"><text class="name">{{item.name}}</text><text class="distance">约 {{item.distanceLabel}}</text></view>
+          <view class="subline">{{item.role}} · {{item.org}}<text wx:if="{{item.city}}"> · {{item.city}}</text></view>
+        </view>
+      </view>
+      <view wx:if="{{item.leadCase}}" class="case-line">做过 {{item.leadCase.title}}</view>
+      <view class="tags">
+        <text wx:for="{{item.techLabels}}" wx:for-item="tag" wx:key="*this" class="tag">{{tag}}</text>
+        <text wx:if="{{item.canVisit}}" class="tag tag--onsite">可到厂面谈</text>
+      </view>
+      <view class="card-foot">上门范围 {{item.travelKm || 0}} km · {{item.price}} 起</view>
+    </view>
+  </view>
+
+  <view wx:else>
+    <view wx:for="{{list}}" wx:key="id" class="nearby-card" data-id="{{item.id}}" bindtap="onOpen">
+      <view class="card-head">
+        <view class="factory-mark">厂</view>
+        <view class="identity">
+          <view class="name-row"><text class="name">{{item.name}}</text><text class="distance">约 {{item.distanceLabel}}</text></view>
+          <view class="subline">{{item.industryLabel}} · {{item.city}} · {{item.size}}</view>
+        </view>
+      </view>
+      <view class="case-line">{{item.intro}}</view>
+      <view class="tags"><text class="tag">在招需求 {{item.openCount}} 条</text><text wx:if="{{item.onsiteMeeting}}" class="tag tag--onsite">可上门面谈</text></view>
+      <view class="card-foot">查看企业主页和在招项目 ›</view>
+    </view>
+  </view>
+</view>

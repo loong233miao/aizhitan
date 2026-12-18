@@ -1,0 +1,80 @@
+page {
+  padding-bottom: 40rpx;
+}
+
+.conv {
+  background: #fff;
+  display: flex;
+  align-items: center;
+  padding: 26rpx 30rpx;
+}
+.conv:active {
+  background: #FAFBFC;
+}
+.conv + .conv {
+  border-top: 1rpx solid #F7F7F9;
+}
+.conv__ava {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+  color: #fff;
+  font-size: 30rpx;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 24rpx;
+}
+.conv__main {
+  flex: 1;
+  min-width: 0;
+}
+.conv__hd {
+  display: flex;
+  align-items: baseline;
+}
+.conv__name {
+  font-size: 29rpx;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.conv__need {
+  flex: 1;
+  min-width: 0;
+  font-size: 22rpx;
+  color: var(--t3);
+  margin-left: 14rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conv__time {
+  flex-shrink: 0;
+  font-size: 22rpx;
+  color: #BFC4CC;
+  margin-left: 12rpx;
+}
+.conv__last {
+  margin-top: 10rpx;
+  font-size: 25rpx;
+  color: var(--t3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.badge {
+  flex-shrink: 0;
+  min-width: 34rpx;
+  height: 34rpx;
+  padding: 0 10rpx;
+  background: #FF3B30;
+  color: #fff;
+  font-size: 22rpx;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 16rpx;
+}

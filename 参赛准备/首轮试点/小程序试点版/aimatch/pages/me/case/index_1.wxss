@@ -1,0 +1,2 @@
+@import "../company/index.wxss";
+.input { min-height: 84rpx; padding: 22rpx 24rpx; line-height: 40rpx; }

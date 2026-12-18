@@ -1,0 +1,111 @@
+<view class="form">
+  <view class="sec">
+    <view class="sec__t">需求标题<text class="req">*</text></view>
+    <input
+      class="input"
+      value="{{title}}"
+      maxlength="30"
+      placeholder="一句话说清要做什么，比如「药品标签批号错漏印检测」"
+      placeholder-class="ph"
+      bindinput="onTitle"
+    />
+    <view class="count">{{title.length}}/30</view>
+  </view>
+
+  <view class="sec">
+    <view class="sec__t">行业<text class="req">*</text></view>
+    <view class="opts">
+      <view
+        wx:for="{{industries}}"
+        wx:key="value"
+        class="opt {{industry === item.value ? 'opt--on' : ''}}"
+        data-v="{{item.value}}"
+        bindtap="onIndustry"
+      >{{item.label}}</view>
+    </view>
+  </view>
+
+  <view class="sec">
+    <view class="sec__t">业务场景<text class="req">*</text></view>
+    <view class="hint">一条需求先对一个场景，找的人才能对口。这家厂的另外几件事分开再发一条。</view>
+    <view class="opts">
+      <view
+        wx:for="{{sceneList}}"
+        wx:key="value"
+        class="opt {{scene === item.value ? 'opt--on' : ''}}"
+        data-v="{{item.value}}"
+        bindtap="onScene"
+      >{{item.label}}</view>
+    </view>
+  </view>
+
+  <view class="sec">
+    <view class="sec__t">涉及技术</view>
+    <view class="hint">不确定就不选，服务方会按场景反推</view>
+    <view class="opts">
+      <view
+        wx:for="{{techList}}"
+        wx:key="value"
+        class="opt {{item.on ? 'opt--on' : ''}}"
+        data-v="{{item.value}}"
+        bindtap="onTech"
+      >{{item.label}}</view>
+    </view>
+  </view>
+
+  <view class="sec">
+    <view class="sec__t">交付条件</view>
+    <view class="opts">
+      <view
+        wx:for="{{provList}}"
+        wx:key="value"
+        class="opt {{item.on ? 'opt--on' : ''}}"
+        data-v="{{item.value}}"
+        bindtap="onProv"
+      >{{item.label}}</view>
+    </view>
+  </view>
+
+  <view class="sec">
+    <view class="sec__t">详细描述<text class="req">*</text></view>
+    <textarea
+      class="textarea"
+      value="{{desc}}"
+      maxlength="500"
+      placeholder="现在怎么做、最容易漏什么、想先试哪一步。加上具体的数（一天多少件、赔过多少）比形容词有用"
+      placeholder-class="ph"
+      bindinput="onDesc"
+    />
+    <view class="count">{{descLen}}/500，至少 20 字</view>
+  </view>
+
+  <view class="sec">
+    <view class="sec__t">预算范围<text class="req">*</text></view>
+    <view class="opts">
+      <view
+        wx:for="{{budgetList}}"
+        wx:key="*this"
+        class="opt {{budget === item ? 'opt--on' : ''}}"
+        data-v="{{item}}"
+        bindtap="onBudget"
+      >{{item}}</view>
+    </view>
+  </view>
+
+  <view class="sec">
+    <view class="sec__t">期望启动<text class="req">*</text></view>
+    <view class="opts">
+      <view
+        wx:for="{{startList}}"
+        wx:key="*this"
+        class="opt {{start === item ? 'opt--on' : ''}}"
+        data-v="{{item}}"
+        bindtap="onStart"
+      >{{item}}</view>
+    </view>
+  </view>
+</view>
+
+<view class="cta">
+  <view class="cta__btn" bindtap="onSubmit">{{submitting ? '发布中…' : '发布需求'}}</view>
+</view>

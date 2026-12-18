@@ -1,0 +1,44 @@
+<view class="form">
+  <view class="sec">
+    <view class="sec__t">服务城市</view>
+    <input class="input" value="{{city}}" maxlength="24" placeholder="比如：南昌" placeholder-class="ph" bindinput="onCity" />
+  </view>
+
+  <view class="sec">
+    <view class="sec__t">当前位置</view>
+    <view class="location-row">
+      <text class="location-status">{{locationLabel}}</text>
+      <view class="location-btn" bindtap="onReadLocation">读取定位</view>
+    </view>
+    <view class="hint">系统只用定位计算附近距离，不会向其他用户显示你的具体坐标。</view>
+  </view>
+
+  <view class="sec">
+    <view class="sec__t">附近展示</view>
+    <view class="toggle-row" bindtap="onToggleVisible">
+      <view><text class="toggle-title">{{role === 'client' ? '允许服务方发现我的工厂' : '允许企业发现我'}}</text><text class="toggle-copy">开启后会出现在附近列表</text></view>
+      <view class="toggle {{locationVisible ? 'toggle--on' : ''}}"><view></view></view>
+    </view>
+  </view>
+
+  <view class="sec" wx:if="{{role === 'client'}}">
+    <view class="sec__t">到厂面谈</view>
+    <view class="toggle-row" bindtap="onToggleOnsite">
+      <view><text class="toggle-title">愿意约服务方到厂沟通</text><text class="toggle-copy">方便看现场、聊流程和试点条件</text></view>
+      <view class="toggle {{onsiteMeeting ? 'toggle--on' : ''}}"><view></view></view>
+    </view>
+  </view>
+
+  <view class="sec" wx:else>
+    <view class="sec__t">上门服务</view>
+    <view class="toggle-row" bindtap="onToggleOnsite">
+      <view><text class="toggle-title">可到工厂面谈或实施</text><text class="toggle-copy">在上门范围内显示距离</text></view>
+      <view class="toggle {{canVisit ? 'toggle--on' : ''}}"><view></view></view>
+    </view>
+    <view wx:if="{{canVisit}}" class="ranges">
+      <view wx:for="{{travelRanges}}" wx:key="*this" class="range {{travelKm === item ? 'range--on' : ''}}" data-km="{{item}}" bindtap="onTravelRange">{{item}} km</view>
+    </view>
+  </view>
+</view>
+
+<view class="cta"><view class="cta__btn" bindtap="onSave">{{submitting ? '保存中…' : '保存设置'}}</view></view>

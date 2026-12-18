@@ -1,0 +1,170 @@
+<view class="chat" wx:if="{{conv}}">
+  <view class="ctx" bindtap="onCtx">
+    <text class="ctx__t">{{conv.needTitle}}</text>
+    <text class="ctx__b">{{conv.needBudget}}</text>
+    <view class="arw ctx__arw"></view>
+  </view>
+
+  <scroll-view
+    class="scroll"
+    scroll-y
+    scroll-into-view="{{scrollTo}}"
+    scroll-with-animation
+  >
+    <view class="msg-wrap">
+      <view wx:if="{{msgs.length === 0}}" class="chat-empty">还没有聊过</view>
+      <view wx:if="{{firstTime}}" class="msg-time">{{firstTime}}</view>
+
+      <view
+        wx:for="{{msgs}}"
+        wx:key="id"
+        id="{{item.domId}}"
+        class="msg {{item.mine ? 'msg--me' : ''}}"
+      >
+        <view class="ava msg__ava" style="background:{{item.bg}}">{{item.initial}}</view>
+        <view class="msg__body {{item.mine ? 'msg__body--me' : ''}}">
+
+        <!-- 普通文字 -->
+        <view wx:if="{{item.kind === 'text'}}" class="bubble">{{item.text}}</view>
+
+        <!-- 案例卡 -->
+        <view wx:if="{{item.kind === 'case' && item.caseInfo}}" class="ccard">
+          <view class="ccard__hd">
+            <text class="ccard__tag">案例</text>
+            <text class="badge {{item.caseInfo.resultClass}}">{{item.caseInfo.resultLabel}}</text>
+          </view>
+          <view wx:if="{{item.note}}" class="ccard__w">{{item.note}}</view>
+          <view class="ccard__t">{{item.caseInfo.title}}</view>
+          <view class="ccard__m">{{item.caseInfo.metric}}</view>
+          <view class="ccard__w">{{item.caseInfo.what}}</view>
+          <view class="ccard__k">我负责：{{item.caseInfo.mine}}</view>
+          <view wx:if="{{item.caseInfo.proof}}" class="ccard__p">{{item.caseInfo.proof}}</view>
+        </view>
+
+        <!-- 试测卡 -->
+        <view wx:if="{{item.kind === 'trial'}}" class="tcard">
+          <view class="tcard__hd">
+            <text class="tcard__tag">样品试测</text>
+            <text class="tcard__s">{{item.trial.statusLabel}}</text>
+          </view>
+          <view class="tcard__row">
+            <text class="tcard__k">样品</text>
+            <text class="tcard__v">{{item.trial.samples}}</text>
+          </view>
+          <view class="tcard__row">
+            <text class="tcard__k">时间</text>
+            <text class="tcard__v">{{item.trial.date}}</text>
+          </view>
+          <view class="tcard__row" wx:if="{{item.trial.criteria}}">
+            <text class="tcard__k">验收</text>
+            <text class="tcard__v">{{item.trial.criteria}}</text>
+          </view>
+          <view wx:if="{{item.canAnswer}}" class="tcard__acts">
+            <view class="tcard__btn tcard__btn--ghost" data-id="{{item.id}}" bindtap="onDeclineTrial">婉拒</view>
+            <view class="tcard__btn" data-id="{{item.id}}" bindtap="onAcceptTrial">接受试测</view>
+          </view>
+        </view>
+
+        <!-- 兜底：卡片引用了不存在的案例 -->
+        <view wx:if="{{item.kind === 'case' && !item.caseInfo}}" class="bubble">{{item.text}}</view>
+        <text wx:if="{{item.isRead}}" class="msg__receipt">已读</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="scroll-pad"></view>
+  </scroll-view>
+
+  <view class="quick">
+    <view wx:if="{{role === 'client'}}" class="quick__i quick__i--act" bindtap="openTrial">＋ 约样品试测</view>
+    <view wx:if="{{role === 'provider'}}" class="quick__i quick__i--act" bindtap="openCase">＋ 发案例</view>
+    <view
+      wx:for="{{quick}}"
+      wx:key="*this"
+      class="quick__i"
+      data-t="{{item}}"
+      bindtap="onQuick"
+    >{{item}}</view>
+  </view>
+
+  <view class="composer">
+    <input
+      class="composer__input" maxlength="500"
+      value="{{draft}}"
+      placeholder="说点什么…"
+      placeholder-class="composer__ph"
+      confirm-type="send"
+      cursor-spacing="24"
+      bindinput="onInput"
+      bindconfirm="onSend"
+      bindfocus="onFocus"
+    />
+    <view class="composer__send {{draft ? 'composer__send--on' : ''}}" bindtap="onSend">发送</view>
+  </view>
+</view>
+
+<view wx:if="{{sheetType === 'trial'}}" class="mask" bindtap="closeSheet"></view>
+<view wx:if="{{sheetType === 'trial'}}" class="sheet" catchtap="noop">
+  <view class="sheet__hd">
+    <text class="sheet__t">约样品试测</text>
+    <text class="sheet__x" bindtap="closeSheet">关闭</text>
+  </view>
+  <view class="sheet__body">
+    <view class="sheet__hint">对方接受后进入试测，结果按这里写的验收标准判。</view>
+    <view class="fld">
+      <view class="fld__t">样品数量</view>
+      <input class="fld__input" value="{{tSamples}}" placeholder="比如：300 张" placeholder-class="fld__ph" bindinput="onTSamples" />
+    </view>
+    <view class="fld">
+      <view class="fld__t">期望寄出时间</view>
+      <input class="fld__input" value="{{tDate}}" placeholder="比如：12 月 10 日" placeholder-class="fld__ph" bindinput="onTDate" />
+    </view>
+    <view class="fld">
+      <view class="fld__t">验收标准</view>
+      <input class="fld__input" value="{{tCriteria}}" placeholder="比如：漏检 ≤ 0.1%，误检 ≤ 2%" placeholder-class="fld__ph" bindinput="onTCriteria" />
+    </view>
+  </view>
+  <view class="sheet__ft">
+    <view class="sheet__ok" bindtap="onSendTrial">发出试测邀请</view>
+  </view>
+</view>
+
+<view wx:if="{{sheetType === 'case'}}" class="mask" bindtap="closeSheet"></view>
+<view wx:if="{{sheetType === 'case'}}" class="sheet" catchtap="noop">
+  <view class="sheet__hd">
+    <text class="sheet__t">发一条案例</text>
+    <text class="sheet__x" bindtap="closeSheet">关闭</text>
+  </view>
+  <scroll-view class="sheet__body" scroll-y>
+    <view class="sheet__hint">挑一条与需求接近的案例。</view>
+    <view
+      wx:for="{{cases}}"
+      wx:key="id"
+      class="pickcard {{pickedId === item.id ? 'pickcard--on' : ''}}"
+      data-id="{{item.id}}"
+      bindtap="onPickCase"
+    >
+      <view class="pickcard__top">
+        <text class="pickcard__t">{{item.title}}</text>
+        <text class="badge {{item.resultClass}}">{{item.resultLabel}}</text>
+      </view>
+      <view class="pickcard__m">{{item.metric}}</view>
+      <view class="pickcard__k">我负责：{{item.mine}}</view>
+    </view>
+    <view class="fld">
+      <view class="fld__t">说一句（选填）</view>
+      <textarea
+        class="fld__ta"
+        value="{{cNote}}"
+        maxlength="120"
+        placeholder="这套的难点和你说的漏印一样，300 张足够判断可行性"
+        placeholder-class="fld__ph"
+        bindinput="onCNote"
+      ></textarea>
+    </view>
+  </scroll-view>
+  <view class="sheet__ft">
+    <view wx:if="{{cases.length}}" class="sheet__ok" bindtap="onSendCase">发送</view>
+    <view wx:else class="sheet__ok" bindtap="onNewCase">添加项目案例</view>
+  </view>
+</view>

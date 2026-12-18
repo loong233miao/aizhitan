@@ -1,0 +1,157 @@
+page {
+  padding-bottom: 190rpx;
+}
+
+/* 筛选入口 */
+.filter__n {
+  min-width: 30rpx;
+  height: 30rpx;
+  padding: 0 8rpx;
+  margin-left: 6rpx;
+  border-radius: 15rpx;
+  background: var(--brand);
+  color: #fff;
+  font-size: 20rpx;
+  line-height: 30rpx;
+  text-align: center;
+}
+
+/* 已选条件 */
+.selbar {
+  display: flex;
+  gap: 12rpx;
+  padding: 16rpx 24rpx;
+  background: #fff;
+  overflow-x: auto;
+  white-space: nowrap;
+  border-bottom: 1rpx solid var(--line);
+}
+.selbar__i {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  font-size: 23rpx;
+  color: var(--brand);
+  background: var(--brand-weak);
+  padding: 8rpx 16rpx;
+  border-radius: 6rpx;
+}
+.selbar__x {
+  margin-left: 8rpx;
+  font-size: 24rpx;
+  color: #7C93FF;
+}
+
+/* 卡片补充 */
+.card__code {
+  float: right;
+  font-size: 22rpx;
+  color: #C2C7CF;
+  font-variant-numeric: tabular-nums;
+}
+.tag--soft {
+  background: #F1F4FA;
+  color: #6B7C99;
+}
+.card__fav {
+  margin-left: 18rpx;
+  font-size: 34rpx;
+  line-height: 1;
+  color: #D3D7DE;
+  padding: 4rpx 4rpx 4rpx 10rpx;
+}
+.card__fav--on {
+  color: #FFB020;
+}
+
+/* 右下角发布按钮 */
+.fab {
+  position: fixed;
+  right: 32rpx;
+  bottom: 44rpx;
+  height: 84rpx;
+  padding: 0 30rpx 0 24rpx;
+  border-radius: 42rpx;
+  background: var(--brand);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  box-shadow: 0 8rpx 24rpx rgba(46, 91, 255, 0.34);
+  z-index: 10;
+}
+.fab:active {
+  opacity: 0.9;
+}
+.fab__plus {
+  width: 26rpx;
+  height: 26rpx;
+  position: relative;
+  margin-right: 10rpx;
+}
+.fab__plus::before,
+.fab__plus::after {
+  content: '';
+  position: absolute;
+  background: #fff;
+  border-radius: 2rpx;
+}
+.fab__plus::before {
+  left: 0;
+  top: 11rpx;
+  width: 26rpx;
+  height: 4rpx;
+}
+.fab__plus::after {
+  top: 0;
+  left: 11rpx;
+  width: 4rpx;
+  height: 26rpx;
+}
+.fab__t {
+  font-size: 27rpx;
+  font-weight: 500;
+}
+
+/* 筛选弹层里的标签组（弹层外壳在 app.wxss） */
+.grp {
+  padding-top: 16rpx;
+}
+.grp__t {
+  font-size: 24rpx;
+  color: var(--t3);
+  margin-bottom: 18rpx;
+}
+.grp__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  padding-bottom: 14rpx;
+}
+.pick {
+  font-size: 25rpx;
+  color: #4B5563;
+  background: #F4F5F7;
+  padding: 14rpx 24rpx;
+  border-radius: 8rpx;
+  line-height: 1.3;
+}
+.pick--on {
+  background: var(--brand-weak);
+  color: var(--brand);
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1rpx rgba(46, 91, 255, 0.4);
+}
+.sheet__reset {
+  width: 200rpx;
+  height: 88rpx;
+  border-radius: 12rpx;
+  background: #F4F5F7;
+  color: var(--t2);
+  font-size: 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.searchbar__filter {
+  gap: 4rpx;
+}

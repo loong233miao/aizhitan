@@ -1,0 +1,114 @@
+page {
+  padding-bottom: 40rpx;
+}
+
+.pcard {
+  background: #fff;
+  margin-top: 16rpx;
+  padding: 28rpx 30rpx 22rpx;
+  display: flex;
+}
+.pcard:active {
+  background: #FAFBFC;
+}
+.pcard__ava {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 30rpx;
+  font-weight: 500;
+  margin-right: 24rpx;
+}
+.pcard__main {
+  flex: 1;
+  min-width: 0;
+}
+.pcard__line {
+  display: flex;
+  align-items: baseline;
+}
+.pcard__name {
+  font-size: 31rpx;
+  font-weight: 600;
+}
+.pcard__role {
+  font-size: 24rpx;
+  color: var(--t3);
+  margin-left: 16rpx;
+}
+.pcard__price {
+  margin-left: auto;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: var(--price);
+  white-space: nowrap;
+}
+.pcard__org {
+  margin-top: 8rpx;
+  font-size: 23rpx;
+  color: var(--t3);
+}
+
+/* 卡片里露一条案例：老板扫一眼就能判断做没做过这个活 */
+.pcase {
+  margin-top: 16rpx;
+  background: #F8F9FB;
+  border-radius: 10rpx;
+  padding: 16rpx 18rpx;
+}
+.pcase__hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8rpx;
+}
+.pcase__tag {
+  font-size: 20rpx;
+  color: var(--t3);
+  letter-spacing: 1rpx;
+}
+.pcase__t {
+  font-size: 25rpx;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.pcase__m {
+  margin-top: 6rpx;
+  font-size: 23rpx;
+  color: #4B5563;
+  line-height: 1.5;
+}
+
+.pcard__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 16rpx;
+}
+.pcard__go {
+  margin-top: 20rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 23rpx;
+  color: var(--t3);
+}
+.pcard__more {
+  display: flex;
+  align-items: center;
+  color: var(--brand);
+  font-size: 24rpx;
+}
+.pcard__more .arw {
+  border-color: var(--brand);
+  margin-left: 10rpx;
+  width: 12rpx;
+  height: 12rpx;
+}

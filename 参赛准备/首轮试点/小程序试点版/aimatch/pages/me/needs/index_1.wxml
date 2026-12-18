@@ -1,0 +1,40 @@
+<view wx:if="{{list.length === 0}}" class="empty">
+  <view class="empty__t">还没发过需求</view>
+  <view class="empty__d">一家公司可以发多条，分别找人接</view>
+</view>
+
+<view wx:if="{{list.length > 0}}" class="tip">在招 {{openCount}} 条 · 已结束的从列表下架，沟通记录还在</view>
+
+<view
+  wx:for="{{list}}"
+  wx:key="id"
+  class="card card--tap"
+  data-id="{{item.id}}"
+  bindtap="onOpen"
+>
+  <view class="card__top">
+    <view class="card__title">{{item.title}}</view>
+    <view class="card__price">{{item.budget}}</view>
+  </view>
+  <view class="card__tags">
+    <view class="tag tag--brand">{{item.sceneLabels[0]}}</view>
+    <view wx:for="{{item.techLabels}}" wx:for-item="t" wx:key="*this" class="tag">{{t}}</view>
+    <view class="tag tag--soft">{{item.statusLabel}}</view>
+  </view>
+  <view class="card__co">
+    <text class="card__co-b">{{item.company}}</text>
+    <text class="card__code">{{item.code}}</text>
+  </view>
+  <view class="mine__foot">
+    <text>{{item.timeText}} 发布</text>
+    <text class="mine__chat">{{item.chatting}} 人联系</text>
+    <text
+      class="mine__btn"
+      catchtap="onToggle"
+      data-id="{{item.id}}"
+      data-st="{{item.status}}"
+    >{{item.isOpen ? '结束招募' : '重新开放'}}</text>
+  </view>
+</view>
+
+<view class="more" bindtap="onPublish">再发一条需求</view>
