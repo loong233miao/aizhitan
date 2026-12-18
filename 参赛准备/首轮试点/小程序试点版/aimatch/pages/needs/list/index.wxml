@@ -25,7 +25,7 @@
 
 <view class="body" style="padding-top:{{navTotal}}px">
   <view class="talent-head">
-    <view class="market-title">推荐项目</view>
+    <view class="market-title">{{rankedByProfile ? '推荐项目' : '在招项目'}}</view>
     <view class="market-link" bindtap="onNearby">附近企业 ›</view>
   </view>
   <view class="chips" style="top:{{navTotal}}px">
@@ -93,6 +93,10 @@
       <view wx:if="{{item.moreLabels}}" class="tag tag--soft">+{{item.moreLabels}}</view>
     </view>
     <view wx:if="{{item.summary}}" class="project-meta">{{item.summary}}</view>
+    <view class="match-detail" wx:if="{{item.reason}}">
+      <view><text class="match-label">与你的简历相关</text>{{item.reason}}</view>
+      <view wx:if="{{item.check}}" class="match-check"><text>待确认</text>{{item.check}}</view>
+    </view>
     <view class="card__foot">
       <view class="project-co" catchtap="onCompany" data-cid="{{item.company_id}}">
         <view class="company-mark"><profile-photo photo="{{item.publisher.avatar}}" initial="{{item.publisher.initial}}"/></view>

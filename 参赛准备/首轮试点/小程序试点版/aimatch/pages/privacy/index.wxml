@@ -1,0 +1,32 @@
+<view class="privacy">
+  <block wx:if="{{signedIn}}">
+    <view class="heading">我的隐私设置</view>
+    <view class="section">
+      <view class="setting"><text>个性化推荐</text><switch checked="{{ranked}}" color="#008C86" bindchange="onRanking" aria-label="个性化推荐"/></view>
+      <view class="explain">{{ranked ? '优先展示案例、技能和交付条件相符的结果，起报价超出预算时会提示。' : '已关闭自动匹配，首页保留原有顺序。'}} 仅对本机当前身份生效。搜索、筛选和按指定需求找人不受影响。</view>
+      <navigator wx:if="{{!client}}" class="setting" url="/pages/me/resume/index">详细简历<text>{{restricted ? '已授权 ' + grants + ' 家企业' : '企业可见'}} ›</text></navigator>
+      <navigator wx:else class="setting" url="/pages/me/company/index">企业公开地址<text>查看或移除 ›</text></navigator>
+      <navigator class="setting" url="/pages/me/contact/index">联系方式<text>修改或清空 ›</text></navigator>
+      <navigator class="setting" url="/pages/me/location/index">附近展示<text>管理位置 ›</text></navigator>
+      <view wx:if="{{hasDraft}}" class="setting" bindtap="onRemoveDraft">本机需求草稿<text>删除 ›</text></view>
+      <view class="setting" bindtap="onPermissions">微信权限<text>去设置 ›</text></view>
+    </view>
+  </block>
+  <view class="heading">试用协议与隐私说明</view>
+  <view class="version">AI直谈内测试用版　2026 年 12 月 19 日</view>
+  <view class="section terms">
+    <view class="topic">试用范围</view>
+    仅限受邀测试者使用虚构资料和有权使用的素材。不得上传身份证原件、商业秘密或他人隐私，不得冒用身份、骚扰或发布违法内容。平台提供沟通与试做记录，不担保履约，也不代收款。出现争议可在需求或聊天中举报。
+    <view class="topic">账号与展示</view>
+    云端使用微信账号标识的摘要关联档案。企业发布需求后，求职者可查看其企业资料和主动公开的地址。企业可查看求职者昵称、头像、方向、学历、技能和案例。学校、专业、毕业年份、实习和荣誉等可在简历中设为授权后可见，并在聊天中撤回授权。
+    <view class="topic">如何推荐</view>
+    推荐在本机比较在招需求和简历、案例中的业务方向、技能、交付方式和报价，不使用聊天正文、私人联系方式或精确定位排序。可在「我的 → 隐私与协议」关闭。
+    <view class="topic">聊天与可选权限</view>
+    微信云开发测试环境保存档案、会话、附件和申请。联系方式不会随公开简历展示，电话与微信号交换需双方同意。位置用于附近距离或主动分享，麦克风用于发语音。拒绝授权仍可浏览。关闭附近展示不会撤回已发送的位置或已公开的企业地址。
+    <view class="topic">可选云服务</view>
+    选择云端整理并确认后，需求描述会发送至腾讯云混元。开通语音识别后，主动选择转文字会将对应语音提交腾讯云识别。也可选择本机整理或直接听语音。
+    <view class="topic">保存与退出</view>
+    本机演示数据和草稿保存在当前设备。认证材料仅供授权审核，审核结束或撤回时删除。撤销需求不等于删除历史记录。内测尚未开放自助销号；如需更正、删除云端记录或退出，请通过原邀请渠道联系邀请你参加内测的项目成员。不要在公开区域提交个人证件。
+    <view class="official" bindtap="onOfficial">查看微信小程序隐私保护指引 ›</view>
+  </view>
+</view>

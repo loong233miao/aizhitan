@@ -4,6 +4,7 @@
     "pages/needs/list/index",
     "pages/messages/list/index",
     "pages/me/index",
+    "pages/privacy/index",
     "pages/needs/detail/index",
     "pages/needs/publish/index",
     "pages/chat/index",

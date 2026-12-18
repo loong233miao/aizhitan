@@ -1,0 +1,10 @@
+.privacy { padding: 18rpx 26rpx 80rpx; color: #172e35; }
+.heading { font-size: 38rpx; font-weight: 650; margin: 32rpx 8rpx 20rpx; }
+.version, .explain { font-size: 26rpx; line-height: 1.65; color: #566971; margin-bottom: 20rpx; }
+.section { background: #fff; border-radius: 26rpx; padding: 0 28rpx; }
+.setting { display: flex; align-items: center; justify-content: space-between; min-height: 104rpx; border-top: 1rpx solid #e8edef; font-size: 30rpx; }
+.setting:first-child { border-top: 0; }
+.setting text:last-child, .official { color: #006c65; font-weight: 550; }
+.terms { font-size: 29rpx; line-height: 1.8; color: #40535b; padding-bottom: 36rpx; }
+.topic { font-size: 32rpx; font-weight: 650; color: #142e33; padding: 32rpx 0 8rpx; }
+.official { padding-top: 32rpx; }

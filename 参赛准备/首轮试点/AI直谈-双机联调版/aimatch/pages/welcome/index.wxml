@@ -29,8 +29,9 @@
         <input class="field" value="{{direction}}" data-field="direction" bindinput="onField" maxlength="30" placeholder="期望方向，如 AI 应用开发"/>
       </block>
     </view>
+    <navigator class="terms-link" url="/pages/privacy/index?public=1">阅读《试用协议与隐私说明》 ›</navigator>
     <checkbox-group bindchange="onAccept">
-      <label class="consent"><checkbox value="public" checked="{{accepted}}" color="#135aff" disabled="{{submitting}}"/>{{role === 'client' ? '我同意发布需求后向求职者展示企业名称、标志和企业资料。' : '我同意向企业展示昵称、头像、期望方向及后续填写的简历和案例。'}}聊天仅双方可见。</label>
+      <label class="consent"><checkbox value="public" checked="{{accepted}}" color="#135aff" disabled="{{submitting}}"/>我已阅读并同意试用协议与隐私说明。{{role === 'client' ? '发布后，求职者可查看企业资料和需求。' : '企业可查看昵称、头像、方向和案例。详细简历可设为仅授权企业可见。'}}</label>
     </checkbox-group>
     <button class="primary" bindtap="onRegister" loading="{{submitting}}" disabled="{{submitting}}">{{submitting ? '正在注册' : role === 'client' ? '注册并找人才' : '注册并找项目'}}</button>
   </block>

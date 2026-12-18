@@ -1161,3 +1161,65 @@ test('双向推荐依据真实技能和案例排序，不杜撰匹配百分比�
   assert.equal(search.recommend(entries, [{ cases: [skills] }])[0], skills)
   assert.deepEqual(search.recommend(entries, []), [other, skills])
 })
+
+test('双向推荐优先同类案例，预算和交付冲突降序但保留，只有同城或远程不加分', () => {
+  const { suggestions, talentMatch } = require('../aimatch/utils/search')
+  const brief = { title: '想做企业官网', provisions: ['remote'], budgetMax: 800 }
+  const skill = { techs: ['web_dev'], provisions: ['remote'] }
+  const same = { ...skill, cases: [{ title: '产品官网', scenes: ['web'] }] }
+  const over = { ...same, quote: '1200' }
+  const unrelated = { city: '南昌', provisions: ['remote'] }
+  const people = [unrelated, over, skill, same]
+  const ranked = suggestions(people, [brief], 'client')
+  assert.equal(ranked[0].item, same)
+  assert.equal(ranked.at(-1).item, unrelated)
+  assert.equal(ranked.at(-1).match, null)
+  assert.match(ranked.find(row => row.item === over).match.check, /预算/)
+  assert.equal(talentMatch(unrelated, brief).points, 0)
+  assert.equal(talentMatch({ techs: ['ocr'] }, { title: '药盒漏印' }).points, 0)
+  const orders = [{ scenes: ['video'] }, brief, { ...brief, budgetMax: 1800 }]
+  const results = suggestions(orders, [over], 'provider')
+  assert.equal(results[0].item, orders[2])
+  assert.match(results[0].match.reason, /同类项目案例/)
+  assert.match(results[1].match.check, /预算/)
+  assert.deepEqual(suggestions(orders, [], 'provider').map(row => row.item), orders)
+  assert.deepEqual(suggestions(orders, [over], 'provider', true).map(row => row.item), orders)
+  assert.equal(suggestions([skill], [{ ...brief, status: 'closed' }], 'client')[0].match, null)
+})
+
+test('隐私中心注册前不读取个人资料，推荐开关区分身份，删除仅作用于当前企业草稿', async context => {
+  await resetVerified(context)
+  const privacy = page('privacy')
+  privacy.onLoad({ public: '1' })
+  privacy.onShow()
+  assert.equal(privacy.data.signedIn, false)
+  const { setPersonalized } = require('../aimatch/utils/preferences')
+  const company = store.getMe()
+  const draft = { title: '临时草稿', desc: '', techs: [], provisions: [], scenes: [] }
+  memory.set(draftKey(company.company_id), draft)
+  memory.set(draftKey('other'), draft)
+  context.after(() => { memory.delete(draftKey('other')); setPersonalized(company, true) })
+  privacy.onLoad()
+  privacy.onShow()
+  assert.equal(privacy.data.hasDraft, true)
+  privacy.onRemoveDraft()
+  assert.ok(readDraft(company.company_id))
+  context.mock.method(wx, 'showModal', options => options.success({ confirm: true }))
+  privacy.onRemoveDraft()
+  assert.equal(readDraft(company.company_id), null)
+  assert.ok(readDraft('other'))
+  privacy.onRanking({ detail: { value: false } })
+  const home = page('needs/list')
+  await home.onShow()
+  assert.equal(home.data.rankedByProfile, false)
+  assert.ok(home.data.list.every(row => !row.suggestion))
+  await store.execute('switchRole', { role: 'provider' })
+  await home.onShow()
+  assert.equal(home.data.rankedByProfile, true)
+  privacy.onShow()
+  privacy.onRanking({ detail: { value: false } })
+  await home.onShow()
+  assert.ok(home.data.list.length && home.data.list.every(row => !row.reason))
+  privacy.onRanking({ detail: { value: true } })
+  await store.execute('reset')
+})

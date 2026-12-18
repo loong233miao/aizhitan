@@ -4,6 +4,7 @@ const C = require('../../../config/constants.js')
 const search = require('../../../utils/search.js')
 const nav = require('../../../utils/nav.js')
 const talent = require('../../providers/list/index.js')
+const { personalized } = require('../../../utils/preferences.js')
 
 const PANEL_GROUPS = [...C.TERM_GROUPS, ...C.TAG_GROUPS.filter(group => ['techs', 'provisions'].includes(group.key))]
 
@@ -34,6 +35,7 @@ Page(live({
   data: {
     ...talent.data,
     filters: [],
+    rankedByProfile: true,
     fkey: 'all',
     kw: '',
     sel: { techs: [], provisions: [] },
@@ -93,10 +95,13 @@ Page(live({
       n.provides && n.provides.map(item => item.k + ' ' + item.v)
     ])
     const chatting = new Set(store.getConvs().map(conv => conv.need_id))
-    const profile = store.getProvider(store.getMe().provider_id)
-    const results = this.data.kw.trim() || !profile ? ranked : search.recommend(ranked, [profile])
+    const rankedByProfile = personalized(store.getMe())
+    const profile = rankedByProfile && store.getProvider(store.getMe().provider_id)
+    const results = search.suggestions(ranked, profile ? [profile] : [], 'provider', !!this.data.kw.trim())
     this.setData({
-      list: results.map(need => ({ ...need, contacted: chatting.has(need.id), summary: (need.desc || '').slice(0, 96) })),
+      rankedByProfile,
+      list: results.map(({ item: need, match }) => ({ ...need, contacted: chatting.has(need.id), summary: (need.desc || '').slice(0, 96),
+        reason: match ? match.reason : '', check: match ? match.check : '' })),
       queryHints: search.describe(this.data.kw).filter(label => !C.SCENES.concat(C.INDUSTRIES).some(item => item.label === label)),
       hasFilters: this.data.fkey !== 'all' || !!this.data.kw.trim() || this.data.selCount > 0,
       shortcuts: this.data.shortcuts.map(option => ({ ...option, on: s.provisions.includes(option.value) }))

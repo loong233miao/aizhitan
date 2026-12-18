@@ -18,7 +18,7 @@
 
 <view class="body" style="padding-top:{{navTotal}}px">
   <view class="talent-head">
-    <view class="market-title">推荐人才</view>
+    <view class="market-title">{{rankedByProfile || selectedId ? '推荐人才' : '全部人才'}}</view>
     <view class="market-link" bindtap="onNeeds">需求管理 ›</view>
   </view>
   <view wx:if="{{projects.length > 1}}" class="project-context">
@@ -76,6 +76,11 @@
     <view class="trust-line" wx:if="{{item.badges.length || item.completed}}">
       <text class="trust-badge" wx:for="{{item.badges}}" wx:for-item="badge" wx:key="*this">{{badge}}</text>
       <text wx:if="{{item.completed}}">试做验收 {{item.completed}} 次</text>
+    </view>
+    <view class="match-detail" wx:if="{{item.suggestion}}">
+      <view><text class="match-label">适合需求</text>{{item.suggestion.title}}</view>
+      <view>{{item.suggestion.reason}}</view>
+      <view wx:if="{{item.suggestion.check}}" class="match-check"><text>待确认</text>{{item.suggestion.check}}</view>
     </view>
     <view class="match-detail" wx:if="{{item.match}}">
       <view wx:if="{{item.match.reason}}"><text class="match-label">推荐理由</text>{{item.match.reason}}</view>

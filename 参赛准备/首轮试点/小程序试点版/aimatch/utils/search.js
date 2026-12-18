@@ -169,11 +169,17 @@ function projectScenes (text) {
   return scenes
 }
 
-function talentMatch (provider, need) {
-  const scenes = new Set(need.scenes || [])
+function target (need) {
+  const scenes = new Set(need.scenes?.length ? need.scenes : projectScenes(need.title))
   const techs = new Set(need.techs || [])
+  if (scenes.has('web')) techs.add('web_dev')
+  if (scenes.has('video')) techs.add('aigc_video')
+  return { need, scenes, techs }
+}
+
+function compare (provider, { need, scenes, techs }) {
   const modes = need.provisions || []
-  const overlap = (values, wanted) => (values || []).filter(value => wanted.has(value))
+  const overlap = (values, wanted) => Array.from(new Set(values || [])).filter(value => wanted.has(value))
   const cases = (provider.cases || []).map(item => ({ item,
     scenes: overlap(item.scenes, scenes), techs: overlap(item.techs, techs) }))
   const best = cases.map(entry => ({ ...entry, weight: (entry.scenes.length ? 6 : 0) + Math.min(3, entry.techs.length) }))
@@ -186,7 +192,7 @@ function talentMatch (provider, need) {
   let points = 0
   if (leadCase) {
     reasons.push(best.scenes.length ? '有同类项目案例' : '有相关技术案例')
-    points += best.scenes.length ? 9 : 4
+    points += best.scenes.length ? 14 : 4
   } else if (overlap(provider.scenes, scenes).length) {
     reasons.push('业务方向相符')
     points += 3
@@ -201,30 +207,44 @@ function talentMatch (provider, need) {
         reasons.push('可上门')
         points += 2
       }
-    } else checks.push('能否到厂')
+    } else {
+      checks.push('能否到厂')
+      points -= 2
+    }
   } else if (modes.includes('remote') && relevant && (provider.provisions || []).includes('remote')) {
     reasons.push('可远程')
     points++
   }
-  if (need.budgetMax && Number(provider.quote) > Number(need.budgetMax)) checks.push('起报价超预算')
+  if (need.budgetMax && Number(provider.quote) > Number(need.budgetMax)) {
+    checks.push('起报价超预算')
+    points -= 3
+  }
   if (relevant && !leadCase) checks.push('相关案例')
   if (!relevant) checks.unshift('暂无对应技能或案例')
-  return { points, leadCase, reason: reasons.join(' · '), check: checks.join('、') }
+  return { points: relevant ? Math.max(1, points) : 0, leadCase, reason: reasons.join(' · '), check: checks.join('、') }
+}
+
+function talentMatch (provider, need) {
+  return compare(provider, target(need))
+}
+
+function suggestions (items, profiles, role, keepOrder = false) {
+  const client = role === 'client'
+  const targets = client ? profiles.filter(need => need.status !== 'closed' && !need.moderated && !need.verificationPaused).map(target) : profiles
+  const results = items.map((item, index) => {
+    const project = client ? null : target(item)
+    let match = null
+    for (const candidate of targets) {
+      const result = client ? compare(item, candidate) : compare(candidate, project)
+      if (result.points > (match?.points || 0)) match = { ...result, title: client ? candidate.need.title : item.title }
+    }
+    return { item, index, match }
+  })
+  return keepOrder ? results : results.sort((first, second) => (second.match?.points || 0) - (first.match?.points || 0) || first.index - second.index)
 }
 
 function recommend (items, profiles) {
-  if (!profiles.length) return items
-  const tags = (record, field) => new Set([record, ...(record.cases || [])].reduce((result, entry) => result.concat(entry[field] || []), []))
-  const fields = ['scenes', 'techs', 'provisions']
-  const targets = profiles.map(profile => fields.map(field => tags(profile, field)))
-  return items.map((item, index) => {
-    const values = fields.map(field => Array.from(tags(item, field)))
-    const matches = targets.map(target => values.reduce((sum, group, position) => {
-      const overlap = group.filter(value => target[position].has(value)).length
-      return sum + overlap * [4, 2, 1][position]
-    }, 0))
-    return { item, index, points: Math.max(...matches) }
-  }).sort((first, second) => second.points - first.points || first.index - second.index).map(entry => entry.item)
+  return suggestions(items, profiles, 'provider').map(entry => entry.item)
 }
 
-module.exports = { rank, describe, leadCase, projectScenes, recommend, talentMatch }
+module.exports = { rank, describe, leadCase, projectScenes, recommend, talentMatch, suggestions }

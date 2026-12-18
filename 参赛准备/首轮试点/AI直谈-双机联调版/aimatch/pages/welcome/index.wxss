@@ -24,7 +24,8 @@ page { background: #f7faff; color: #102846; }
 .upload image, .plus { width: 86rpx; height: 86rpx; border-radius: 50%; }
 .plus { color: #135aff; background: #edf4ff; font-size: 46rpx; line-height: 86rpx; }
 .field { height: 96rpx; border-top: 1rpx solid #ebf0f6; font-size: 29rpx; }
-.consent { display: flex; align-items: flex-start; margin: 30rpx 0; }
+.terms-link { color: #006e65; font-size: 28rpx; padding: 26rpx 0 12rpx; }
+.consent { display: flex; align-items: flex-start; margin: 8rpx 0 30rpx; }
 .consent checkbox { flex-shrink: 0; transform: scale(.78); transform-origin: top left; }
 .join .primary, .connection .primary { width: 100%; padding: 0; height: 94rpx; line-height: 94rpx; font-size: 31rpx; font-weight: 600; border-radius: 22rpx; color: #fff; background: #135aff; }
 .connection .primary { width: 300rpx; margin-top: 30rpx; }

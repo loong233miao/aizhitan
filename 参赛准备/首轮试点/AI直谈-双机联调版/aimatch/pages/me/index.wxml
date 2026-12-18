@@ -71,6 +71,10 @@
   </view>
 
   <view class="panel preferences">
+    <navigator class="pref-row" hover-class="pressed" url="/pages/privacy/index">
+      <image src="/assets/me/shield.svg"/><view class="pref-main">隐私与协议<view class="pref-hint">推荐设置、资料可见范围、试用协议</view></view>
+      <text class="pref-status">查看</text><view class="arw"></view>
+    </navigator>
     <view class="pref-row" hover-class="pressed" aria-role="button" bindtap="onTrust">
       <image src="/assets/me/shield.svg"/><view class="pref-main">认证与信用<view class="pref-hint">{{creditText}} · 验收 {{completed}} 次</view></view>
       <text class="pref-status">去管理</text><view class="arw"></view>

@@ -82,7 +82,7 @@ Page({
     if (!role) return warn('请先选择身份')
     if (!name) return warn(client ? '请填写企业名称' : '请填写展示名称')
     if (!client && !direction.trim()) return warn('请填写期望方向')
-    if (!accepted) return warn('请先确认资料展示说明')
+    if (!accepted) return warn('请先阅读并确认试用协议与隐私说明')
     this.setData({ submitting: true })
     const result = await store.execute('register', { role, name, direction: client ? '' : direction.trim(), accepted })
     if (!result) return this.setData({ submitting: false })
