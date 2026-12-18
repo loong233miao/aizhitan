@@ -49,9 +49,9 @@ function createDesk (source) {
       if (headers['x-desk-key'] !== key || (source.mode !== 'demo' && Date.now() >= expires)) {
         return send(403, { error: '请使用启动窗口中的授权链接重新进入工作台' })
       }
+      if (method === 'POST' && !source.actor.writable) return send(403, { error: '当前工作台只读' })
       let view
       if (method === 'POST' && url === '/api/proof') {
-        if (!source.actor.writable) return send(403, { error: '无权查看凭证' })
         const input = await body(request)
         return send(200, await source.inspect(input?.id))
       }
@@ -68,23 +68,27 @@ function createDesk (source) {
   return { server, key }
 }
 
-function openDemo (url) {
+function openDesk (url) {
   execFile('explorer.exe', [url], { windowsHide: true }, () => {})
 }
 
 if (require.main === module) {
   try {
-    const source = connect(process.env)
+    const readOnly = process.argv.includes('--test-read')
+    const source = readOnly
+      ? require('./read-only.js').cliReader(require('../AI直谈-双机联调版/aimatch/config/cloud.js').env)
+      : connect(process.env)
+    if (readOnly && process.argv.includes('--login')) require('./read-only.js').login()
     const { server, key } = createDesk(source)
     const demo = source.mode === 'demo'
-    const open = demo && process.argv.includes('--open') && process.platform === 'win32'
+    const open = (demo || readOnly) && process.argv.includes('--open') && process.platform === 'win32'
     server.on('error', async error => {
-      if (open && error.code === 'EADDRINUSE') {
+      if (demo && open && error.code === 'EADDRINUSE') {
         const url = 'http://127.0.0.1:17861/'
         try {
           const response = await fetch(url + 'api/overview', { headers: { 'X-Desk-Key': 'demo' }, redirect: 'error', signal: AbortSignal.timeout(3000) })
           const result = await response.json()
-          if (result.mode === 'demo' && result.operator === '演示管理员' && result.totals) return openDemo(url)
+          if (result.mode === 'demo' && result.operator === '演示管理员' && result.totals) return openDesk(url)
         } catch {}
       }
       console.error('启动失败，请检查是否已经打开工作台。')
@@ -92,10 +96,11 @@ if (require.main === module) {
     })
     server.listen(demo ? 17861 : 0, '127.0.0.1', () => {
       const url = 'http://127.0.0.1:' + server.address().port + '/' + (demo ? '' : '#' + key)
-      console.log(demo ? 'AI直谈 · 本机演示，重启还原数据' : 'AI直谈 · 测试云，' + (source.actor.writable ? '允许写入' : '只读') + '。下方地址仅限本人使用，4 小时有效，禁止转发。')
+      console.log(demo ? 'AI直谈 · 本机演示，重启还原数据。核对手机数据请改用「双击连接测试云只读.cmd」。' : 'AI直谈 · 测试云，' + (source.actor.writable ? '允许写入' : '只读') + '。下方地址仅限本人使用，4 小时有效，禁止转发。')
       console.log(url)
       console.log('按 Ctrl+C 停止工作台。')
-      if (open) openDemo(url)
+      if (readOnly) setTimeout(() => server.close(), 4 * 3600000).unref()
+      if (open) openDesk(url)
       if (demo && process.argv.includes('--temporary')) {
         const stop = setTimeout(() => server.close(), 2 * 3600000)
         server.on('request', () => stop.refresh())

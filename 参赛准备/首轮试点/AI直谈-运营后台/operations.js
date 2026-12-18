@@ -30,6 +30,7 @@ function project (room, now = Date.now()) {
   const profiles = new Map(users.map(user => [user.id, user]))
   const name = id => profiles.get(id)?.name || '档案不可用'
   const needs = room.needs.map(need => ({ id: need.id, title: mask(need.title), company: name(need.company_id), owner: need.company_id,
+    source: registrations.has(need.company_id) ? 'registered' : profiles.get(need.company_id)?.source,
     code: mask(need.code), category: constants.categoryOf(need), description: mask(need.desc), budget: mask(need.budget),
     status: need.moderated ? 'moderated' : trust.paused(room, need) ? 'paused' : need.status,
     original: trust.paused(room, need) ? 'paused' : need.status, createdAt: need.created_at || 0 }))
@@ -41,9 +42,18 @@ function project (room, now = Date.now()) {
   const audit = (room.opsLog || []).map(item => ({ id: item.id, action: item.action, target: mask(item.target),
     operator: mask(item.operator), note: mask(item.note), createdAt: item.createdAt, before: item.before, after: item.after }))
   const accounts = [...registrations.values()]
-  const recorded = needs.filter(need => registrations.has(need.owner))
-  const ids = new Set(recorded.map(item => item.id))
-  const threads = room.convs.filter(thread => ids.has(thread.need_id) && registrations.has(thread.provider_id) && thread.messages.length)
+  const recorded = needs.filter(need => need.source === 'registered')
+  const needSources = new Map(needs.map(need => [need.id, need.source]))
+  const pilot = { profiles: users.filter(user => user.source === 'legacy').length,
+    needs: needs.filter(need => need.source === 'legacy').length, chats: 0 }
+  const threads = []
+  for (const thread of room.convs) {
+    const owner = needSources.get(thread.need_id)
+    const provider = profiles.get(thread.provider_id)
+    if (!owner || provider?.role !== 'provider' || !thread.messages.length) continue
+    if (owner === 'legacy' || provider.source === 'legacy') pilot.chats++
+    else threads.push(thread)
+  }
   const totals = { users: accounts.length, companies: accounts.filter(account => account.role === 'client').length,
     providers: accounts.filter(account => account.role === 'provider').length, needs: recorded.length,
     open: recorded.filter(need => need.status === 'open').length, small: recorded.filter(need => need.category === 'small').length,
@@ -58,7 +68,7 @@ function project (room, now = Date.now()) {
     return { date, users: count(accounts), needs: count(recorded) }
   })
   const recent = (first, second) => second.createdAt - first.createdAt
-  return { revision: room.revision, deskReady: room.deskVersion === 2, updated: now, totals, trend, users: users.sort(recent), needs: needs.sort(recent),
+  return { revision: room.revision, deskReady: room.deskVersion === 2, updated: now, totals, pilot, trend, users: users.sort(recent), needs: needs.sort(recent),
     reviews: reviews.sort(recent), reports: reports.sort(recent), audit }
 }
 

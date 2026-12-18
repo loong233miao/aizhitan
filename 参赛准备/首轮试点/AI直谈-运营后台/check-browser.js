@@ -3,7 +3,94 @@ const assert = require('node:assert/strict')
 const { once } = require('node:events')
 const fs = require('node:fs')
 const { createDesk } = require('./server.js')
-const { demoSource } = require('./source.js')
+const { demoSource, examples } = require('./source.js')
+const { cliReader } = require('./read-only.js')
+
+async function verifyReadOnly (browser) {
+  const room = examples()
+  room.deskVersion = 2
+  delete room.accounts.demo_0
+  const legacyNeeds = room.needs.filter(need => need.company_id === 'co1')
+  let offline = false
+  const source = cliReader('aizhitan-test-fixture', async () => {
+    if (offline) throw Object.assign(new Error('not for display'), { code: 2 })
+    return JSON.stringify({ data: { results: [[{ room }]] } })
+  })
+  const { server, key } = createDesk(source)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const page = await browser.newPage()
+  const errors = []
+  const methods = []
+  page.setDefaultTimeout(5000)
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('request', request => { if (request.url().includes('/api/')) methods.push(request.method()) })
+  try {
+    await page.goto(`http://127.0.0.1:${server.address().port}/#${key}`)
+    await page.waitForSelector('.metric')
+    assert.equal(new URL(page.url()).hash, '')
+    assert.equal(await page.locator('#mode').innerText(), '测试云 · 只读')
+    assert.equal(await page.locator('#alert').isVisible(), false)
+    assert.match(await page.locator('.pilot').innerText(), /联调档案 1/)
+    assert.equal(await page.locator('.latest [data-id="demo0"]').count(), 0)
+    const download = page.waitForEvent('download')
+    await page.click('#export')
+    const csv = fs.readFileSync(await (await download).path(), 'utf8')
+    assert.ok(csv.includes(`发布需求,${room.needs.length - legacyNeeds.length}\r\n`))
+    assert.ok(!csv.includes(room.needs.find(item => item.id === 'demo0').title))
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+    await page.click('.pilot [data-page="users"]')
+    assert.equal(await page.inputValue('#source'), 'legacy')
+    assert.equal(await page.locator('tbody tr').count(), 1)
+    await page.click('nav [data-page="home"]')
+    await page.click('.pilot [data-page="needs"]')
+    assert.equal(await page.inputValue('#source'), 'legacy')
+    assert.equal(await page.locator('tbody tr').count(), legacyNeeds.length)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+    await page.selectOption('#source', 'registered')
+    assert.equal(await page.locator('[data-id="demo0"]').count(), 0)
+    await page.click('#reset')
+    assert.equal(await page.inputValue('#source'), '')
+    await page.setViewportSize({ width: 1280, height: 820 })
+    for (const [section, id] of [['users', 'co5'], ['reviews', 'vr_0'], ['reports', 'rp_a'], ['needs', 'demo0']]) {
+      await page.click(`nav [data-page="${section}"]`)
+      const record = page.locator(`[data-id="${id}"]`)
+      assert.equal(await record.innerText(), '详情')
+      await record.click()
+      await page.waitForSelector('#drawer[open]')
+      assert.equal(await page.locator('#inspect, #proof, #note, [data-action], #submit').count(), 0)
+      assert.match(await page.locator('#drawer .hint').innerText(), /只读/)
+      await page.click('#drawer [data-close]')
+    }
+    const updated = '测试云刷新后的需求标题'
+    await page.selectOption('#source', 'legacy')
+    room.needs.find(item => item.id === 'demo0').title = updated
+    room.revision++
+    await page.click('#refresh')
+    await page.getByText(updated, { exact: true }).waitFor()
+    assert.equal(await page.inputValue('#source'), 'legacy')
+    offline = true
+    await page.click('#refresh')
+    await page.waitForSelector('#alert')
+    assert.match(await page.locator('#alert').innerText(), /登录/)
+    assert.equal(await page.locator('#mode').innerText(), '未连接')
+    assert.equal(await page.locator('#export').isDisabled(), true)
+    assert.equal(await page.locator('tbody tr, .metric, nav button').count(), 0)
+    offline = false
+    await page.click('#refresh')
+    await page.getByText(updated, { exact: true }).waitFor()
+    await page.reload()
+    await page.waitForSelector('.metric')
+    assert.equal(await page.locator('#mode').innerText(), '测试云 · 只读')
+    assert.deepEqual(methods, Array(5).fill('GET'))
+    assert.deepEqual(errors, [])
+    console.log('Edge B1 (mock): pilot filters, CSV, 4 read-only lists, details, refresh, disconnect, recovery and reload passed')
+  } finally {
+    await page.close()
+    server.close()
+  }
+}
 
 async function verify () {
   const source = demoSource()
@@ -106,6 +193,7 @@ async function verify () {
     }
     assert.deepEqual(errors, [])
     console.log('Edge: 10 actions, 6 sections, 5 widths, confirmation, filters, pagination and CSV passed')
+    await verifyReadOnly(browser)
   } finally {
     await browser?.close()
     server.close()

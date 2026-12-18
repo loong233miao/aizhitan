@@ -1,0 +1,89 @@
+const { execFile, execFileSync } = require('node:child_process')
+const { promisify } = require('node:util')
+const { project, OperationError } = require('./operations.js')
+const { pilotRoom } = require('./source.js')
+
+const fields = {
+  companies: 'id name',
+  providers: 'id name',
+  needs: 'id title company_id code category scenes desc budget moderated status demoListing created_at',
+  convs: 'need_id provider_id messages.kind messages.payload.phase',
+  verifications: 'id owner type subject skill evidence status createdAt note proofVersion checked reviewer',
+  reports: 'id subject kind category detail title needId createdAt status note',
+  opsLog: 'id action target operator note createdAt before after'
+}
+const projection = { _id: 0, 'room.revision': 1, 'room.deskVersion': 1, 'room.accounts': 1, 'room.restrictedUsers': 1 }
+for (const [section, names] of Object.entries(fields)) {
+  for (const name of names.split(' ')) projection[`room.${section}.${name}`] = 1
+}
+
+function cliPath () {
+  try { return require.resolve('@cloudbase/cli/bin/tcb') } catch {
+    throw new OperationError('缺少 CloudBase CLI，请按使用说明在后台目录安装依赖。')
+  }
+}
+
+function login () {
+  const cli = cliPath()
+  console.log('AI直谈 B1：请核对腾讯云官方页面上的账号和权限。后台只读不代表云账号权限只读。')
+  console.log('如提示输入密钥、创建环境或购买服务，请停止。请勿分享登录链接或密钥。')
+  try {
+    execFileSync(process.execPath, [cli, 'login', '--flow', 'web'], {
+      cwd: __dirname, stdio: 'inherit', env: { ...process.env, CI: 'true' }
+    })
+  } catch {
+    throw new OperationError('登录未完成，未连接测试云。请重新启动只读入口。')
+  }
+  console.log('请在浏览器确认「测试云 · 只读」，不要使用 17861 演示页面。保持本窗口打开。')
+}
+
+async function query (args) {
+  const { stdout } = await promisify(execFile)(process.execPath, [cliPath(), ...args], {
+    cwd: __dirname, windowsHide: true, timeout: 17000, maxBuffer: 4 * 1024 * 1024,
+    env: { ...process.env, CI: 'true', TCB_NO_BROWSER: 'true', NO_COLOR: '1' }
+  })
+  return stdout
+}
+
+function numberValue (key, value) {
+  if (value && typeof value === 'object' && Object.keys(value).length === 1) {
+    const number = value.$numberLong ?? value.$numberInt
+    if (typeof number === 'string' && /^-?\d+$/.test(number) && Number.isSafeInteger(Number(number))) return Number(number)
+  }
+  return value
+}
+
+function cliReader (env, run = query) {
+  if (typeof env !== 'string' || !/^aizhitan-test-[a-z0-9]+$/.test(env)) throw new OperationError('请先核对双机联调版的测试环境 ID')
+  const find = { find: 'aimatch_rooms', filter: { _id: 'pilot_v1' }, projection, limit: 1 }
+  const command = JSON.stringify([{ TableName: find.find, CommandType: 'QUERY', Command: JSON.stringify(find) }])
+  async function read () {
+    let stdout
+    try {
+      stdout = await run(['db', 'nosql', 'execute', '--env-id', env, '--command', command, '--json'])
+    } catch (error) {
+      if (error instanceof OperationError) throw error
+      if (error.killed) throw new OperationError('测试云查询超时，请检查网络后点击「刷新」。')
+      if (/UnauthorizedOperation|AccessDenied|PermissionDenied/i.test(`${error.stdout} ${error.stderr}`)) {
+        throw new OperationError('当前账号没有测试环境的查询权限，请联系环境管理员核对。不要开放小程序端数据库权限。')
+      }
+      if (error.code === 2) throw new OperationError('腾讯云未登录或授权已过期，请关闭启动窗口，重新运行「双击连接测试云只读.cmd」登录。')
+      throw new OperationError('测试云未连接，请检查腾讯云登录授权、测试环境查询权限及网络。未切换到演示数据。')
+    }
+    try {
+      const response = JSON.parse(stdout, numberValue)
+      const results = response?.data?.results
+      if (response.error || !Array.isArray(results) || results.length !== 1 || !Array.isArray(results[0]) || results[0].length !== 1) {
+        throw new OperationError('未取得唯一的试点数据，请核对测试环境、集合和 pilot_v1。')
+      }
+      return project(pilotRoom(results[0]))
+    } catch (error) {
+      if (error instanceof OperationError) throw error
+      throw new OperationError('测试云响应格式异常，请核对 CloudBase CLI 版本和试点数据。')
+    }
+  }
+  async function deny () { throw new OperationError('当前工作台只读') }
+  return { mode: 'test', actor: { name: '联调观察员', writable: false }, read, inspect: deny, write: deny }
+}
+
+module.exports = { cliReader, login }

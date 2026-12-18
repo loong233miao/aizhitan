@@ -42,6 +42,9 @@ header .icon{width:17px}
 #mode.cloud{background:#dcf5ed;color:#087b65}
 .panel{background:white;border:1px solid #e7ebf2;box-shadow:0 2px 4px #18345403;border-radius:15px;min-width:0;padding:var(--pad)}
 .metrics,.middle{display:grid;gap:var(--space);margin-bottom:var(--space)}
+.pilot{padding:13px var(--pad);border-radius:12px;background:#e9f1ff;margin-bottom:var(--space)}
+.pilot .row{gap:4px 20px;flex-wrap:wrap}
+.pilot small{display:block;margin-top:4px;color:#4c6281}
 .metrics{grid-template-columns:repeat(4,1fr)}
 .metric{padding-block:19px}
 .metric .split{font-size:15px;color:#45536a;font-weight:500}

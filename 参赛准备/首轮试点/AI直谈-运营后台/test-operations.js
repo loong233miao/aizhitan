@@ -40,6 +40,45 @@ test('看板不计联调档案、空会话或联调试做，不将验收和评�
   assert.equal(empty.totals.reviews, 3)
 })
 
+test('B1 双机固定身份单独核对：预置档案、已撤销需求和有消息的会话不混入注册统计', async () => {
+  const { cliReader } = require('./read-only.js')
+  const room = fresh(true)
+  const company = accounts.resolve(room, '', 'client')
+  const talent = accounts.resolve(room, '', 'provider')
+  const source = cliReader('aizhitan-test-fixture', async () => JSON.stringify({ data: { results: [[{ room }]] } }))
+  const initial = await source.read()
+  assert.deepEqual(initial.pilot, { profiles: 2, needs: 0, chats: 0 })
+  const { id: needId } = accounts.apply(room, company, 'addNeed', { category: 'small', title: '工作室介绍网页制作',
+    desc: '用模拟图片和说明制作一页工作室简介，提供可操作的首页。', negotiable: true })
+  const { id: cid } = accounts.apply(room, talent, 'direct', { needId })
+  assert.deepEqual((await source.read()).pilot, { profiles: 2, needs: 1, chats: 0 })
+  accounts.apply(room, talent, 'send', { cid, text: '联调消息正文不可见' })
+  accounts.apply(room, company, 'send', { cid, text: '回复仍属于同一会话' })
+  accounts.apply(room, company, 'setNeedStatus', { needId, status: 'closed' })
+  const after = await source.read()
+  assert.deepEqual(after.pilot, { profiles: 2, needs: 1, chats: 1 })
+  assert.deepEqual(after.totals, initial.totals)
+  assert.deepEqual(after.trend, initial.trend)
+  assert.equal(after.needs[0].source, 'legacy')
+  assert.equal(after.needs[0].status, 'closed')
+  assert.doesNotMatch(JSON.stringify(after), /联调消息正文不可见|回复仍属于同一会话/)
+})
+
+test('B1 混合身份会话只归联调，注册双方的会话仍计入概览，缺失档案不冒充联调', () => {
+  const { room, needId } = fixture()
+  const tester = accounts.resolve(room, '', 'provider')
+  room.revision++
+  const { id: cid } = accounts.apply(room, tester, 'direct', { needId })
+  accounts.apply(room, tester, 'send', { cid, text: '我想了解这个测试项目' })
+  room.convs.push({ need_id: needId, provider_id: 'missing', messages: [{ kind: 'text' }] })
+  const view = project(room)
+  assert.deepEqual(view.pilot, { profiles: 2, needs: 0, chats: 1 })
+  assert.equal(view.needs[0].source, 'registered')
+  assert.equal(view.totals.chats, 1)
+  assert.equal(view.totals.needs, 1)
+  assert.equal(view.totals.users, 3)
+})
+
 test('后台响应只包含必要字段，不带联系人、定位、聊天内容、附件或注册映射', () => {
   const { room, talent } = fixture()
   room.privateContacts = { [talent.id]: { phone: '13812345678' } }
@@ -165,6 +204,88 @@ test('模拟 CloudBase：只读不发起事务，拒绝旧版本，单事务仅�
   assert.equal(result.revision, room.revision + 1)
   assert.deepEqual(Object.keys(changes[0]), ['room.needs', 'room.revision', 'room.opsLog'])
   assert.equal(logs[0].action, 'hide')
+})
+
+test('B1 只查询测试主文档的看板字段，刷新重读，不取聊天正文、联系人、附件或凭证', async () => {
+  const { cliReader } = require('./read-only.js')
+  const room = examples()
+  const env = 'aizhitan-test-fixture'
+  let calls = 0
+  const run = async args => {
+    calls++
+    assert.deepEqual(args.slice(0, 6), ['db', 'nosql', 'execute', '--env-id', env, '--command'])
+    assert.deepEqual(args.slice(7), ['--json'])
+    const commands = JSON.parse(args[6])
+    assert.equal(commands.length, 1)
+    assert.equal(commands[0].TableName, 'aimatch_rooms')
+    assert.equal(commands[0].CommandType, 'QUERY')
+    const query = JSON.parse(commands[0].Command)
+    assert.equal(query.find, 'aimatch_rooms')
+    assert.deepEqual(query.filter, { _id: 'pilot_v1' })
+    assert.equal(query.limit, 1)
+    assert.deepEqual(Object.keys(query.projection).filter(field => field.startsWith('room.convs')).sort(), [
+      'room.convs.messages.kind', 'room.convs.messages.payload.phase', 'room.convs.need_id', 'room.convs.provider_id'
+    ])
+    for (const field of ['room', 'room.providers', 'room.companies', 'room.privateContacts', 'room.verifications.proofRef', 'room.needs.desc_private']) {
+      assert.equal(query.projection[field], undefined)
+    }
+    return JSON.stringify({ data: { results: [[{ room: { ...room, revision: { $numberLong: String(room.revision) } } }]] } })
+  }
+  const source = cliReader(env, run)
+  const view = await source.read()
+  assert.equal(source.mode, 'test')
+  assert.equal(source.actor.writable, false)
+  assert.deepEqual(view.totals, project(room).totals)
+  assert.doesNotMatch(JSON.stringify(view), /vrp_|privateContacts|"messages"|"accounts"/)
+  await assert.rejects(source.inspect('vr_0'), /不可|只读/)
+  await assert.rejects(source.write(command(view, 'hide', 'demo0')), /只读/)
+  assert.equal(calls, 1)
+  room.revision++
+  assert.equal((await source.read()).revision, room.revision)
+  assert.equal(calls, 2)
+})
+
+test('B1 拒绝非测试环境、缺少授权、空数据和意外响应，绝不返回演示数据', async () => {
+  const { cliReader } = require('./read-only.js')
+  for (const env of ['', 'prod-example', 'aizhitan-test-123 --other', undefined]) {
+    assert.throws(() => cliReader(env), /测试环境/)
+  }
+  for (const response of ['不是 JSON', '{"data":{"results":[[]]}}', '{"data":{"results":[[{"room":{}}]]}}']) {
+    await assert.rejects(cliReader('aizhitan-test-fixture', async () => response).read(), /数据|响应/)
+  }
+  const source = cliReader('aizhitan-test-fixture', async () => { throw new Error('private-debug-message') })
+  await assert.rejects(source.read(), error => /授权/.test(error.message) && !error.message.includes('private-debug-message'))
+})
+
+test('B1 区分未登录、权限不足和超时，不把 CLI 输出或工作台链接传到页面', async () => {
+  const { cliReader } = require('./read-only.js')
+  for (const [failure, hint] of [
+    [{ code: 2 }, /重新.*登录/],
+    [{ code: 5, stdout: '{"error":{"code":"UnauthorizedOperation"}}' }, /查询权限/],
+    [{ killed: true }, /超时/]
+  ]) {
+    const source = cliReader('aizhitan-test-fixture', async () => {
+      throw Object.assign(new Error('debug-only'), { stderr: 'private-link' }, failure)
+    })
+    await assert.rejects(source.read(), error => hint.test(error.message) && !/debug-only|private-link/.test(error.message))
+  }
+})
+
+test('B1 测试云只读服务在读取请求体前拒绝写入和凭证操作', async context => {
+  const source = { mode: 'test', actor: { name: '只读测试', writable: false }, read: async () => project(examples()) }
+  const { server, key } = createDesk(source)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  context.after(() => server.close())
+  const origin = 'http://127.0.0.1:' + server.address().port
+  const headers = { 'x-desk-key': key, origin, 'content-type': 'application/json' }
+  const view = await (await fetch(origin + '/api/overview', { headers })).json()
+  assert.equal(view.mode, 'test')
+  assert.equal(view.writable, false)
+  for (const route of ['/api/moderate', '/api/proof']) {
+    const result = await fetch(origin + route, { method: 'POST', headers, body: '{}' })
+    assert.equal(result.status, 403)
+  }
 })
 
 test('云端凭证按申请和审核员隔离，后台审核后删图并解除企业招募暂停', async () => {

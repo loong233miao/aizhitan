@@ -39,6 +39,10 @@ const columns = { users: ['用户名称', '身份', '认证情况', '注册时�
 const descriptions = { users: '联调档案可管理，但不计入注册用户数。', needs: '已下架的需求不再公开招募，企业不能自行重新发布。',
   reviews: '请独立核实凭证和申请人权限。旧文字认证需补交材料；审核后删除凭证和申请说明。', reports: '仅显示用户主动提交的说明。结案不会自动限制账号或下架需求。',
   audit: '最近 50 条电脑端操作，按时间倒序排列。' }
+const readOnlyHints = { users: '标有「联调」的档案不计入注册用户数。', needs: '这里也列出联调档案发布的需求，可搜索手机上的需求标题核对。',
+  reviews: '仅显示申请说明和审核状态，不提供凭证图片或审核操作。', reports: '仅显示举报人提交的反馈和处理状态，不展示聊天正文。',
+  audit: descriptions.audit }
+const hint = section => data.writable ? descriptions[section] : '测试云只读 · ' + readOnlyHints[section]
 const metrics = { users: '注册用户', needs: '发布需求', chats: '有效会话', accepted: '试做验收' }
 const colors = ['blue', 'teal', 'purple', 'orange']
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
@@ -50,7 +54,7 @@ const rowIcon = (symbol, color) => `<span class="disc ${color}">${icon(symbol)}<
 const drawer = element('drawer')
 const confirmBox = element('confirm')
 let data, focusRecord, toastTimer
-let page = 'home', filter = '', kind = '', keyword = '', offset = 0, period = 7, busy = false
+let page = 'home', filter = '', kind = '', keyword = '', source = '', offset = 0, period = 7, busy = false
 const pageSize = 10
 
 async function request (input, endpoint) {
@@ -74,6 +78,7 @@ async function load (input) {
   if (busy) return
   busy = true
   element('refresh').disabled = true
+  if (!input) element('export').disabled = true
   const submit = element('submit')
   if (submit) submit.disabled = true
   try {
@@ -90,8 +95,11 @@ async function load (input) {
     region.hidden = false
     if (!input) {
       data = null
+      confirmBox.close()
+      drawer.close()
       for (const id of ['content', 'nav', 'profile', 'clock']) element(id).replaceChildren()
       element('mode').textContent = '未连接'
+      element('mode').className = ''
       element('export').disabled = true
     }
   } finally {
@@ -101,9 +109,10 @@ async function load (input) {
   }
 }
 
-function navigate (next, preset = '') {
+function navigate (next, preset = '', origin = '') {
   page = next
   filter = preset
+  source = origin
   keyword = kind = ''
   offset = 0
   render()
@@ -119,7 +128,7 @@ function render () {
   element('mode').textContent = demo ? '本机演示 · 模拟数据' : '测试云 · ' + (data.writable ? '可写入' : '只读')
   element('mode').className = demo ? 'sample' : 'cloud'
   if (!demo && !data.deskReady) {
-    element('alert').textContent = '只读预览：请先部署配套云函数，并在小程序完成一次写入后再操作。'
+    element('alert').textContent = '当前数据未标记新版审核协议，仅供查看。只读核对无需新增或修改记录。'
     element('alert').hidden = false
   }
   element('clock').textContent = stamp(data.updated) + ' 更新'
@@ -129,17 +138,20 @@ function render () {
   const kinds = page === 'users' ? ['client', 'provider'] : page === 'needs' ? ['enterprise', 'small'] : []
   element('content').innerHTML = `<div class="panel list"><div class="toolbar"><label class="search">${icon('search')}<input id="keyword" type="search" placeholder="搜索${page === 'audit' ? '对象、操作或理由' : '名称或关键词'}" aria-label="搜索" value="${escapeText(keyword)}"></label>
     ${kinds.length ? `<select id="kind" aria-label="分类"><option value="">全部${page === 'users' ? '身份' : '类型'}</option>${options(kinds, kind)}</select>` : ''}
+    ${!demo && kinds.length ? `<select id="source" aria-label="档案来源"><option value="">全部来源</option>${options(['registered', 'legacy'], source)}</select>` : ''}
     ${choices[page] ? `<select id="filter" aria-label="状态"><option value="">全部状态</option>${options(choices[page], filter)}</select>` : ''}
-    <button id="reset">重置</button></div><p class="hint">${icon('info')}${descriptions[page]}</p><div id="results"></div></div>`
+    <button id="reset">重置</button></div><p class="hint">${icon('info')}${hint(page)}</p><div id="results"></div></div>`
   element('keyword').oninput = event => { keyword = event.target.value; offset = 0; results() }
   if (element('filter')) element('filter').onchange = event => { filter = event.target.value; offset = 0; results() }
   if (element('kind')) element('kind').onchange = event => { kind = event.target.value; offset = 0; results() }
+  if (element('source')) element('source').onchange = event => { source = event.target.value; offset = 0; results() }
   element('reset').onclick = () => navigate(page)
   results()
 }
 
 function results () {
   const rows = data[page].filter(row => {
+    if (source && row.source !== source) return false
     if (kind && (row.role || row.category) !== kind) return false
     if (filter === 'unsettled' ? !['pending', 'handling'].includes(row.status) : filter && row.status !== filter) return false
     const fields = [row.title, row.name, row.company, row.category, row.code, row.target, row.note, row.operator, actions[row.action], row.badges, labels[row.source], row.detail]
@@ -156,7 +168,7 @@ function table (section, rows) {
   const renderRow = row => {
     const time = stamp(row.createdAt)
     let fields
-    if (section === 'needs') fields = [`<div class="row">${row.category === 'small' ? rowIcon('video', 'purple') : rowIcon('company', 'blue')}${text(row.title)}</div>`, text(row.company), labels[row.category], text(row.budget), time]
+    if (section === 'needs') fields = [`<div class="row">${row.category === 'small' ? rowIcon('video', 'purple') : rowIcon('company', 'blue')}${text(row.title)}${row.source === 'legacy' ? '<small>联调</small>' : ''}</div>`, text(row.company), labels[row.category], text(row.budget), time]
     if (section === 'users') fields = [`<div class="row">${row.role === 'client' ? rowIcon('company', 'blue') : rowIcon('person', 'teal')}${text(row.name)}${row.source === 'legacy' ? '<small>联调</small>' : ''}</div>`, labels[row.role], text(row.badges.join('、')), time]
     if (section === 'reviews') fields = [text(row.name), text(row.category), time]
     if (section === 'reports') fields = [text(row.title), text(row.name), text(row.category), time]
@@ -189,18 +201,25 @@ function chart () {
 
 function overview () {
   const totals = data.totals
+  const pilot = data.pilot
+  const check = data.mode === 'test' && pilot.profiles ? `<section class="pilot" aria-label="联调核对">
+    <div class="row"><h3>联调核对</h3>
+      <button class="link" data-page="users" data-source="legacy">联调档案 ${pilot.profiles}${icon('right')}</button>
+      <button class="link" data-page="needs" data-source="legacy">联调需求 ${pilot.needs}${icon('right')}</button>
+      <span>有消息的联调会话 ${pilot.chats}</span></div>
+    <small>预置档案不代表有人登录。联调需求和涉及联调档案的会话单独计数，不计入下方指标。</small></section>` : ''
   const notes = [`企业 ${totals.companies}　人才 ${totals.providers}`, `招募中 ${totals.open}　未招募 ${totals.needs - totals.open}`, `涉及 ${totals.projects} 条需求`, '按通过验收的试做计次']
   const cards = Object.entries(metrics).map(([key, title], index) => `<div class="panel metric"><div class="split"><span>${title}</span>${rowIcon(key, colors[index])}</div><b>${totals[key]}</b><small>${notes[index]}</small></div>`).join('')
   const tasks = [['reviews', '待审核认证', 'pending', 'teal'], ['reports', '待处理举报', 'unsettled', 'orange']].map(([section, title, status, color]) =>
     `<button class="task" data-page="${section}" data-filter="${status}">${rowIcon(section, color)}${title}<strong>${totals[section]}</strong>${icon('right')}</button>`).join('')
   const smallWidth = totals.needs ? totals.small / totals.needs * 100 : 0
-  element('content').innerHTML = `<div class="metrics">${cards}</div>
+  element('content').innerHTML = `${check}<div class="metrics">${cards}</div>
     <div class="middle"><div class="panel trend"><div class="split"><h2>新增趋势</h2><div class="segments">${[7, 14].map(days => `<button data-days="${days}" aria-pressed="${period === days}">近 ${days} 天</button>`).join('')}</div></div>
     <div class="legend"><span>注册用户</span><span>发布需求</span></div>${chart()}</div>
     <div class="panel tasks"><div class="split"><h2>待办事项</h2><small>共 ${totals.reviews + totals.reports} 项</small></div>${tasks}
     <div class="ratio"><h3>需求构成</h3><svg viewBox="0 0 100 2.5" preserveAspectRatio="none" aria-label="定制类型分布"><rect width="100" height="3" fill="${totals.needs ? '#265ff5' : '#e8ecf3'}"/><rect x="${100 - smallWidth}" width="${smallWidth}" height="3" fill="#10ac97"/></svg>
     <div class="split legend"><span>企业定制 ${totals.needs - totals.small}</span><span>小型定制 ${totals.small}</span></div></div></div></div>
-    <div class="panel latest"><div class="split"><h2>最新发布</h2><button class="link" data-page="needs">全部需求 ${icon('right')}</button></div>${table('needs', data.needs.filter(need => data.users.some(user => user.id === need.owner && user.source === 'registered')).slice(0, 5))}</div>
+    <div class="panel latest"><div class="split"><h2>${check ? '注册企业最新发布' : '最新发布'}</h2><button class="link" data-page="needs">全部需求 ${icon('right')}</button></div>${table('needs', data.needs.filter(need => need.source === 'registered').slice(0, 5))}</div>
     <p class="hint">${icon('info')}统计仅含注册账号及其需求，双方已注册且有消息的会话才计入。验收不代表付款。待办包含联调档案。</p>`
 }
 
@@ -219,7 +238,7 @@ function detail (section, id) {
   const title = row.title || row.name || row.target
   const entries = {
     users: [['身份', labels[row.role]], ['来源', labels[row.source]], ['档案编号', row.id], ['已有认证', row.badges?.join('、') || '未认证']],
-    needs: [['发布企业', row.company], ['需求编号', row.code], ['定制类型', labels[row.category]], ['预算', row.budget], ['需求描述', row.description]],
+    needs: [['发布企业', row.company], ['发布来源', labels[row.source]], ['需求编号', row.code], ['定制类型', labels[row.category]], ['预算', row.budget], ['需求描述', row.description]],
     reviews: [['认证类型', row.category], ['核验说明', row.evidence || (row.status === 'pending' ? '未补充说明' : '审核后已删除')], ['审核意见', row.note || '尚无意见']],
     reports: [['举报对象', row.name], ['举报来源', row.kind === 'chat' ? '会话' : '需求'], ['问题类型', row.category], ['举报说明', row.detail], ['平台回复', row.note || '尚未回复']],
     audit: [['操作', actions[row.action]], ['操作员', row.operator], ['变更', `${label(row.before, ['handling', 'resolved', 'dismissed'].includes(row.action) ? 'reports' : '')} → ${labels[row.after]}`], ['理由', row.note]]
@@ -232,7 +251,7 @@ function detail (section, id) {
     <h2 class="subject">${escapeText(title)}</h2><div class="row">${badge(row.status || row.after, section)}<small>${stamp(row.createdAt)}</small></div>
     <dl>${entries.map(([key, value]) => `<dt>${key}</dt><dd>${escapeText(value || '—')}</dd>`).join('')}</dl>
     ${options.includes('approved') && data.writable ? '<div id="proof"><button id="inspect">查看脱敏凭证</button><p role="alert" id="proof-error"></p></div>' : ''}
-    <div class="row">${links}</div><p class="hint">${descriptions[section]}</p>
+    <div class="row">${links}</div><p class="hint">${hint(section)}</p>
     ${options.length && data.writable ? `<div class="actionbar"><label for="note">${section === 'reports' ? '回复举报人' : section === 'reviews' ? '给申请人的审核意见' : '内部操作理由'}</label>
       <textarea id="note" maxlength="100" placeholder="请填写 4–100 字，不包含私人信息"></textarea><div class="row">${buttons}</div></div>` : ''}`
   if (!drawer.open) drawer.showModal()
@@ -306,8 +325,8 @@ function exportStats () {
 document.addEventListener('click', event => {
   const button = event.target.closest('button')
   if (!button || busy || !data) return
-  const { page, filter, days, open, id, action, close } = button.dataset
-  if (page) navigate(page, filter)
+  const { page, filter, days, open, id, action, close, source } = button.dataset
+  if (page) navigate(page, filter, source)
   if (days) { period = Number(days); overview() }
   if (open) detail(open, id)
   if (action) confirmAction(action)

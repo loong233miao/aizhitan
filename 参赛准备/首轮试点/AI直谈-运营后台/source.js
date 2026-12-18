@@ -63,15 +63,18 @@ function demoSource (initial = examples()) {
     } }
 }
 
+function pilotRoom (data) {
+  const room = (Array.isArray(data) ? data[0] : data)?.room
+  if (!room || !Number.isSafeInteger(room.revision) || !['companies', 'providers', 'needs', 'convs'].every(key => Array.isArray(room[key]))) {
+    throw new OperationError('未找到有效的试点数据，未新建或覆盖数据库')
+  }
+  return room
+}
+
 function cloudSource (database, actor) {
   const doc = connection => connection.collection('aimatch_rooms').doc('pilot_v1')
   async function get (ref) {
-    const { data } = await ref.get()
-    const room = (Array.isArray(data) ? data[0] : data)?.room
-    if (!room || !Number.isSafeInteger(room.revision) || !['companies', 'providers', 'needs', 'convs'].every(key => Array.isArray(room[key]))) {
-      throw new OperationError('未找到有效的试点数据，未新建或覆盖数据库')
-    }
-    return room
+    return pilotRoom((await ref.get()).data)
   }
   async function inspect (connection, room, id) {
     if (!actor.writable || room.deskVersion !== 2) throw new OperationError('当前工作台不可查看凭证')
@@ -127,4 +130,4 @@ function connect (env) {
   return cloudSource(app.database(), { name, writable, id: env.AIMATCH_OPERATOR_PROFILE || 'viewer' })
 }
 
-module.exports = { demoSource, cloudSource, examples, connect }
+module.exports = { demoSource, cloudSource, examples, connect, pilotRoom }
