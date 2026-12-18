@@ -4,10 +4,12 @@ const fs = require('node:fs')
 const path = require('node:path')
 const remote = require('../cloudfunctions/aimatch/utils/room')
 const memory = new Map()
+const { verified, localFixture } = require('./verification-fixture')
+localFixture(memory)
 global.wx = {
   getStorageSync: key => memory.get(key),
   setStorageSync: (key, value) => memory.set(key, structuredClone(value)),
-  showToast () {}, redirectTo () {}, setNavigationBarTitle () {}
+  showToast () {}, redirectTo () {}, setNavigationBarTitle () {}, pageScrollTo () {}
 }
 global.getApp = () => ({ syncBadge () {} })
 const store = require('../aimatch/utils/store')
@@ -23,7 +25,7 @@ function page (route) {
 }
 
 test('双端业务逻辑和标签保持一致', () => {
-  for (const modulePath of ['config/constants.js', 'utils/room.js']) {
+  for (const modulePath of ['config/constants.js', 'utils/room.js', 'utils/resume.js', 'utils/attachment.js', 'utils/trust.js']) {
     const read = base => fs.readFileSync(path.join(__dirname, '..', base, modulePath), 'utf8')
     assert.equal(read('aimatch'), read('cloudfunctions/aimatch'))
   }
@@ -38,8 +40,12 @@ test('客服发布、按词检索、接单、交付、修改、复交、验收�
   await store.sync()
   const switchTo = role => store.execute('switchRole', { role })
   const publish = page('needs/publish')
-  publish.applyTemplate({ currentTarget: { dataset: { scene: 'support' } } })
-  publish.setData({ budget: proposal.budget, start: proposal.start })
+  await publish.onShow()
+  publish.onCategory({ currentTarget: { dataset: { v: 'enterprise' } } })
+  publish.onTitle({ detail: { value: proposal.title } })
+  publish.onDesc({ detail: { value: proposal.desc } })
+  publish.setData({ budgetMin: '200', budgetMax: '450' })
+  publish.onPreview()
   await publish.onSubmit()
   const needId = store.myNeeds().find(item => item.scenes.includes('support')).id
   await switchTo('provider')
@@ -57,8 +63,8 @@ test('客服发布、按词检索、接单、交付、修改、复交、验收�
     await store.sync()
   }
   await refresh('client')
-  const providers = page('providers/list')
-  providers.setData({ ready: true, kw: '客服试答' })
+  const providers = page('needs/list')
+  providers.setData({ ready: true, isClient: true, kw: '客服试答' })
   providers.refresh()
   assert.ok(providers.data.list.some(item => item.id === store.getMe().provider_id))
   chat.openTrial()
@@ -96,7 +102,7 @@ test('客服发布、按词检索、接单、交付、修改、复交、验收�
 
 for (const scene of ['label_qc', 'video', 'web', 'support']) {
   test('离线云端逻辑：' + scene + ' 防误操作、过期验收、结束招募后继续沟通、终止及重约', () => {
-    const room = remote.fresh(true)
+    const room = verified(remote.fresh(true))
     const act = (role, action, data) => remote.apply(room, role, action, data, 1000 + room.revision++)
     const needId = act('client', 'addNeed', { ...proposal, scenes: [scene] }).id
     const cid = act('provider', 'direct', { needId }).id

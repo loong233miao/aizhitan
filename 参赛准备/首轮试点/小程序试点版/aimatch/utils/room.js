@@ -4,6 +4,7 @@ const C = require('../config/constants.js')
 const { distanceKm } = require('./geo.js')
 const { resumeFields, contactValue, maskedContacts } = require('./resume.js')
 const trust = require('./trust.js')
+const media = require('./attachment.js')
 
 function check (condition, reason) {
   if (!condition) throw new Error(reason)
@@ -469,11 +470,13 @@ function apply (room, role, action, input, now = Date.now()) {
       check(['image', 'file', 'voice'].includes(input.type) && /^att_[a-f0-9]{24}$/.test(input.ref), '附件无效')
       const labels = { image: '[图片]', file: '[文件]', voice: '[语音]' }
       const name = text(input.name, 80, 1)
-      check(Number.isInteger(input.bytes) && input.bytes > 0 && input.bytes <= 524288, '附件最大 512 KB')
+      const large = input.type === 'file' && input.segmented === true
+      if (large) media.pdfInfo(name, input.bytes)
+      else check(Number.isInteger(input.bytes) && input.bytes > 0 && input.bytes <= media.inlineLimit, '附件超过单次传输限制')
       const duration = input.type === 'voice' ? Number(input.duration) : 0
       if (input.type === 'voice') check(Number.isInteger(duration) && duration >= 1 && duration <= 60, '语音时长应为 1 至 60 秒')
       push('attachment', labels[input.type] + (input.type === 'file' ? ' ' + name : ''),
-        { type: input.type, name, ref: input.ref, bytes: input.bytes, duration })
+        { type: input.type, name, ref: input.ref, bytes: input.bytes, duration, ...(large ? { segmented: true } : {}) })
       break
     }
     case 'sendPlace': {

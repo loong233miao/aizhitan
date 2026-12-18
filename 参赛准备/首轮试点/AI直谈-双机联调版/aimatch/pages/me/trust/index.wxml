@@ -1,0 +1,64 @@
+<view class="trust" wx:if="{{ready}}">
+  <view class="trust-head">
+    <view class="trust-title">{{name}}</view>
+    <view class="trust-score"><text>{{completed}}</text> 次试做通过验收</view>
+    <view class="trust-note">{{online ? '仅统计平台内的验收记录，不代表付款或信用担保。' : '本机演示，不授予真实认证。'}}</view>
+  </view>
+  <view class="trust-note" wx:if="{{restricted}}">账号已限制发布与沟通，请联系平台复核。</view>
+  <view class="trust-section" wx:if="{{reports.length}}">我的举报</view>
+  <view class="trust-card" wx:for="{{reports}}" wx:key="id">
+    <view class="trust-row"><view class="trust-label">{{item.category}}</view><text>{{item.status === 'pending' ? '待处理' : item.status === 'handling' ? '核实中' : item.status === 'resolved' ? '已处理' : '未采纳'}}</text></view>
+    <view class="trust-note">{{item.title}}</view><view class="trust-note" wx:if="{{item.note}}">平台回复：{{item.note}}</view>
+  </view>
+  <view class="trust-section">申请认证</view>
+  <view wx:if="{{isClient}}" class="trust-note">企业 AI 定制需先认证。小型 AI 定制免企业认证。认证失效时，企业需求暂停招募，重新通过后恢复未撤销的需求。</view>
+  <view class="trust-note" wx:if="{{!enabled}}">{{online ? '当前环境尚未启用凭证审核，请联系管理员。' : '本机演示不收集凭证，请在双机联调版使用模拟材料。'}}</view>
+  <view class="trust-card" wx:for="{{rows}}" wx:key="type">
+    <view class="trust-row"><view class="trust-label">{{item.label}}</view><text>{{item.entry ? item.entry.statusText : '未申请'}}</text></view>
+    <view class="trust-note" wx:if="{{item.entry}}">{{item.entry.subject}}</view>
+    <view class="trust-note" wx:if="{{item.entry.note}}">审核意见：{{item.entry.note}}</view>
+    <view class="trust-note" wx:if="{{!item.entry || editing === item.type}}">{{item.hint}}</view>
+    <block wx:if="{{editing === item.type}}">
+      <picker wx:if="{{item.type === 'skill' && skills.length}}" range="{{skills}}" range-key="label" bindchange="onSkill"><view class="skill-choice">{{skillIndex >= 0 ? skills[skillIndex].label : '选择要认证的技能'}} ›</view></picker>
+      <view class="trust-note" wx:if="{{item.type === 'skill' && !skills.length}}">请先在在线简历中选择技能。</view>
+      <block wx:if="{{item.type === 'company'}}">
+        <view class="proof-action" bindtap="onCompany">核对企业全称和简介：{{name}} ›</view>
+        <view class="proof-action" bindtap="onCopy">授权书账号标识：{{bindingCode}} · 复制</view>
+        <input class="credit-input" maxlength="18" value="{{creditCode}}" placeholder="18 位统一社会信用代码" bindinput="onCreditCode"/>
+      </block>
+      <view class="trust-note">请先遮盖证件号码、住址、联系方式及无关二维码。测试环境只用模拟图，勿上传真实证件。</view>
+      <view wx:for="{{documents}}" wx:for-item="doc" wx:key="label" class="proof-slot" data-index="{{index}}" bindtap="onPickProof" aria-role="button">
+        <image wx:if="{{doc.path}}" src="{{doc.path}}" mode="aspectFit"/><text>{{doc.label}}</text><text>{{doc.path ? '更换' : '＋ 上传'}}</text>
+      </view>
+      <textarea class="trust-input" maxlength="300" value="{{evidence}}" bindinput="onEvidence" placeholder="选填：补充可复核的公开出处，勿填写私人联系方式。"/>
+      <view class="trust-actions"><button bindtap="closeEditor">取消</button><button class="primary" loading="{{saving}}" disabled="{{!enabled}}" bindtap="onSubmit">提交审核</button></view>
+    </block>
+    <view wx:else class="trust-actions">
+      <button wx:if="{{item.entry}}" data-id="{{item.entry.id}}" bindtap="onWithdraw">{{item.entry.status === 'pending' ? '撤回申请' : '移除记录'}}</button>
+      <button wx:if="{{!item.entry || item.entry.status === 'rejected' || item.entry.status === 'revoked' || item.entry.status === 'outdated'}}" class="primary" disabled="{{!enabled}}" data-type="{{item.type}}" bindtap="onEdit">{{item.entry ? '补交材料' : '提交凭证'}}</button>
+    </view>
+  </view>
+  <view class="trust-note">认证由平台人工核验，不是政府或学校背书。修改名称、学校或移除相关技能后，受影响的认证需重新申请。</view>
+  <block wx:if="{{reviewer}}">
+    <view class="trust-section">审核工作台 · {{queue.length}}</view>
+    <view class="trust-card" wx:for="{{queue}}" wx:key="id">
+      <view class="trust-label">{{item.subject}}</view>
+      <view class="trust-note">{{item.label}} · {{item.statusText}}</view>
+      <view class="trust-note">{{item.evidence || item.note}}</view>
+      <view wx:if="{{item.status === 'pending'}}" class="proof-action" data-id="{{item.id}}" bindtap="onInspect">{{inspected === item.id ? '收起凭证' : '查看脱敏凭证 ›'}}</view>
+      <block wx:if="{{inspected === item.id}}">
+        <view wx:if="{{reviewCode}}" class="trust-note" user-select="true">信用代码：{{reviewCode}}／账号标识：{{reviewBinding}}</view>
+        <view wx:for="{{materials}}" wx:for-item="material" wx:key="label" class="trust-note">{{material.label}}<image class="proof-image" mode="widthFix" src="{{material.url}}"/></view>
+        <checkbox-group bindchange="onCheck" class="trust-note">
+          <label><checkbox value="source"/>{{item.type === 'company' ? '已在国家企业信用信息公示系统核对全称、代码和经营状态' : '已独立核对证明来源和有效性'}}</label>
+          <label><checkbox value="owner"/>{{item.type === 'company' ? '已核对授权书标识、日期、公章，并通过企业独立公开渠道确认发布权限' : '已核对材料归属及本人身份或贡献'}}</label>
+        </checkbox-group>
+      </block>
+      <view class="trust-actions" wx:if="{{item.status === 'pending'}}">
+        <button data-id="{{item.id}}" data-status="rejected" bindtap="onReview">退回</button>
+        <button class="primary" disabled="{{inspected !== item.id || checked.length !== 2}}" data-id="{{item.id}}" data-status="approved" bindtap="onReview">核实通过</button>
+      </view>
+      <view class="trust-actions" wx:else><button data-id="{{item.id}}" data-status="revoked" bindtap="onReview">撤销认证</button></view>
+    </view>
+  </block>
+</view>

@@ -1,6 +1,33 @@
 const live = require('../../utils/live.js')
 const store = require('../../utils/store.js')
+const media = require('../../utils/chat-media.js')
+const { formatSize } = require('../../utils/attachment.js')
+const emojiGroups = [
+  { label: '常用', items: Array.from('😊😄😁😂😉😍🥳🤩👍👏🤝👌🙏💪🙌👋✅🎉🌹💯🚀💡📌📎') },
+  { label: '心情', items: Array.from('😀😆😅🤣🙂😌😎🤗🤔🧐😮😲😳😇🥺😢😭😓😴😬🙃😋😜🤭') },
+  { label: '工作', items: Array.from('💼📁📄📊📈📋📅📝📦💻📱🎬🔧🔍🔔⏰📍🚗🏭🎯💬🔥⭐🌟') }
+]
 const C = require('../../config/constants.js')
+
+const exchangeTypes = [
+  { key: 'wechat', label: '微信号', short: '微信', icon: 'chat' },
+  { key: 'phone', label: '手机号', short: '手机', icon: 'phone' }
+]
+
+function contactCard (message) {
+  const { key, status } = message.payload
+  const type = exchangeTypes.find(item => item.key === key)
+  const states = {
+    pending: message.mine ? '等待对方同意' : '待你确认',
+    accepted: '已交换', declined: '已婉拒', cancelled: '已撤回', revoked: '已停止共享', expired: '已失效'
+  }
+  return { ...type, status, stateText: states[status] }
+}
+
+function confirmContact (title, content, confirmText) {
+  return new Promise(resolve => wx.showModal({ title, content, confirmText, confirmColor: '#008780',
+    success: result => resolve(result.confirm), fail: () => resolve(false) }))
+}
 
 const prompts = {
   deliver: ['提交试做结果', '写明版本、复核结果与例外，只写脱敏摘要，不上传原始数据。'],
@@ -11,10 +38,16 @@ const prompts = {
 }
 
 Page(live({
+  ...media.methods,
+  onLeave (unload) { media.cleanup(this, unload) },
+  onReport () { require('../../utils/report.js')('chat', this.cid) },
   data: {
+    moreOpen: false, mediaBusy: false, recording: false, playing: 0,
+    emojiOpen: false, emojiGroups, emojiIndex: 0, canSend: false, transfer: '',
     conv: null,
     preview: null,
     msgs: [],
+    exchanges: [],
     draft: '',
     scrollTo: '',
     firstTime: '',
@@ -42,6 +75,7 @@ Page(live({
 
   onShow () {
     this.refresh()
+    if (this.pendingPdf && this.data.conv) return this.confirmLocalPdf()
   },
 
   refresh () {
@@ -78,11 +112,14 @@ Page(live({
       mine: m.mine,
       isRead: !!(m.mine && m.read),
       kind: m.kind || 'text',
+      media: ['attachment', 'place'].includes(m.kind) ? { ...m.payload, size: formatSize(m.payload.bytes || 0) } : null,
       text: m.text,
       timeText: m.timeText,
       bg: m.mine ? myBg : theirBg,
       initial: m.mine ? me.initial : conv.counterpart.initial,
+      avatar: m.mine ? me.avatar : conv.counterpart.avatar,
       caseInfo: m.caseInfo || null,
+      contact: m.kind === 'contact' ? contactCard(m) : null,
       note: (m.payload && m.payload.note) || '',
       trial: m.trial || null,
       // 对方发来的待确认试测邀请，我这边才能接
@@ -93,40 +130,89 @@ Page(live({
 
     const progress = msgs.slice().reverse().find(item => item.trial && item.trial.status !== 'declined')
     const busy = msgs.some(item => item.trial && (item.trial.status === 'pending' || ['working', 'submitted', 'revision'].includes(item.trial.phase)))
+    const exchanges = exchangeTypes.map(type => {
+      const active = msgs.find(item => item.contact && item.contact.key === type.key && ['accepted', 'pending'].includes(item.contact.status))
+      let title = '换' + type.label
+      if (active) title = active.contact.status === 'accepted' ? '查看' + type.label : type.short + (active.mine ? '已申请' : '待确认')
+      return { ...type, title, id: active ? active.id : 0, active: !!active }
+    })
     this.setData({
+      exchanges,
+      resumePrivate: me.resumePrivate === true,
+      sharedResume: !!(conv.need && (me.resumeGrants || []).includes(conv.need.company_id)),
       canInvite: me.role === 'client' && !busy,
       progress: progress || null,
       conv,
       preview: C.previewFor(conv.need),
       msgs,
       role: me.role,
-      quick: me.role === 'client' ? ['可以先试做吗？', '周期多久？', '预算多少？'] : ['可以发一份脱敏样本吗？', '我可以先试做', '方便聊聊验收标准吗？'],
+      quick: me.role === 'client' ? ['做过类似项目吗？', '多久能交付？', '方便报个价吗？'] : ['可以聊聊具体需求吗？', '有交付期限吗？', '方便确认一下预算吗？'],
       firstTime: msgs.length ? msgs[0].timeText : '',
       scrollTo: msgs.length ? msgs[msgs.length - 1].domId : ''
     })
   },
 
-  onInput (e) {
-    this.setData({ draft: e.detail.value })
+  setDraft (draft, cursor = draft.length) {
+    this.cursor = cursor >= 0 && cursor <= draft.length ? cursor : draft.length
+    this.setData({ draft, canSend: !!draft.trim() })
+  },
+
+  onInput (event) {
+    this.setDraft(event.detail.value, event.detail.cursor)
+  },
+
+  onBlur (event) {
+    const { cursor, value } = event.detail
+    if (value === this.data.draft && Number.isInteger(cursor) && cursor >= 0 && cursor <= value.length) this.cursor = cursor
+  },
+
+  toggleEmoji () {
+    if (this.data.recording || this.data.mediaBusy) return
+    if (wx.hideKeyboard) wx.hideKeyboard()
+    this.setData({ emojiOpen: !this.data.emojiOpen, moreOpen: false })
+  },
+
+  changeEmojiGroup (event) {
+    this.setData({ emojiIndex: Number(event.currentTarget.dataset.index) })
+  },
+
+  editEmoji (event) {
+    const { draft, emojiOpen, emojiIndex } = this.data
+    if (!emojiOpen) return
+    const { symbol } = event.currentTarget.dataset
+    let end = this.cursor === undefined ? draft.length : this.cursor
+    if (/[\uDC00-\uDFFF]/.test(draft.charAt(end))) end++
+    if (!symbol) {
+      const before = Array.from(draft.slice(0, end))
+      before.pop()
+      const text = before.join('')
+      return this.setDraft(text + draft.slice(end), text.length)
+    }
+    if (!emojiGroups[emojiIndex].items.includes(symbol)) return
+    if (draft.length + symbol.length > 500) return wx.showToast({ title: '消息已达长度上限', icon: 'none' })
+    this.setDraft(draft.slice(0, end) + symbol + draft.slice(end), end + symbol.length)
   },
 
   async onSend () {
     const text = (this.data.draft || '').trim()
-    if (!text) return
+    if (!text || this.data.recording || this.data.mediaBusy) return
     if (this.sending) return
     this.sending = true
     const result = await store.execute('send', { cid: this.cid, text })
     this.sending = false
     if (!result) return
-    if (text === this.data.draft.trim()) this.setData({ draft: '' })
+    if (text === this.data.draft.trim()) this.setDraft('')
     this.refresh()
   },
 
   onQuick (e) {
-    this.setData({ draft: e.currentTarget.dataset.t })
+    if (this.data.recording) return
+    this.setData({ moreOpen: false, emojiOpen: false })
+    this.setDraft(e.currentTarget.dataset.t)
   },
 
   onFocus () {
+    if (!this.data.recording) this.setData({ moreOpen: false, emojiOpen: false })
     const msgs = this.data.msgs
     if (msgs.length) this.setData({ scrollTo: msgs[msgs.length - 1].domId })
   },
@@ -135,6 +221,84 @@ Page(live({
     const conv = this.data.conv
     if (conv && conv.need) {
       wx.navigateTo({ url: '/pages/needs/detail/index?id=' + conv.need.id })
+    }
+  },
+
+  onProfile () {
+    const conv = this.data.conv
+    if (!conv || !conv.need) return
+    const url = this.data.isClient ? '/pages/provider/index?id=' + conv.provider_id : '/pages/company/index?id=' + conv.need.company_id
+    wx.navigateTo({ url })
+  },
+
+  onShareResume () {
+    if (!this.data.resumePrivate || this.data.isClient || this.sharingResume) return
+    const allow = !this.data.sharedResume
+    const peer = this.data.conv.counterpart.name
+    wx.showModal({ title: allow ? '向该企业开放详细简历？' : '撤销该企业的授权？',
+      content: allow ? peer + ' 可查看学校、专业、毕业年份、实习、荣誉及证书，也能看到后续更新。不含联系方式。' : '该企业下次读取时将看不到详细信息。已保存的内容无法收回。',
+      confirmText: allow ? '授权查看' : '撤销授权', confirmColor: '#007c74',
+      success: async result => {
+        if (!result.confirm || this.sharingResume || this.disposed) return
+        this.sharingResume = true
+        const saved = await store.execute('shareResume', { cid: this.cid, allow })
+        this.sharingResume = false
+        if (saved && !this.disposed) this.refresh()
+      } })
+  },
+
+  async onContact (event) {
+    if (this.contactBusy) return
+    const { key, id, source } = event.currentTarget.dataset
+    let { decision } = event.currentTarget.dataset
+    const type = exchangeTypes.find(item => item.key === key)
+    const card = this.data.msgs.find(item => item.id === Number(id) && item.contact && item.contact.key === key)
+    if (!type || (Number(id) && !card)) return
+    if (!decision && card && card.contact.status === 'pending') {
+      this.setData({ scrollTo: '' }, () => this.setData({ scrollTo: card.domId }))
+      return
+    }
+    const generation = this._generation
+    const { label } = type
+    const me = store.getMe()
+    const peer = this.data.conv.counterpart.name
+    const data = { cid: this.cid, key, msgId: card ? card.id : 0 }
+    this.contactBusy = true
+    try {
+      if (source === 'toolbar' && card && card.contact.status === 'accepted') {
+        const choice = await new Promise(resolve => wx.showActionSheet({ itemList: ['查看对方的' + label, '停止共享' + label],
+          success: result => resolve(result.tapIndex), fail: () => resolve(-1) }))
+        if (choice === -1 || generation !== this._generation) return
+        if (choice === 1) decision = 'revoke'
+      }
+      if (card && !decision && card.contact.status === 'accepted') {
+        const result = await store.execute('revealContact', data)
+        if (!result || !result.contact || generation !== this._generation) return
+        if (await confirmContact('对方的' + label, result.contact, '复制') && generation === this._generation) {
+          wx.setClipboardData({ data: result.contact })
+        }
+        return
+      }
+      if (!card || decision === 'accept') {
+        const masked = me.contactSummary && me.contactSummary[key]
+        if (!masked) {
+          if (await confirmContact('请先填写' + label, '保存后请返回聊天，再确认是否交换。填写不会自动发送。', '去填写') && generation === this._generation) {
+            wx.navigateTo({ url: '/pages/me/contact/index?key=' + key })
+          }
+          return
+        }
+        data.version = me.contactVersions && me.contactVersions[key]
+        const prompt = card ? '确认后双方都可以查看并复制对方的' : '对方同意后，双方都可以查看并复制对方的'
+        if (!await confirmContact('和' + peer + '交换' + label + '？', '我的' + label + '：' + masked + '\n' + prompt + label + '。请确认对方身份。', card ? '同意交换' : '发送申请')) return
+      } else if (decision === 'revoke') {
+        if (!await confirmContact('停止共享' + label + '？', '双方将无法再通过这张卡片查看。对方已复制或保存的信息无法收回。', '停止共享')) return
+      } else if (decision !== 'cancel' && decision !== 'decline') return
+      if (generation !== this._generation) return
+      if (card) data.decision = decision
+      const result = await store.execute(card ? 'respondContact' : 'requestContact', data)
+      if (result && generation === this._generation) this.refresh()
+    } finally {
+      this.contactBusy = false
     }
   },
 

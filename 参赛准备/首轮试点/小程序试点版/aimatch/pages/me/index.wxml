@@ -1,96 +1,101 @@
-<view class="hd">
-  <view class="hd__ava" style="background:{{meBg}}">{{me.initial}}</view>
-  <view class="hd__main">
-    <view class="hd__name">{{me.name}}</view>
-    <view class="hd__row">
-      <text class="hd__role">{{roleLabel}}</text>
-      <text class="hd__org">{{orgName}}</text>
+<view class="profile" wx:if="{{ready && me}}">
+  <view class="hero" style="padding-top:{{navTotal}}px">
+    <view class="identity">
+      <button class="avatar {{isClient ? 'avatar--company' : ''}}" style="background:{{meBg}}" aria-label="更换头像" disabled="{{!online || uploading}}" open-type="chooseAvatar" bindchooseavatar="onAvatar" binderror="onAvatar">
+        <profile-photo photo="{{me.avatar}}" initial="{{me.initial}}" bind:unavailable="onAvatarError"/>
+        <text class="role">{{uploading ? '保存中…' : roleLabel}}</text>
+      </button>
+      <view class="identity-main" bindtap="onProfile" hover-class="pressed" aria-role="button">
+        <view class="name">{{me.name}}</view>
+        <view class="subtitle">
+          <text>{{isClient ? '编辑企业资料' : '编辑在线简历'}}</text><image class="edit-icon" src="/assets/me/edit.svg"/>
+          <text wx:if="{{orgName}}" class="org">{{orgName}}</text>
+        </view>
+      </view>
+      <view class="arw" bindtap="onProfile"></view>
+    </view>
+    <view wx:if="{{online && !uploading && me.avatar}}" class="reset-photo" bindtap="onRemoveAvatar">{{failedAvatar === me.avatar ? '头像暂时无法显示 · ' : ''}}恢复默认头像</view>
+    <view class="grid quick">
+      <view class="action" hover-class="pressed" aria-role="button" bindtap="onMessages">
+        <view class="symbol"><image src="/assets/me/chat.svg"/><text wx:if="{{unread}}" class="dot"></text></view>
+        <text>沟通过 {{stats.talking}}</text>
+      </view>
+      <view wx:if="{{isClient}}" class="action" hover-class="pressed" aria-role="button" bindtap="onOpenNeeds">
+        <image src="/assets/me/briefcase.svg"/><text>在招 {{stats.myNeeds}}</text>
+      </view>
+      <view wx:else class="action" hover-class="pressed" aria-role="button" bindtap="onMyCases">
+        <image src="/assets/me/briefcase.svg"/><text>案例 {{casesCount}}</text>
+      </view>
+      <view class="action" hover-class="pressed" aria-role="button" bindtap="onNearby">
+        <image src="/assets/me/nearby.svg"/><text>{{isClient ? '附近人才' : '附近企业'}}</text>
+      </view>
+      <view wx:if="{{isClient}}" class="action" hover-class="pressed" aria-role="button" bindtap="onCompanyPreview">
+        <image src="/assets/me/company.svg"/><text>企业主页</text>
+      </view>
+      <view wx:else class="action" hover-class="pressed" aria-role="button" bindtap="onFavs">
+        <image src="/assets/me/star.svg"/><text>收藏 {{stats.favs}}</text>
+      </view>
     </view>
   </view>
-</view>
 
-<view wx:if="{{ready && !online}}" class="rolebar">
-  <view class="rolebar__hd">本机演示 · 切换身份</view>
-  <view class="rolebar__i {{isClient ? 'rolebar__i--on' : ''}}" data-v="client" bindtap="onSwitchRole">
-    <text class="rolebar__t">企业方</text>
-    <text class="rolebar__d">发需求、看谁联系我</text>
+  <view class="panel">
+    <view class="panel-title">常用功能</view>
+    <view wx:if="{{isClient}}" class="grid featured">
+      <view class="action" hover-class="pressed" aria-role="button" bindtap="onPublish">
+        <image src="/assets/me/launch.svg"/><text>发布需求</text><text class="hint">新建项目</text>
+      </view>
+      <view class="action" hover-class="pressed" aria-role="button" bindtap="onMyNeeds">
+        <image src="/assets/me/board.svg"/><text>需求管理</text><text class="hint">标签与状态</text>
+      </view>
+      <view class="action" hover-class="pressed" aria-role="button" bindtap="onCompany">
+        <image src="/assets/me/building.svg"/><text>企业资料</text><text class="hint">编辑简介</text>
+      </view>
+      <view class="action" hover-class="pressed" aria-role="button" bindtap="onHome">
+        <image src="/assets/me/discover.svg"/><text>推荐人才</text><text class="hint">查看简历</text>
+      </view>
+    </view>
+    <view wx:else class="grid featured">
+      <view class="action" hover-class="pressed" aria-role="button" bindtap="onResume">
+        <image src="/assets/me/file.svg"/><text>在线简历</text><text class="hint">{{resumeSaved ? '编辑简历' : '填写简历'}}</text>
+      </view>
+      <view class="action" hover-class="pressed" aria-role="button" bindtap="onIntent">
+        <image src="/assets/me/target.svg"/><text>求职意向</text><text class="hint">方向与报价</text>
+      </view>
+      <view class="action" hover-class="pressed" aria-role="button" bindtap="onAddCase">
+        <image src="/assets/me/add.svg"/><text>添加案例</text><text class="hint">补充经历</text>
+      </view>
+      <view class="action" hover-class="pressed" aria-role="button" bindtap="onMyCases">
+        <image src="/assets/me/preview.svg"/><text>简历预览</text><text class="hint">企业视角</text>
+      </view>
+    </view>
   </view>
-  <view class="rolebar__i {{!isClient ? 'rolebar__i--on' : ''}}" data-v="provider" bindtap="onSwitchRole">
-    <text class="rolebar__t">服务方</text>
-    <text class="rolebar__d">按技术找单、直接沟通</text>
-  </view>
-</view>
 
-<view class="stats">
-  <view class="stats__i">
-    <text class="stats__n">{{isClient ? stats.myNeeds : casesCount}}</text>
-    <text class="stats__l">{{isClient ? '在招需求' : '项目案例'}}</text>
+  <view class="panel preferences">
+    <view class="pref-row" hover-class="pressed" aria-role="button" bindtap="onTrust">
+      <image src="/assets/me/shield.svg"/><view class="pref-main">认证与信用<view class="pref-hint">{{creditText}} · 验收 {{completed}} 次</view></view>
+      <text class="pref-status">去管理</text><view class="arw"></view>
+    </view>
+    <view class="pref-row" hover-class="pressed" aria-role="button" bindtap="onContact">
+      <image src="/assets/me/chat.svg"/><view class="pref-main">联系方式<view class="pref-hint">手机号、微信号、邮箱</view></view>
+      <text class="pref-status">{{contactCount ? '已填 ' + contactCount + ' 项' : '去填写'}}</text><view class="arw"></view>
+    </view>
+    <view class="pref-row" hover-class="pressed" aria-role="button" bindtap="onLocation">
+      <image src="/assets/me/pin.svg"/><view class="pref-main">线下见面<view class="pref-hint">{{isClient ? '到厂面谈与附近展示' : '上门范围与附近展示'}}</view></view>
+      <text class="pref-status">{{meetingLabel}}</text><view class="arw"></view>
+    </view>
   </view>
-  <view class="stats__i">
-    <text class="stats__n">{{stats.talking}}</text>
-    <text class="stats__l">沟通中</text>
+  <view class="panel">
+    <view class="panel-title">其他功能</view>
+    <view class="grid tools">
+      <view class="action" hover-class="pressed" aria-role="button" bindtap="onPermission"><image src="/assets/me/shield.svg"/><text>权限设置</text></view>
+      <view class="action" hover-class="pressed" aria-role="button" bindtap="onHelp"><image src="/assets/me/help.svg"/><text>使用帮助</text></view>
+      <view class="action" hover-class="pressed" aria-role="button" bindtap="onAbout"><image src="/assets/me/info.svg"/><text>关于直谈</text></view>
+    </view>
   </view>
-  <view class="stats__i">
-    <text class="stats__n">{{stats.sample}}</text>
-    <text class="stats__l">已确认邀约</text>
-  </view>
-  <view class="stats__i">
-    <text class="stats__n">{{stats.favs}}</text>
-    <text class="stats__l">收藏</text>
-  </view>
-</view>
 
-<view class="menu">
-  <view class="menu__i" bindtap="onNearby">
-    <text class="menu__t">附近的工厂与服务方</text>
-    <text class="menu__r">定位发现</text>
-    <view class="arw"></view>
-  </view>
-  <view wx:if="{{isClient}}" class="menu__i" bindtap="onMyNeeds">
-    <text class="menu__t">我发布的需求</text>
-    <text class="menu__r">{{stats.myNeeds}} 条在招</text>
-    <view class="arw"></view>
-  </view>
-  <view class="menu__i" bindtap="onFavs">
-    <text class="menu__t">我的收藏</text>
-    <text class="menu__r">{{stats.favs}} 个</text>
-    <view class="arw"></view>
-  </view>
-  <view class="menu__i" bindtap="onMessages">
-    <text class="menu__t">沟通中的会话</text>
-    <text class="menu__r">{{stats.talking}} 个</text>
-    <view class="arw"></view>
-  </view>
-</view>
-
-<view class="menu">
-  <view class="menu__i" bindtap="onLocation">
-    <text class="menu__t">位置与上门设置</text>
-    <text class="menu__r">管理附近展示</text>
-    <view class="arw"></view>
-  </view>
-  <view wx:if="{{isClient}}" class="menu__i" bindtap="onCompany">
-    <text class="menu__t">企业资料</text>
-    <text class="menu__r">{{orgName}}</text>
-    <view class="arw"></view>
-  </view>
-  <view wx:if="{{!isClient}}" class="menu__i" bindtap="onMyCases">
-    <text class="menu__t">我的案例</text>
-    <text class="menu__r">预览服务方主页</text>
-    <view class="arw"></view>
-  </view>
-  <view wx:if="{{!isClient}}" class="menu__i" bindtap="onAddCase">
-    <text class="menu__t">添加项目案例</text>
-    <view class="arw"></view>
-  </view>
-  <view wx:if="{{isClient}}" class="menu__i" bindtap="onPublish">
-    <text class="menu__t">发一条需求</text>
-    <text class="menu__r"></text>
-    <view class="arw"></view>
-  </view>
-  <view class="menu__i" bindtap="onAbout">
-    <text class="menu__t">关于</text>
-    <text class="menu__r">{{online ? '双机联调' : '本机演示'}} · v0.3</text>
-    <view class="arw"></view>
+  <view wx:if="{{!online}}" class="rolebar">
+    <text>本机演示</text>
+    <view class="role-choice {{isClient ? 'current' : ''}}" data-v="client" bindtap="onSwitchRole">企业方</view>
+    <view class="role-choice {{!isClient ? 'current' : ''}}" data-v="provider" bindtap="onSwitchRole">求职者</view>
   </view>
 </view>

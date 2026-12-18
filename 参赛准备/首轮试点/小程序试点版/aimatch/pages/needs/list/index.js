@@ -3,8 +3,9 @@ const store = require('../../../utils/store.js')
 const C = require('../../../config/constants.js')
 const search = require('../../../utils/search.js')
 const nav = require('../../../utils/nav.js')
+const talent = require('../../providers/list/index.js')
 
-const PANEL_GROUPS = C.TAG_GROUPS.filter(g => g.key !== 'industry')
+const PANEL_GROUPS = [...C.TERM_GROUPS, ...C.TAG_GROUPS.filter(group => ['techs', 'provisions'].includes(group.key))]
 
 function buildGroups (sel) {
   return PANEL_GROUPS.map(g => ({
@@ -29,16 +30,22 @@ function buildSelChips (sel) {
 }
 
 Page(live({
+  ...talent.methods,
   data: {
-    filters: C.NEED_FILTERS,
+    ...talent.data,
+    filters: [],
     fkey: 'all',
     kw: '',
-    sel: { scenes: [], techs: [], provisions: [] },
-    draft: { scenes: [], techs: [], provisions: [] },
+    sel: { techs: [], provisions: [] },
+    draft: { techs: [], provisions: [] },
     groups: [],
     selChips: [],
     selCount: 0,
-      queryHints: [],
+    queryHints: [],
+    shortcuts: C.PROVISIONS.filter(option => ['remote', 'onsite'].includes(option.value)),
+    hasFilters: false,
+    draftTitle: '',
+    homeRole: '',
     sheetShow: false,
     list: [],
     statusBarHeight: 20,
@@ -57,25 +64,43 @@ Page(live({
   },
 
   onShow () {
+    const role = store.getMe().role
+    if (this.data.homeRole !== role) {
+      this.setData({ homeRole: role, filters: this.data.isClient ? C.PROVIDER_FILTERS : C.NEED_FILTERS,
+        fkey: 'all', kw: '', kind: 'all', list: [], queryHints: [], sel: { techs: [], provisions: [] },
+        selCount: 0, selChips: [], sheetShow: false, selectedId: '', projects: [], draftTitle: '' })
+    }
+    const app = getApp()
+    if (this.data.isClient && app.matchNeed) {
+      this.setData({ selectedId: app.matchNeed, kind: 'all', kw: '', fkey: 'all' })
+      app.matchNeed = ''
+    }
     this.refresh()
   },
 
   refresh () {
     if (!this.data.ready) return
+    if (this.data.isClient) return this.refreshTalent()
     const s = this.data.sel
     const list = store.getNeeds({
-      industry: this.data.fkey,
-      scenes: s.scenes,
-      techs: s.techs,
-      provisions: s.provisions,
+      category: this.data.fkey,
+      ...s,
       kw: ''
     })
     const ranked = search.rank(this.data.kw, list, n => [
-      n.title, n.desc, n.company, n.city, n.code,
-      n.industryLabel, n.sceneLabels, n.techLabels, n.provisionLabels,
+      n.title, n.desc, n.company, n.companyInfo, n.city, n.code, n.termLabels,
+      n.categoryLabel, n.industryLabel, n.sceneLabels, n.techLabels, n.provisionLabels,
       n.provides && n.provides.map(item => item.k + ' ' + item.v)
     ])
-    this.setData({ list: ranked, queryHints: search.describe(this.data.kw) })
+    const chatting = new Set(store.getConvs().map(conv => conv.need_id))
+    const profile = store.getProvider(store.getMe().provider_id)
+    const results = this.data.kw.trim() || !profile ? ranked : search.recommend(ranked, [profile])
+    this.setData({
+      list: results.map(need => ({ ...need, contacted: chatting.has(need.id), summary: (need.desc || '').slice(0, 96) })),
+      queryHints: search.describe(this.data.kw).filter(label => !C.SCENES.concat(C.INDUSTRIES).some(item => item.label === label)),
+      hasFilters: this.data.fkey !== 'all' || !!this.data.kw.trim() || this.data.selCount > 0,
+      shortcuts: this.data.shortcuts.map(option => ({ ...option, on: s.provisions.includes(option.value) }))
+    })
   },
 
   onFilter (e) {
@@ -90,12 +115,13 @@ Page(live({
     this.setData({ kw: '' }, () => this.refresh())
   },
 
-  onIdentity () {
-    wx.switchTab({ url: '/pages/me/index' })
+  onNearby () {
+    wx.navigateTo({ url: '/pages/nearby/index' })
   },
 
   onOpen (e) {
-    wx.navigateTo({ url: '/pages/needs/detail/index?id=' + e.currentTarget.dataset.id })
+    const path = this.data.isClient ? '/pages/provider/index?id=' : '/pages/needs/detail/index?id='
+    wx.navigateTo({ url: path + e.currentTarget.dataset.id })
   },
 
   onCompany (e) {
@@ -110,17 +136,39 @@ Page(live({
   },
 
   onPublish () {
-    wx.navigateTo({ url: '/pages/needs/publish/index' })
+    if (this.data.isClient) wx.navigateTo({ url: '/pages/needs/publish/index' })
+  },
+
+  onResume () {
+    if (!this.data.isClient) wx.navigateTo({ url: '/pages/me/resume/index' })
+  },
+
+  async onChat (event) {
+    if (!this.data.ready || this.data.isClient || this.opening) return
+    this.opening = true
+    try {
+      const result = await store.execute('direct', { needId: event.currentTarget.dataset.id })
+      if (result) wx.navigateTo({ url: '/pages/chat/index?cid=' + result.id })
+    } finally {
+      this.opening = false
+    }
+  },
+
+  clearFilters () {
+    const sel = { techs: [], provisions: [] }
+    this.setData({ kw: '', fkey: 'all', sel, selCount: 0, selChips: [] }, () => this.refresh())
+  },
+
+  toggleShortcut (event) {
+    const value = event.currentTarget.dataset.v
+    const selected = this.data.sel.provisions
+    this.applySelection({ ...this.data.sel, provisions: selected.includes(value) ? selected.filter(item => item !== value) : selected.concat(value) })
   },
 
   /* ---------- 标签筛选弹层 ---------- */
 
   openSheet () {
-    const draft = {
-      scenes: this.data.sel.scenes.slice(),
-      techs: this.data.sel.techs.slice(),
-      provisions: this.data.sel.provisions.slice()
-    }
+    const draft = { ...this.data.sel }
     this.setData({ sheetShow: true, draft, groups: buildGroups(draft) })
   },
 
@@ -142,28 +190,30 @@ Page(live({
   },
 
   onResetDraft () {
-    const draft = { scenes: [], techs: [], provisions: [] }
+    const draft = { techs: [], provisions: [] }
     this.setData({ draft, groups: buildGroups(draft) })
   },
 
   onApply () {
-    const sel = this.data.draft
+    this.applySelection(this.data.draft)
+  },
+
+  visibleChips (sel) {
+    const chips = buildSelChips(sel)
+    return chips.filter(chip => !this.data.shortcuts.some(option => option.value === chip.value))
+  },
+
+  applySelection (sel) {
     this.setData({
       sel,
-      selChips: buildSelChips(sel),
-      selCount: sel.scenes.length + sel.techs.length + sel.provisions.length,
+      selChips: this.visibleChips(sel),
+      selCount: buildSelChips(sel).length,
       sheetShow: false
     }, () => this.refresh())
   },
 
   onRemoveSel (e) {
     const { g, v } = e.currentTarget.dataset
-    const sel = this.data.sel
-    sel[g] = (sel[g] || []).filter(x => x !== v)
-    this.setData({
-      sel,
-      selChips: buildSelChips(sel),
-      selCount: sel.scenes.length + sel.techs.length + sel.provisions.length
-    }, () => this.refresh())
+    this.applySelection({ ...this.data.sel, [g]: this.data.sel[g].filter(item => item !== v) })
   }
-}))
+}, true))

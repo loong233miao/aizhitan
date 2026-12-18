@@ -1,0 +1,54 @@
+page { background: #f2f5f6; }
+.resume { padding: 0 24rpx calc(174rpx + env(safe-area-inset-bottom)); background: linear-gradient(#e4f7f4, #f2f5f6 520rpx); color: #152d34; }
+.meter, .next, .portrait-row, .private-row, .row-heading, .project, .choice, .toggle-line, .dock, .preview { display: flex; align-items: center; justify-content: space-between; }
+.meter { padding: 28rpx 15rpx 34rpx; gap: 30rpx; }
+.meter-main { flex: 1; max-width: 342rpx; }
+.meter-title { font-size: 29rpx; font-weight: 500; }
+.meter-title text { margin-left: 12rpx; color: #007870; font-size: 34rpx; font-weight: 700; }
+.track, .fill { height: 10rpx; border-radius: 8rpx; background: #c5e8e3; }
+.track { margin-top: 16rpx; }
+.fill { background: #008780; }
+.next { font-size: 28rpx; color: #006f69; gap: 12rpx; font-weight: 500; }
+.resume .arw { border-color: #879b9f; width: 16rpx; height: 16rpx; margin-right: 5rpx; }
+.next .arw { border-color: #008780; }
+.paper { border-radius: 28rpx; background: #fff; margin-bottom: 22rpx; padding: 0 32rpx; box-shadow: 0 5rpx 20rpx rgba(36,70,78,.035); }
+.portrait-row { padding: 36rpx 0 32rpx; gap: 24rpx; }
+.portrait { flex: 0 0 136rpx; width: 136rpx; height: 136rpx; background: #008780; color: white; font-size: 50rpx; border-radius: 50%; text-align: center; }
+.person-name { font-size: 44rpx; font-weight: 650; line-height: 1.3; }
+.grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.person-line, .description { font-size: 30rpx; line-height: 1.55; margin-top: 12rpx; color: #4b6269; }
+.edit, .shield { flex-shrink: 0; width: 42rpx; height: 42rpx; }
+.private-row { padding: 30rpx 0; gap: 18rpx; border-top: 1rpx solid #e7eded; }
+.private-title { font-size: 32rpx; font-weight: 550; }
+.private-title text { font-size: 25rpx; color: #00736c; margin-left: 18rpx; font-weight: 400; }
+.private-line { color: #536b70; font-size: 28rpx; line-height: 1.5; margin-top: 8rpx; }
+.resume-row { padding: 32rpx 0; border-bottom: 1rpx solid #e7eded; }
+.resume-row:last-child { border: none; }
+.row-heading { font-size: 35rpx; font-weight: 600; line-height: 1.5; }
+.add { color: #007c75; font-size: 40rpx; line-height: 54rpx; height: 54rpx; width: 54rpx; border-radius: 50%; text-align: center; background: #e7f7f4; font-weight: 400; }
+.description { overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: pre-wrap; }
+.empty-line { color: #748589; }
+.options, .skills { display: flex; flex-wrap: wrap; gap: 16rpx; }
+.options { margin-top: 18rpx; }
+.options text { border-radius: 10rpx; color: #006f69; background: #e6f7f4; padding: 8rpx 16rpx; font-size: 26rpx; }
+.project { font-size: 31rpx; gap: 16rpx; padding: 22rpx 0 8rpx; }
+.pressed { opacity: .66; }
+.note { padding: 26rpx 12rpx; color: #3a6265; font-size: 28rpx; line-height: 1.6; }
+.paper button.avatar-line { margin: 0; display: flex; align-items: center; width: 100%; padding: 28rpx 0; font-weight: 400; text-align: left; background: #fff; border-bottom: 1rpx solid #e7eded; border-radius: 0; line-height: 1.5; }
+.avatar-line::after, .primary::after { border: none; }
+.field, .toggle-line { padding: 28rpx 0; border-bottom: 1rpx solid #e7eded; }
+.toggle-line, .choice, .field input { font-size: 34rpx; }
+.field input, .choice { margin-top: 8rpx; height: 64rpx; }
+.field-name, .selection-count { font-size: 29rpx; color: #576e74; }
+.change, .required { color: #007870; }
+.change { font-size: 30rpx; padding-top: 12rpx; }
+.selection-count { padding: 34rpx 0 22rpx; }
+.skills { padding-bottom: 36rpx; }
+.skill { padding: 20rpx 24rpx; border-radius: 16rpx; background: #f1f5f6; font-size: 30rpx; line-height: 1.4; border: 2rpx solid transparent; }
+.chosen { color: #00756f; background: #e5f7f4; border-color: #008780; }
+.story { width: 100%; height: 490rpx; font-size: 33rpx; line-height: 1.65; padding-top: 32rpx; }
+.counter { padding: 16rpx 0 30rpx; color: #586e73; font-size: 27rpx; text-align: right; }
+.dock { gap: 22rpx; }
+.preview { justify-content: center; gap: 14rpx; font-size: 31rpx; width: 270rpx; height: 96rpx; }
+.preview image { width: 56rpx; height: 56rpx; }
+.dock .primary { flex: 1; height: 98rpx; border-radius: 22rpx; font-size: 33rpx; color: #fff; background: #007f78; margin: 0; padding: 0; }

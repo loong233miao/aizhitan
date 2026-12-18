@@ -1,0 +1,89 @@
+<view wx:if="{{ready && !isClient && form}}" class="resume">
+  <block wx:if="{{!section}}">
+    <view class="meter" data-section="{{nextSection || 'basic'}}" bindtap="onOpen" hover-class="pressed">
+      <view class="meter-main">
+        <view class="meter-title">简历完整度 <text>{{progress}}%</text></view>
+        <view class="track"><view class="fill" style="width:{{progress}}%"></view></view>
+      </view>
+      <view class="next">{{nextLabel ? '完善' + nextLabel : '编辑资料'}}<view class="arw"></view></view>
+    </view>
+    <view class="paper">
+      <view class="private-row" bindtap="onPrivacy" hover-class="pressed" aria-role="button">
+        <image class="shield" src="/assets/me/shield.svg"/>
+        <view class="grow"><view class="private-title">简历隐私<text>{{me.resumePrivate ? '授权后可见' : '企业可见'}}</text></view>
+          <view class="private-line">学校、实习、荣誉与证书{{me.resumePrivate ? ' · 已授权 ' + me.resumeGrants.length + ' 家' : ' · 设置可见范围'}}</view>
+        </view><view class="arw"></view>
+      </view>
+      <view class="portrait-row" bindtap="onOpen" data-section="basic" hover-class="pressed" aria-role="button">
+        <view class="portrait" style="background:{{avatarColor}}"><profile-photo photo="{{me.avatar}}" initial="{{me.initial}}"/></view>
+        <view class="grow">
+          <view class="person-name">{{form.name || '填写姓名或昵称'}}</view>
+          <view class="person-line">{{summary || '补充身份、学历和城市'}}</view>
+        </view>
+        <image class="edit" src="/assets/me/edit.svg"/>
+      </view>
+      <view class="private-row" data-section="contact" bindtap="onOpen" hover-class="pressed" aria-role="button">
+        <image class="shield" src="/assets/me/shield.svg"/>
+        <view class="grow"><view class="private-title">联系方式<text>默认仅自己可见</text></view><view class="private-line">{{contactLine || '填写手机号、微信号、邮箱'}}</view></view>
+        <view class="arw"></view>
+      </view>
+    </view>
+    <view class="paper">
+      <view wx:for="{{cards}}" wx:key="key" wx:if="{{index < 4}}" class="resume-row" data-section="{{item.key}}" bindtap="onOpen" hover-class="pressed" aria-role="button">
+        <view class="row-heading"><text>{{item.title}}</text><image wx:if="{{item.text}}" class="edit" src="/assets/me/edit.svg"/><view wx:else class="add">＋</view></view>
+        <view class="description {{item.text ? '' : 'empty-line'}}">{{item.text || (item.key === 'exp' ? '写下你擅长解决的问题' : '选择你擅长的技术')}}</view>
+        <view wx:if="{{item.key === 'intent'}}" class="options"><text>{{form.visible ? '本周可接单' : '排期需沟通'}}</text><text wx:if="{{form.remote}}">可远程交付</text></view>
+      </view>
+    </view>
+    <view class="paper">
+      <view class="resume-row">
+        <view class="row-heading" data-section="projects" bindtap="onOpen" hover-class="pressed" aria-role="button"><text>项目经历</text><view class="add">＋</view></view>
+        <view wx:if="{{!projects.length}}" class="description empty-line" data-section="projects" bindtap="onOpen">添加案例，说明你负责的工作与成果</view>
+        <view wx:for="{{projects}}" wx:key="id" class="project" bindtap="onPreview"><view class="grow">{{item.title}}</view><view class="arw"></view></view>
+      </view>
+      <view wx:for="{{cards}}" wx:key="key" wx:if="{{index >= 4}}" class="resume-row" data-section="{{item.key}}" bindtap="onOpen" hover-class="pressed" aria-role="button">
+        <view class="row-heading"><text>{{item.title}}</text><image wx:if="{{item.text}}" class="edit" src="/assets/me/edit.svg"/><view wx:else class="add">＋</view></view>
+        <view wx:if="{{item.text}}" class="description">{{item.text}}</view>
+      </view>
+    </view>
+    <view class="cta dock"><view class="preview" bindtap="onPreview" hover-class="pressed" aria-role="button"><image src="/assets/me/preview.svg"/>预览简历</view><view class="cta__btn primary" data-section="projects" bindtap="onOpen" aria-role="button">添加项目经历</view></view>
+  </block>
+  <block wx:else>
+    <view class="note">{{section === 'basic' ? '姓名或昵称会展示给企业，联系方式不会出现在公开简历上。' : '学校、实习、荣誉和证书遵循简历隐私设置。请勿填写私人联系方式。'}}</view>
+    <view class="paper" wx:if="{{section === 'basic' || section === 'intent' || firstResume}}" id="intent">
+      <button wx:if="{{section === 'basic' && online}}" class="avatar-line" open-type="chooseAvatar" bindchooseavatar="onAvatar" binderror="onAvatar" disabled="{{uploading || saving}}">
+        <view class="grow"><view class="field-name">头像</view><view class="change">{{uploading ? '保存中…' : '点击更换，立即生效'}}</view></view>
+        <view class="portrait" style="background:{{avatarColor}}"><profile-photo photo="{{me.avatar}}" initial="{{me.initial}}"/></view>
+      </button>
+      <block wx:if="{{section === 'basic' || firstResume}}">
+        <view class="field"><view class="field-name">姓名或昵称 <text class="required">*</text></view><input value="{{form.name}}" data-key="name" bindinput="onField" maxlength="16" placeholder="填写展示名称"/></view>
+        <view class="field"><view class="field-name">所在城市</view><input value="{{form.city}}" data-key="city" bindinput="onField" maxlength="24" placeholder="例如：南昌"/></view>
+        <picker range="{{experience}}" value="{{yearsIndex}}" bindchange="onChoice" data-key="years"><view class="field"><view class="field-name">我的身份 / 工作经验</view><view class="choice">{{form.years || '请选择'}}<view class="arw"></view></view></view></picker>
+      </block>
+      <view wx:if="{{section === 'intent' || firstResume}}" class="field"><view class="field-name">期望方向 <text class="required">*</text></view><input value="{{form.role}}" data-key="role" bindinput="onField" maxlength="30" placeholder="例如：AI 应用开发"/></view>
+      <block wx:if="{{section === 'intent'}}">
+        <view class="field"><view class="field-name">项目报价（元起）</view><input value="{{form.quote}}" data-key="quote" type="number" bindinput="onField" maxlength="7" placeholder="留空表示面议"/></view>
+        <view class="toggle-line">本周可接单<switch checked="{{form.visible}}" color="#008780" data-key="visible" bindchange="onField"/></view>
+        <view class="toggle-line">可远程交付<switch checked="{{form.remote}}" color="#008780" data-key="remote" bindchange="onField"/></view>
+      </block>
+    </view>
+    <view wx:if="{{section === 'basic'}}" class="paper">
+      <view class="private-row" data-section="contact" bindtap="onOpen" hover-class="pressed"><image class="shield" src="/assets/me/shield.svg"/><view class="grow"><view class="private-title">联系方式<text>单独保存</text></view><view class="private-line">{{contactLine || '手机号、微信号、邮箱'}}</view></view><view class="arw"></view></view>
+    </view>
+    <view wx:if="{{section === 'education'}}" class="paper">
+      <view class="field"><view class="field-name">学校</view><input value="{{form.school}}" data-key="school" bindinput="onField" maxlength="40" placeholder="填写学校名称"/></view>
+      <view class="field"><view class="field-name">专业</view><input value="{{form.major}}" data-key="major" bindinput="onField" maxlength="40" placeholder="填写所学专业"/></view>
+      <picker range="{{degrees}}" value="{{degreeIndex}}" bindchange="onChoice" data-key="degree"><view class="field"><view class="field-name">学历</view><view class="choice">{{form.degree || '请选择'}}<view class="arw"></view></view></view></picker>
+      <picker range="{{graduationYears}}" value="{{graduationIndex}}" bindchange="onChoice" data-key="graduation"><view class="field"><view class="field-name">毕业年份</view><view class="choice">{{form.graduation ? form.graduation + ' 年' : '请选择'}}<view class="arw"></view></view></view></picker>
+    </view>
+    <view wx:if="{{section === 'skills'}}" class="paper">
+      <view class="selection-count">已选 {{form.techs.length}} 项，可多选</view>
+      <view class="skills"><view wx:for="{{skills}}" wx:key="value" class="skill {{item.on ? 'chosen' : ''}}" data-value="{{item.value}}" bindtap="onSkill">{{item.on ? '✓ ' : ''}}{{item.label}}</view></view>
+    </view>
+    <view wx:if="{{editor.max}}" class="paper">
+      <textarea class="story" value="{{form[section]}}" data-key="{{section}}" bindinput="onField" maxlength="{{editor.max}}" cursor-spacing="120" placeholder="{{editor.hint}}"/>
+      <view class="counter">{{form[section].length}} / {{editor.max}}</view>
+    </view>
+    <view class="cta dock"><button class="cta__btn primary" loading="{{saving}}" disabled="{{saving || uploading}}" bindtap="onSave">{{saving ? '保存中…' : '保存' + editor.title}}</button></view>
+  </block>
+</view>

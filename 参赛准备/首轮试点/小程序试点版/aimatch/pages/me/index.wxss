@@ -1,144 +1,43 @@
-page {
-  padding-bottom: 40rpx;
+page { background: var(--bg); }
+.profile { padding-bottom: 52rpx; }
+.hero {
+  background: linear-gradient(165deg, #d4f4ee 0%, #e4f5f6 58%, #f2f6f7 95%);
 }
-
-.hd {
-  background: #fff;
-  padding: 44rpx 32rpx 36rpx;
-  display: flex;
-  align-items: center;
-}
-.hd__ava {
-  width: 116rpx;
-  height: 116rpx;
-  border-radius: 50%;
-  color: #fff;
-  font-size: 40rpx;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-right: 28rpx;
-  flex-shrink: 0;
-}
-.hd__main {
-  flex: 1;
-  min-width: 0;
-}
-.hd__name {
-  font-size: 36rpx;
-  font-weight: 600;
-}
-.hd__role {
-  margin-top: 12rpx;
-  font-size: 23rpx;
-  color: var(--brand);
-  background: var(--brand-weak);
-  display: inline-block;
-  padding: 6rpx 16rpx;
-  border-radius: 6rpx;
-}
-
-.stats {
-  background: #fff;
-  display: flex;
-  padding: 28rpx 0 32rpx;
-  border-top: 1rpx solid #F7F7F9;
-}
-.stats__i {
-  flex: 1;
-  text-align: center;
-}
-.stats__n {
-  display: block;
-  font-size: 36rpx;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.stats__l {
-  display: block;
-  margin-top: 8rpx;
-  font-size: 23rpx;
-  color: var(--t3);
-}
-
-.menu {
-  background: #fff;
-  margin-top: 16rpx;
-}
-.menu__i {
-  display: flex;
-  align-items: center;
-  padding: 28rpx 32rpx;
-  font-size: 28rpx;
-}
-.menu__i:active {
-  background: #FAFBFC;
-}
-.menu__i + .menu__i {
-  border-top: 1rpx solid #F7F7F9;
-}
-.menu__t {
-  flex: 1;
-}
-.menu__r {
-  font-size: 25rpx;
-  color: #BFC4CC;
-  margin-right: 14rpx;
-}
-
-/* 视角切换 */
-.rolebar {
-  background: #fff;
-  margin-top: 16rpx;
-  padding: 24rpx 32rpx 28rpx;
-}
-.rolebar__hd {
-  font-size: 23rpx;
-  color: var(--t3);
-  margin-bottom: 16rpx;
-}
-.rolebar__i {
-  border: 2rpx solid #EDEFF3;
-  border-radius: 12rpx;
-  padding: 18rpx 22rpx;
-  margin-bottom: 14rpx;
-}
-.rolebar__i:last-child {
-  margin-bottom: 0;
-}
-.rolebar__i--on {
-  border-color: var(--brand);
-  background: #F8FAFF;
-}
-.rolebar__t {
-  display: block;
-  font-size: 27rpx;
-  font-weight: 500;
-}
-.rolebar__i--on .rolebar__t {
-  color: var(--brand);
-}
-.rolebar__d {
-  display: block;
-  margin-top: 6rpx;
-  font-size: 22rpx;
-  color: var(--t3);
-}
-.hd__row {
-  display: flex;
-  align-items: center;
-  margin-top: 12rpx;
-}
-.hd__role {
-  font-size: 22rpx;
-  color: var(--brand);
-  background: var(--brand-weak);
-  padding: 6rpx 14rpx;
-  border-radius: 6rpx;
-}
-.hd__org {
-  margin-left: 14rpx;
-  font-size: 23rpx;
-  color: var(--t3);
-}
+.identity { display: flex; align-items: center; gap: 28rpx; padding: 22rpx 46rpx 42rpx 38rpx; }
+.avatar { position: relative; flex-shrink: 0; width: 118rpx; height: 118rpx; border: 4rpx solid rgba(255,255,255,.85); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 46rpx; font-weight: 600; }
+.avatar--company { border-radius: 32rpx; }
+.identity button.avatar { flex: 0 0 144rpx; width: 144rpx; min-width: 0; height: 144rpx; margin: 0; padding: 0; overflow: visible; line-height: 1; color: #fff; }
+.avatar::after { border: none; }
+.reset-photo { display: inline-block; margin: -16rpx 0 10rpx 30rpx; padding: 18rpx 4rpx; font-size: 28rpx; color: #355375; }
+.role { position: absolute; bottom: -15rpx; border: 2rpx solid white; padding: 4rpx 14rpx; color: #fff; background: var(--brand); font-size: 24rpx; font-weight: 500; line-height: 32rpx; border-radius: 22rpx; white-space: nowrap; }
+.identity-main { flex: 1; min-width: 0; }
+.name { color: var(--ink); font-size: 44rpx; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.subtitle { display: flex; align-items: center; margin-top: 12rpx; color: var(--t2); font-size: 28rpx; white-space: nowrap; }
+.edit-icon { width: 32rpx; height: 32rpx; flex-shrink: 0; margin-left: 8rpx; }
+.org { margin-left: 16rpx; padding-left: 16rpx; border-left: 1rpx solid #b7caca; font-size: 26rpx; overflow: hidden; text-overflow: ellipsis; }
+.identity .arw { border-color: #748887; width: 18rpx; height: 18rpx; }
+.grid { display: flex; align-items: stretch; }
+.action { display: flex; flex-direction: column; justify-content: center; align-items: center; width: 25%; min-height: 148rpx; padding: 14rpx 0; font-size: 28rpx; color: #334950; white-space: nowrap; border-radius: 18rpx; }
+.pressed { opacity: .66; background: rgba(0,135,128,.055); }
+.action image, .symbol { display: block; width: 58rpx; height: 58rpx; }
+.quick { padding: 0 14rpx 8rpx; }
+.symbol { position: relative; }
+.dot { position: absolute; right: -5rpx; top: -3rpx; background: #f05f56; width: 16rpx; height: 16rpx; border-radius: 50%; border: 2rpx solid #fff; }
+.action > text { margin-top: 14rpx; line-height: 1.4; }
+.panel { margin: 18rpx 20rpx 0; border-radius: 28rpx; padding: 30rpx 6rpx 26rpx; background: #fff; box-shadow: 0 5rpx 18rpx rgba(31,56,82,.04); }
+.panel-title { margin: 0 0 20rpx 24rpx; font-size: 34rpx; font-weight: 600; color: #183454; }
+.featured .action { font-size: 30rpx; font-weight: 500; color: var(--t1); }
+.featured image { width: 104rpx; height: 104rpx; }
+.featured .hint { font-size: 25rpx; color: #5b6f7b; margin-top: 8rpx; font-weight: 400; }
+.tools .action { width: 33.33%; }
+.preferences { padding: 0 32rpx; }
+.pref-row { display: flex; align-items: center; min-height: 148rpx; gap: 20rpx; }
+.pref-row + .pref-row { border-top: 1rpx solid #e7edef; }
+.pref-row image { width: 56rpx; height: 56rpx; flex: none; }
+.pref-main { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 33rpx; font-weight: 550; color: var(--ink); }
+.pref-hint { margin-top: 8rpx; font-size: 26rpx; font-weight: 400; color: #5d7079; }
+.pref-status { color: #00756e; font-size: 28rpx; }
+.pref-row .arw { border-color: #879b9f; width: 16rpx; height: 16rpx; }
+.rolebar { display: flex; align-items: center; justify-content: center; gap: 12rpx; margin: 34rpx 22rpx; color: var(--t3); font-size: 24rpx; }
+.role-choice { padding: 16rpx 32rpx; border-radius: 36rpx; background: #fff; }
+.current { color: var(--brand); font-weight: 600; background: var(--brand-weak); }

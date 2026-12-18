@@ -1,10 +1,71 @@
-<view class="form">
+<view wx:if="{{!ready}}" class="empty">正在读取企业资料…</view>
+<view wx:elif="{{!isClient}}" class="empty">仅企业方可发布需求</view>
+<view wx:elif="{{preview}}" class="form">
   <view class="sec">
-    <view class="sec__t">小单模板（选填）</view>
-    <view class="hint">可修改交付内容、素材授权和验收要求，确认后再发布。</view>
-    <view class="opts">
-      <view wx:for="{{templates}}" wx:key="scene" class="opt {{scene === item.scene ? 'opt--on' : ''}}" data-scene="{{item.scene}}" bindtap="applyTemplate">{{item.label}}</view>
+    <view class="preview-kicker">发布前预览 · 尚未发布</view>
+    <view class="preview-title">{{preview.proposal.title}}</view>
+    <view class="preview-org">{{companyName}}</view>
+    <view class="preview-budget">项目预算 · {{preview.proposal.budget}}</view>
+    <view class="card__tags"><text class="tag" wx:for="{{preview.tags}}" wx:key="*this">{{item}}</text></view>
+  </view>
+  <view class="sec">
+    <view class="sec__t">项目描述与验收要求</view>
+    <view class="preview-desc">{{preview.proposal.desc}}</view>
+  </view>
+  <view class="mode-note">{{online ? '发布后求职者可以查看需求和企业资料，请勿填写客户信息或未授权资料。' : '确认后仅写入本机演示数据。'}}</view>
+</view>
+<view wx:elif="{{assistant}}" class="form">
+  <view class="brief-input">
+    <view class="brief-heading">你想解决什么问题？</view>
+    <view class="brief-note">说说现在怎么做、哪里费时间，或想交付什么成品。</view>
+    <textarea class="textarea" value="{{source}}" maxlength="600" bindinput="onSource" placeholder="比如：厂里每天要三个人检查包装日期，能不能自动查漏印？"/>
+    <view class="brief-examples"><text>试试</text><text wx:for="{{examples}}" wx:key="label" data-index="{{index}}" bindtap="onSource">{{item.label}}</text></view>
+    <view wx:if="{{!advice}}" class="brief-buttons">
+      <view class="brief-button {{online ? 'brief-plain' : ''}}" bindtap="onAnalyze" data-mode="local" aria-role="button">{{online ? '本机整理' : '本机整理需求'}}</view>
+      <view wx:if="{{online}}" class="brief-button" bindtap="onAnalyze" data-mode="cloud" aria-role="button">{{analyzing ? '正在分析…' : 'AI 分析需求'}}</view>
     </view>
+    <view class="brief-note" wx:if="{{!advice}}">本机整理不上传。请勿填写私人联系方式或机密资料。</view>
+  </view>
+  <view wx:if="{{advice}}" class="sec brief-result">
+    <view class="brief-mode">{{analysisNote}}</view>
+    <view class="brief-heading">{{advice.title}}</view>
+    <view class="card__tags"><text class="tag tag--brand" wx:for="{{advice.labels}}" wx:key="*this">{{item}}</text></view>
+    <view class="brief-sub">怎么做</view><view>{{advice.plan}}</view>
+    <view class="brief-sub">怎么验收</view><view>{{advice.criteria}}</view>
+    <view class="brief-sub">预算建议</view>
+    <view>{{advice.budgetLabel ? '从原文提取：' + advice.budgetLabel + '。' : '没有明确区间时，建议先面议。'}}{{advice.cost}}</view>
+    <view class="brief-sub">再确认两件事 · 选填</view>
+    <view wx:for="{{advice.questions}}" wx:key="index" class="brief-question">
+      <view>{{item}}</view>
+      <input class="input" placeholder="可稍后补充" maxlength="120" value="{{answers[index]}}" data-index="{{index}}" bindinput="onAnswer"/>
+    </view>
+    <view class="brief-note">只把已回答的内容写进描述，预算建议不会写入正文。</view>
+    <view wx:if="{{online}}" class="brief-retry" bindtap="onAnalyze" data-mode="cloud">{{analyzing ? '正在分析…' : '重新用 AI 分析'}}</view>
+  </view>
+</view>
+<view wx:else class="form">
+  <view wx:if="{{editTags}}" class="sec">
+    <view class="sec__t">{{title}}</view>
+    <view class="budget-note">只更新这条需求的标签，预算、发布状态和聊天记录不变。</view>
+  </view>
+  <block wx:else>
+  <view class="brief-entry" bindtap="openAssistant" aria-role="button">
+    <view><view class="brief-heading">{{online ? 'AI 帮我写需求' : '本机整理需求'}}</view><view class="brief-note">说一句业务难题，整理方案和验收要求</view></view>
+    <text>去试试 ›</text>
+  </view>
+  <view class="sec">
+    <view class="sec__t">定制类型<text class="req">*</text></view>
+    <view class="opts">
+      <view wx:for="{{categories}}" wx:key="value" class="opt category {{category === item.value ? 'opt--on' : ''}}" data-v="{{item.value}}" bindtap="onCategory">
+        <view>{{item.label}}</view><view class="category-hint">{{item.hint}}</view>
+      </view>
+    </view>
+    <view class="publisher">发布方：{{companyName}}</view>
+    <view wx:if="{{category === 'enterprise' && !verified}}" class="verify-entry" bindtap="onVerify" aria-role="button">
+      <view><view class="brief-heading">{{checking ? '企业认证审核中' : '发布前须通过企业认证'}}</view><view class="brief-note">可先填写、预览或保存草稿，认证后再发布。</view></view>
+      <text>{{checking ? '看进度' : '去认证'}} ›</text>
+    </view>
+    <view wx:elif="{{category}}" class="budget-note">{{category === 'small' ? '小型 AI 定制无需企业认证即可发布。' : '已通过企业认证，可发布企业需求。'}}</view>
   </view>
   <view class="sec">
     <view class="sec__t">需求标题<text class="req">*</text></view>
@@ -12,7 +73,7 @@
       class="input"
       value="{{title}}"
       maxlength="30"
-      placeholder="一句话说清要做什么，比如「药品标签批号错漏印检测」"
+      placeholder="一句话说明想完成的任务，至少 6 个字"
       placeholder-class="ph"
       bindinput="onTitle"
     />
@@ -20,35 +81,42 @@
   </view>
 
   <view class="sec">
-    <view class="sec__t">行业<text class="req">*</text></view>
-    <view class="opts">
-      <view
-        wx:for="{{industries}}"
-        wx:key="value"
-        class="opt {{industry === item.value ? 'opt--on' : ''}}"
-        data-v="{{item.value}}"
-        bindtap="onIndustry"
-      >{{item.label}}</view>
-    </view>
+    <view class="sec__t">详细描述<text class="req">*</text></view>
+    <textarea class="textarea" value="{{desc}}" maxlength="{{descLimit}}" placeholder="{{category === 'small' ? '想交付什么成品？请说明素材、数量、格式和交付时间。' : '目前怎么做？想改进哪一步？希望交付什么、如何验收？'}}" placeholder-class="ph" bindinput="onDesc" />
+    <view class="count">{{descLen}}/{{descLimit}}，至少 20 字</view>
   </view>
-
   <view class="sec">
-    <view class="sec__t">业务场景<text class="req">*</text></view>
-    <view class="hint">每条需求选择一个场景，方便服务方带着相关案例联系你。</view>
-    <view class="opts">
-      <view
-        wx:for="{{sceneList}}"
-        wx:key="value"
-        class="opt {{scene === item.value ? 'opt--on' : ''}}"
-        data-v="{{item.value}}"
-        bindtap="onScene"
-      >{{item.label}}</view>
+    <view class="budget-heading">
+      <view>项目预算（元）<text class="req">*</text></view>
+      <label class="negotiable">面议<switch color="#008780" checked="{{negotiable}}" bindchange="onNegotiable" /></label>
+    </view>
+    <view wx:if="{{!negotiable}}" class="budget-range">
+      <input class="input" type="number" maxlength="8" value="{{budgetMin}}" placeholder="最低预算" aria-label="最低预算（元）" data-field="budgetMin" bindinput="onBudget" />
+      <text>至</text>
+      <input class="input" type="number" maxlength="8" value="{{budgetMax}}" placeholder="最高预算" aria-label="最高预算（元）" data-field="budgetMax" bindinput="onBudget" />
+    </view>
+    <view class="budget-note">{{negotiable ? '预算显示为面议，具体费用由双方沟通。' : '填写整数金额。固定报价可在两边填相同金额。'}}</view>
+  </view>
+  </block>
+  <view class="options-toggle" bindtap="toggleTerms"><text>合作标签（选填）</text><text>{{termsOpen ? '收起' : '选择标签'}}</text></view>
+  <view wx:if="{{termsOpen}}" class="terms-panel">
+    <view class="budget-note">每组单选，再点取消。结算方式不改变项目总预算。</view>
+    <view wx:for="{{termGroups}}" wx:key="key" wx:for-item="group" class="term-group">
+      <view class="term-label">{{group.label}}</view>
+      <view class="opts">
+        <view wx:for="{{group.list}}" wx:key="value" class="opt {{terms[group.key] === item.value ? 'opt--on' : ''}}" data-key="{{group.key}}" data-value="{{item.value}}" bindtap="onTerm">{{item.label}}</view>
+      </view>
     </view>
   </view>
-
+  <view wx:else class="terms-panel" bindtap="toggleTerms">
+    <view wx:if="{{termLabels.length}}" class="opts"><text wx:for="{{termLabels}}" wx:key="*this" class="tag tag--brand">{{item}}</text></view>
+    <view wx:else class="budget-note">结算方式、经验、学历、每周投入、周期和合作形式</view>
+  </view>
+  <view class="options-toggle" bindtap="toggleOptions"><text>技术与交付条件（选填）</text><text>{{expanded ? '收起' : '展开'}}</text></view>
+  <block wx:if="{{expanded}}">
   <view class="sec">
     <view class="sec__t">涉及技术</view>
-    <view class="hint">不确定就不选，服务方会按场景反推</view>
+    <view class="hint">不确定可以不选，沟通时再商量技术方案。</view>
     <view class="opts">
       <view
         wx:for="{{techList}}"
@@ -73,46 +141,20 @@
     </view>
   </view>
 
-  <view class="sec">
-    <view class="sec__t">详细描述<text class="req">*</text></view>
-    <textarea
-      class="textarea"
-      value="{{desc}}"
-      maxlength="500"
-      placeholder="现在怎么做、想改进哪一步、能提供什么材料、怎样验收？"
-      placeholder-class="ph"
-      bindinput="onDesc"
-    />
-    <view class="count">{{descLen}}/500，至少 20 字</view>
-  </view>
-
-  <view class="sec">
-    <view class="sec__t">预算范围<text class="req">*</text></view>
-    <view class="opts">
-      <view
-        wx:for="{{budgetList}}"
-        wx:key="*this"
-        class="opt {{budget === item ? 'opt--on' : ''}}"
-        data-v="{{item}}"
-        bindtap="onBudget"
-      >{{item}}</view>
-    </view>
-  </view>
-
-  <view class="sec">
-    <view class="sec__t">期望启动<text class="req">*</text></view>
-    <view class="opts">
-      <view
-        wx:for="{{startList}}"
-        wx:key="*this"
-        class="opt {{start === item ? 'opt--on' : ''}}"
-        data-v="{{item}}"
-        bindtap="onStart"
-      >{{item}}</view>
-    </view>
-  </view>
+  </block>
 </view>
 
-<view class="cta">
-  <view class="cta__btn" bindtap="onSubmit">{{submitting ? '发布中…' : '发布需求'}}</view>
+<view class="cta" wx:if="{{ready && isClient && assistant}}">
+  <view class="secondary" bindtap="closeAssistant">返回表单</view>
+  <view wx:if="{{advice}}" class="cta__btn" bindtap="useAdvice">{{analyzing ? '正在分析…' : '填入表单'}}</view>
+  <view wx:else class="brief-note">整理后可修改，不会自动发布</view>
+</view>
+<view class="cta" wx:elif="{{ready && isClient && editTags}}">
+  <view class="cta__btn" bindtap="saveTags">{{submitting ? '保存中…' : '保存标签'}}</view>
+</view>
+<view class="cta" wx:elif="{{ready && isClient}}">
+  <view wx:if="{{preview}}" class="secondary" bindtap="onEdit">返回修改</view>
+  <view wx:else class="secondary" bindtap="saveDraft">存本机草稿</view>
+  <view wx:if="{{preview}}" class="cta__btn" bindtap="onSubmit">{{submitting ? '发布中…' : preview.proposal.category === 'enterprise' && !verified ? (checking ? '查看审核进度' : '先完成企业认证') : '确认发布'}}</view>
+  <view wx:else class="cta__btn" bindtap="onPreview">预览需求</view>
 </view>

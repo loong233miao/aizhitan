@@ -6,7 +6,7 @@ page {
 .chd {
   display: flex;
   align-items: center;
-  background: #fff;
+  background: linear-gradient(#e3f6f3,#fff);
   padding: 34rpx 32rpx 30rpx;
 }
 .chd__logo {
@@ -28,12 +28,14 @@ page {
   margin-left: 22rpx;
 }
 .chd__name {
-  font-size: 34rpx;
+  color: var(--ink);
+  font-size: 39rpx;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .chd__meta {
   margin-top: 8rpx;
-  font-size: 23rpx;
+  font-size: 27rpx;
   color: var(--t3);
 }
 .vbadge {
@@ -48,9 +50,13 @@ page {
 /* 区块 */
 .blk {
   background: #fff;
-  margin-top: 16rpx;
-  padding: 30rpx 32rpx 34rpx;
+  margin: 20rpx 22rpx 0;
+  padding: 32rpx 28rpx;
+  border-radius: 28rpx;
+  box-shadow: var(--shadow);
 }
+.blk .blk__t { color: var(--ink); font-size: 33rpx; }
+.blk .blk__p { font-size: 30rpx; }
 .blk__t {
   font-size: 26rpx;
   font-weight: 600;
@@ -70,26 +76,6 @@ page {
   font-size: 26rpx;
   color: #4B5563;
   line-height: 1.75;
-}
-
-/* 发布人 */
-.pub {
-  display: flex;
-  align-items: center;
-}
-.pub__main {
-  margin-left: 16rpx;
-}
-.pub__n {
-  display: block;
-  font-size: 26rpx;
-  color: #3B4048;
-}
-.pub__m {
-  display: block;
-  margin-top: 6rpx;
-  font-size: 22rpx;
-  color: var(--t3);
 }
 
 /* 在招项目行 */
@@ -123,6 +109,8 @@ page {
 }
 .nrow__tags {
   display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
   align-items: center;
   margin-top: 12rpx;
 }

@@ -7,8 +7,14 @@ module.exports = function live (page, poll = false) {
     this._generation = (this._generation || 0) + 1
     clearTimeout(this._timer)
   }
-  page.onHide = hide
-  page.onUnload = hide
+  page.onHide = function () {
+    hide.call(this)
+    if (this.onLeave) this.onLeave(false)
+  }
+  page.onUnload = function () {
+    hide.call(this)
+    if (this.onLeave) this.onLeave(true)
+  }
   page.onShow = async function () {
     hide.call(this)
     const generation = this._generation
@@ -16,6 +22,10 @@ module.exports = function live (page, poll = false) {
       try {
         const view = await store.sync()
         if (generation !== this._generation) return
+        if (view.registrationRequired) {
+          wx.reLaunch({ url: '/pages/welcome/index?register=1' })
+          return
+        }
         if (first || view.revision !== this._revision) {
           this._revision = view.revision
           this.setData({ online: store.online, isClient: view.me.role === 'client', ready: true })

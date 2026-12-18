@@ -1,11 +1,7 @@
 <view class="nearby-page">
   <view class="search-box">
-    <input value="{{kw}}" placeholder="搜技术、工厂或行业" placeholder-class="search-ph" bindinput="onSearch" />
+    <input value="{{kw}}" placeholder="{{isClient ? '搜人才、技术或案例' : '搜企业或项目'}}" placeholder-class="search-ph" bindinput="onSearch" />
     <view class="locate-btn" bindtap="onLocate">定位附近</view>
-  </view>
-
-  <view class="kind-tabs">
-    <view wx:for="{{kindOptions}}" wx:key="key" class="kind-tab" style="{{kind === item.key ? 'color:#2E5BFF;border-color:#2E5BFF;font-weight:600' : ''}}" data-kind="{{item.key}}" bindtap="onKind">{{item.label}}</view>
   </view>
 
   <view class="filter-row">
@@ -30,7 +26,7 @@
   <view wx:if="{{kind === 'providers'}}">
     <view wx:for="{{list}}" wx:key="id" class="nearby-card" data-id="{{item.id}}" bindtap="onOpen">
       <view class="card-head">
-        <view class="avatar" style="background:{{item.avaBg}}">{{item.initial}}</view>
+        <view class="avatar" style="background:{{item.avaBg}}"><profile-photo photo="{{item.avatar}}" initial="{{item.initial}}"/></view>
         <view class="identity">
           <view class="name-row"><text class="name">{{item.name}}</text><text class="distance">约 {{item.distanceLabel}}</text></view>
           <view class="subline">{{item.role}} · {{item.org}}<text wx:if="{{item.city}}"> · {{item.city}}</text></view>
@@ -41,17 +37,17 @@
         <text wx:for="{{item.techLabels}}" wx:for-item="tag" wx:key="*this" class="tag">{{tag}}</text>
         <text wx:if="{{item.canVisit}}" class="tag tag--onsite">可到厂面谈</text>
       </view>
-      <view class="card-foot">上门范围 {{item.travelKm || 0}} km · {{item.price}} 起</view>
+      <view class="card-foot"><text wx:if="{{item.canVisit}}">上门范围 {{item.travelKm || 0}} km · </text>项目报价 {{item.price}}</view>
     </view>
   </view>
 
   <view wx:else>
     <view wx:for="{{list}}" wx:key="id" class="nearby-card" data-id="{{item.id}}" bindtap="onOpen">
       <view class="card-head">
-        <view class="factory-mark">厂</view>
+        <view class="factory-mark"><profile-photo photo="{{item.avatar}}" initial="{{item.initial}}"/></view>
         <view class="identity">
           <view class="name-row"><text class="name">{{item.name}}</text><text class="distance">约 {{item.distanceLabel}}</text></view>
-          <view class="subline">{{item.industryLabel}} · {{item.city}} · {{item.size}}</view>
+          <view class="subline">{{item.city}} · {{item.size}}</view>
         </view>
       </view>
       <view class="case-line">{{item.intro}}</view>

@@ -1,0 +1,2 @@
+<image wx:if="{{src}}" src="{{src}}" mode="aspectFill" binderror="onError"/>
+<text wx:else>{{initial}}</text>

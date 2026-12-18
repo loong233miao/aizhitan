@@ -1,17 +1,17 @@
 @import "../company/index.wxss";
 .form { padding-bottom: 210rpx; }
 .location-row { display: flex; align-items: center; justify-content: space-between; min-height: 76rpx; }
-.location-status { color: var(--t2); font-size: 25rpx; }
-.location-btn { padding: 16rpx 22rpx; border-radius: 10rpx; background: var(--brand-weak); color: var(--brand); font-size: 24rpx; }
-.hint { margin-top: 12rpx; color: var(--t3); font-size: 22rpx; line-height: 1.5; }
+.location-status { color: var(--t2); font-size: 29rpx; }
+.location-btn { padding: 20rpx 24rpx; border-radius: 16rpx; background: var(--brand-weak); color: #00726b; font-size: 30rpx; flex: none; }
+.hint { margin-top: 16rpx; color: var(--t2); font-size: 27rpx; line-height: 1.55; }
 .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 24rpx; }
 .toggle-title, .toggle-copy { display: block; }
-.toggle-title { font-size: 27rpx; color: var(--t1); }
-.toggle-copy { margin-top: 7rpx; font-size: 22rpx; color: var(--t3); }
-.toggle { width: 88rpx; height: 48rpx; padding: 4rpx; border-radius: 26rpx; background: #D8DCE3; transition: background .15s; }
+.toggle-title { font-size: 31rpx; color: var(--t1); }
+.toggle-copy { margin-top: 10rpx; font-size: 27rpx; color: var(--t2); }
+.toggle { flex: none; width: 94rpx; height: 52rpx; padding: 6rpx; border-radius: 26rpx; background: #D8DCE3; transition: background .15s; }
 .toggle view { width: 40rpx; height: 40rpx; border-radius: 50%; background: #fff; }
 .toggle--on { background: var(--brand); }
 .toggle--on view { margin-left: auto; }
 .ranges { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 20rpx; }
-.range { padding: 12rpx 18rpx; border-radius: 8rpx; background: #F4F5F7; color: var(--t2); font-size: 23rpx; }
+.range { padding: 22rpx 0; width: 31%; text-align: center; border-radius: 14rpx; background: #F4F5F7; color: var(--t2); font-size: 29rpx; }
 .range--on { background: var(--brand-weak); color: var(--brand); }

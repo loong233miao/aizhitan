@@ -4,11 +4,14 @@
 
 /* 顶部信息区 */
 .hero {
-  background: #fff;
-  padding: 32rpx 32rpx 28rpx;
+  background: var(--wash);
+  padding: 40rpx 32rpx 32rpx;
+  border-radius: 0 0 32rpx 32rpx;
 }
 .hero__title {
-  font-size: 38rpx;
+  color: var(--ink);
+  font-size: 42rpx;
+  overflow-wrap: anywhere;
   font-weight: 600;
   line-height: 1.35;
 }
@@ -47,26 +50,30 @@
 }
 .hero__stat-k {
   display: block;
-  font-size: 22rpx;
+  font-size: 25rpx;
   color: var(--t3);
   margin-bottom: 6rpx;
 }
 .hero__stat-v {
-  font-size: 27rpx;
+  font-size: 29rpx;
+  overflow-wrap: anywhere;
   font-weight: 500;
 }
 
 /* 内容块 */
 .block {
   background: #fff;
-  margin-top: 16rpx;
-  padding: 30rpx 32rpx 36rpx;
+  margin: 20rpx 22rpx 0;
+  padding: 32rpx 28rpx;
+  border-radius: 28rpx;
+  box-shadow: var(--shadow);
 }
 .block--tap:active {
   background: #FAFBFC;
 }
 .block__t {
-  font-size: 26rpx;
+  color: var(--ink);
+  font-size: 33rpx;
   font-weight: 600;
   margin-bottom: 22rpx;
   display: flex;
@@ -81,7 +88,8 @@
   margin-right: 12rpx;
 }
 .block__p {
-  font-size: 27rpx;
+  overflow-wrap: anywhere;
+  font-size: 30rpx;
   line-height: 1.78;
   color: #3B4048;
   white-space: pre-wrap;
@@ -138,6 +146,7 @@
 .co__name {
   font-size: 29rpx;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .co__meta {
   margin-top: 6rpx;
@@ -145,9 +154,9 @@
   color: var(--t3);
 }
 .pub {
-  display: flex;
-  align-items: center;
-  padding-top: 24rpx;
+  color: var(--t2);
+  font-size: 24rpx;
+  padding: 12rpx 0 0 94rpx;
 }
 
 /* 底部操作 */
@@ -163,3 +172,4 @@
 .cta { display: flex; align-items: center; gap: 16rpx; }
 .cta__case { padding: 0 36rpx; border-radius: 12rpx; background: var(--brand-weak); color: var(--brand); font-size: 28rpx; line-height: 88rpx; }
 .cta__btn { flex: 1; }
+.cta .withdraw { color: #AF382E; background: #FFF1EE; }

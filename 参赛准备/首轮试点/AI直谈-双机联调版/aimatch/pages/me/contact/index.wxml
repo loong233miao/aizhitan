@@ -1,0 +1,19 @@
+<view wx:if="{{ready}}" class="contact">
+  <view class="privacy"><image src="/assets/me/shield.svg"/><view><view class="privacy-title">默认仅自己可见</view><view class="privacy-copy">{{online ? '不展示在简历或企业主页。手机号、微信号分别征得双方同意后，才能在对应聊天中查看。邮箱不参与交换。' : '演示数据仅保存在本机，请使用虚构的联系方式。'}}</view></view></view>
+  <view wx:if="{{!editing}}" class="contact-list">
+    <view wx:for="{{fields}}" wx:key="key" class="contact-row" data-key="{{item.key}}" bindtap="onEdit" hover-class="pressed" aria-role="button">
+      <view class="contact-details"><view class="contact-label">{{item.label}}</view><view class="contact-value {{item.masked ? '' : 'blank'}}">{{item.masked || '点击填写'}}</view></view><view class="arw"></view>
+    </view>
+  </view>
+  <block wx:else>
+    <view class="contact-list edit-contact">
+      <view class="contact-label" wx:if="{{editing.masked}}">当前{{editing.label}}：{{editing.masked}}</view>
+      <view class="field-title">{{editing.masked ? '新' : ''}}{{editing.label}}</view>
+      <input class="value-input" focus="{{true}}" type="{{editing.key === 'phone' ? 'number' : 'text'}}" maxlength="{{editing.limit}}" value="{{value}}" placeholder="{{editing.hint}}" bindinput="onInput" bindconfirm="onSave" disabled="{{saving}}" confirm-type="done"/>
+      <view class="problem" wx:if="{{error}}">{{error}}</view>
+      <view class="privacy-copy" wx:if="{{editing.masked && editing.key !== 'email'}}">更换或删除后，此项已授权的共享和你发出的申请都会失效。已复制的信息无法收回。</view>
+    </view>
+    <button class="save-contact" bindtap="onSave" loading="{{saving}}" disabled="{{saving}}">保存{{editing.label}}</button>
+    <view wx:if="{{editing.masked}}" class="delete-contact" bindtap="onDelete" aria-role="button">删除{{editing.label}}</view>
+  </block>
+</view>

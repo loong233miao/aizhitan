@@ -18,6 +18,8 @@ Page(live({
   },
 
   onShow () {
+    if (this.initialized) return
+    this.initialized = true
     const me = store.getMe()
     const client = me.role === 'client'
     const entity = client ? store.getCompany(me.company_id) : store.getProvider(me.provider_id)
@@ -31,7 +33,7 @@ Page(live({
       travelKm: entity && entity.travelKm ? entity.travelKm : 30,
       locationLabel: this.location ? '已读取当前位置' : entity && entity.location ? '示例位置，仅供演示' : '尚未读取位置'
     })
-    wx.setNavigationBarTitle({ title: '位置与上门设置' })
+    wx.setNavigationBarTitle({ title: '线下见面与位置' })
   },
 
   onCity (e) {
@@ -70,8 +72,8 @@ Page(live({
       wx.showToast({ icon: 'none', title: '请填写所在城市' })
       return
     }
-    if (!this.location) {
-      wx.showToast({ icon: 'none', title: '请先读取当前位置' })
+    if (this.data.locationVisible && !this.location) {
+      wx.showToast({ icon: 'none', title: '开启附近展示前，请先读取位置' })
       return
     }
     this.setData({ submitting: true })

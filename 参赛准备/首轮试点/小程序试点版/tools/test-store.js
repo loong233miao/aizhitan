@@ -4,6 +4,7 @@ const path = require('path')
 const root = process.argv[2] || 'aimatch'
 
 const mem = new Map()
+require('./verification-fixture').localFixture(mem)
 global.wx = {
   getStorageSync: k => mem.get(k),
   setStorageSync: (k, v) => mem.set(k, JSON.parse(JSON.stringify(v))),
@@ -33,7 +34,8 @@ async function run () {
   
   console.log('[2] 标签体系')
   const total = C.INDUSTRIES.length + C.SCENES.length + C.TECHS.length + C.PROVISIONS.length
-  ok(total === 43 && C.labelOf(C.SCENES, 'support') === '智能客服试答', '四组共 43 个标签，包含客服试答', total)
+  ok(total === 49 && C.labelOf(C.SCENES, 'support') === '智能客服试答', '四组共 49 个标签，包含客服试答', total)
+  ok(C.labelsOf(C.TECHS, ['python', 'django', 'mysql', 'shell', 'agent', 'multimodal']).join('/') === 'Python/Django/MySQL/Shell/智能体开发/多模态算法', '开发和算法技能可直接选择')
   ok(C.labelOf(C.SCENES, 'label_qc') === '药品标签错漏检', '场景标签翻译')
   ok(C.labelsOf(C.TECHS, ['vision', 'ocr']).join('/') === '机器视觉/OCR', '批量翻译')
   ok(C.labelsOf(C.TECHS, ['vision', 'zzz']).length === 1, '未知值被过滤，不留空白')
@@ -73,7 +75,7 @@ async function run () {
   console.log('[6] 企业主页')
   const co1 = store.getCompany('co1')
   ok(co1.openCount === 4, '金彩在招 4 条', co1.openCount)
-  ok(co1.needs.every(n => n.company === '湖南金彩印刷'), '企业主页只出自家项目')
+  ok(co1.name === '湖南金彩印刷有限公司' && co1.needs.every(n => n.company === co1.name), '企业主页只出自家项目')
   const cos = store.getCompanies('')
   ok(cos.length === 3, '只在招的企业进列表（永盛已结束、恒驰无需求都被排除）', cos.map(c => c.name))
   ok(store.getCompanies('长沙').length === 1, '按城市搜企业')
@@ -110,7 +112,7 @@ async function run () {
   ok((await store.execute('setNeedStatus', { needId: 'n2', status: 'closed' })).ok === true, '结束招募')
   ok(store.getNeeds({ industry: 'print' }).length === 3, '列表里下架', store.getNeeds({ industry: 'print' }).length)
   ok(store.myNeeds().length === 4, '我的需求里还在（含已结束）')
-  ok(store.getNeed('n2').statusLabel === '已结束', '状态文案')
+  ok(store.getNeed('n2').statusLabel === '已撤销', '状态文案')
   ok((await store.execute('setNeedStatus', { needId: 'n2', status: 'open' })).ok === true, '重新开放')
   ok(store.getNeeds({ industry: 'print' }).length === 4, '重新上架')
   
@@ -131,7 +133,7 @@ async function run () {
   ok(!!nw.id, '生成 id')
   ok(nw.code.indexOf('JC') === 0, '按行业生成项目编号', nw.code)
   ok(nw.is_mine === true && nw.status === 'open', '标记为自己发且在招')
-  ok(nw.company === '湖南金彩印刷', '自动带企业名')
+  ok(nw.company === co1.name && nw.publisher.name === co1.name, '自动带企业名')
   ok(store.myNeeds().length === before + 1, '我的需求 +1')
   
   console.log('[11] 会话列表')

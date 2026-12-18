@@ -1,0 +1,7 @@
+{
+  "name": "aizhitan-operations",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.js", "test": "node --test test-*.js" },
+  "dependencies": { "@cloudbase/node-sdk": "3.17.2" }
+}

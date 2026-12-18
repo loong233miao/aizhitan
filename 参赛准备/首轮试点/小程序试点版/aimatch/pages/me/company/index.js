@@ -1,30 +1,39 @@
 const live = require('../../../utils/live.js')
 const store = require('../../../utils/store.js')
-const C = require('../../../config/constants.js')
+const { FINANCING } = require('../../../config/constants.js')
 
 Page(live({
   data: {
     name: '',
-    industry: '',
     city: '',
     size: '',
+    financing: '',
+    stages: FINANCING,
     intro: '',
-    industries: C.INDUSTRIES,
     sizes: ['20 人以下', '20-50 人', '50-100 人', '100-500 人', '500 人以上'],
     verified: false
   },
 
   onShow () {
+    if (!this.data.isClient) return wx.navigateBack()
+    const summary = store.getMe().contactSummary || {}
+    this.setData({ contactCount: Object.values(summary).filter(Boolean).length })
+    if (this.initialized) return
     const co = store.getCompany(store.getMe().company_id)
     if (!co) return
+    this.initialized = true
     this.setData({
       name: co.name,
-      industry: co.industry,
       city: co.city,
       size: co.size,
+      financing: co.financing || '',
       intro: co.intro,
       verified: co.verified
     })
+  },
+
+  onContact () {
+    wx.navigateTo({ url: '/pages/me/contact/index' })
   },
 
   onName (e) {
@@ -36,11 +45,13 @@ Page(live({
   onIntro (e) {
     this.setData({ intro: e.detail.value })
   },
-  onIndustry (e) {
-    this.setData({ industry: e.currentTarget.dataset.v })
-  },
   onSize (e) {
-    this.setData({ size: e.currentTarget.dataset.v })
+    const value = e.currentTarget.dataset.v
+    this.setData({ size: value === this.data.size ? '' : value })
+  },
+  onFinancing (event) {
+    const value = event.currentTarget.dataset.v
+    this.setData({ financing: value === this.data.financing ? '' : value })
   },
 
   async onSave () {
@@ -50,9 +61,9 @@ Page(live({
     }
     const updated = await store.execute('updateCompany', {
       name: this.data.name.trim(),
-      industry: this.data.industry,
       city: (this.data.city || '').trim(),
       size: this.data.size,
+      financing: this.data.financing,
       intro: (this.data.intro || '').trim()
     })
     if (!updated) return

@@ -98,9 +98,11 @@ function textFor (record, selectText) {
 function matches (record, info, selectText) {
   const groups = info.groups
   const related = [record].concat(record.cases || [], record.needs || [])
-  if (groups.industry.length && !groups.industry.some(value => related.some(item => item.industry === value))) return false
+  const matchesScene = groups.scenes.some(value => related.some(item => (item.scenes || []).includes(value)))
+  const autoTagged = matchesScene && related.some(item => !item.industry && (item.scenes || []).some(scene => groups.scenes.includes(scene)))
+  if (!autoTagged && groups.industry.length && !groups.industry.some(value => related.some(item => item.industry === value))) return false
   if (groups.scenes.length && !groups.scenes.some(value => related.some(item => (item.scenes || []).indexOf(value) >= 0))) return false
-  if (groups.techs.length && !groups.techs.some(value => related.some(item => (item.techs || []).indexOf(value) >= 0))) return false
+  if (!autoTagged && groups.techs.length && !groups.techs.some(value => related.some(item => (item.techs || []).indexOf(value) >= 0))) return false
   if (groups.provisions.length) {
     const provisions = record.provisions || []
     const canVisit = record.canVisit || record.onsiteMeeting
@@ -159,4 +161,70 @@ function leadCase (record, query, filter) {
   return selected || cases.find(item => (item.techs || []).includes(filter)) || cases[0] || null
 }
 
-module.exports = { rank, describe, leadCase }
+function projectScenes (text) {
+  const scenes = queryInfo(text).groups.scenes
+  const deliverables = scenes.filter(scene => ['video', 'web', 'support', 'doc_extract', 'schedule'].includes(scene))
+  if (deliverables.length) return deliverables
+  if (scenes.includes('label_qc')) return scenes.filter(scene => scene !== 'print_qc')
+  return scenes
+}
+
+function talentMatch (provider, need) {
+  const scenes = new Set(need.scenes || [])
+  const techs = new Set(need.techs || [])
+  const modes = need.provisions || []
+  const overlap = (values, wanted) => (values || []).filter(value => wanted.has(value))
+  const cases = (provider.cases || []).map(item => ({ item,
+    scenes: overlap(item.scenes, scenes), techs: overlap(item.techs, techs) }))
+  const best = cases.map(entry => ({ ...entry, weight: (entry.scenes.length ? 6 : 0) + Math.min(3, entry.techs.length) }))
+    .sort((first, second) => second.weight - first.weight)[0]
+  const leadCase = best && best.weight ? best.item : null
+  const skills = overlap(Array.from(new Set(cases.reduce((all, entry) => all.concat(entry.techs), provider.techs || []))), techs)
+  const relevant = leadCase || skills.length || overlap(provider.scenes, scenes).length
+  const reasons = []
+  const checks = []
+  let points = 0
+  if (leadCase) {
+    reasons.push(best.scenes.length ? '有同类项目案例' : '有相关技术案例')
+    points += best.scenes.length ? 9 : 4
+  } else if (overlap(provider.scenes, scenes).length) {
+    reasons.push('业务方向相符')
+    points += 3
+  }
+  if (skills.length) {
+    reasons.push(C.labelsOf(C.TECHS, skills).slice(0, 3).join('、'))
+    points += Math.min(3, skills.length) * 2
+  }
+  if (modes.includes('onsite')) {
+    if (provider.canVisit || (provider.provisions || []).includes('onsite')) {
+      if (relevant) {
+        reasons.push('可上门')
+        points += 2
+      }
+    } else checks.push('能否到厂')
+  } else if (modes.includes('remote') && relevant && (provider.provisions || []).includes('remote')) {
+    reasons.push('可远程')
+    points++
+  }
+  if (need.budgetMax && Number(provider.quote) > Number(need.budgetMax)) checks.push('起报价超预算')
+  if (relevant && !leadCase) checks.push('相关案例')
+  if (!relevant) checks.unshift('暂无对应技能或案例')
+  return { points, leadCase, reason: reasons.join(' · '), check: checks.join('、') }
+}
+
+function recommend (items, profiles) {
+  if (!profiles.length) return items
+  const tags = (record, field) => new Set([record, ...(record.cases || [])].reduce((result, entry) => result.concat(entry[field] || []), []))
+  const fields = ['scenes', 'techs', 'provisions']
+  const targets = profiles.map(profile => fields.map(field => tags(profile, field)))
+  return items.map((item, index) => {
+    const values = fields.map(field => Array.from(tags(item, field)))
+    const matches = targets.map(target => values.reduce((sum, group, position) => {
+      const overlap = group.filter(value => target[position].has(value)).length
+      return sum + overlap * [4, 2, 1][position]
+    }, 0))
+    return { item, index, points: Math.max(...matches) }
+  }).sort((first, second) => second.points - first.points || first.index - second.index).map(entry => entry.item)
+}
+
+module.exports = { rank, describe, leadCase, projectScenes, recommend, talentMatch }

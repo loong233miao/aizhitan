@@ -34,7 +34,7 @@ if (tabs.length < 2 || tabs.length > 5) errs.push('tabBar 数量异常: ' + tabs
 /* 3. 事件绑定 → JS 方法 */
 app.pages.forEach(p => {
   const wxml = fs.readFileSync(p + '.wxml', 'utf8')
-  const js = fs.readFileSync(p + '.js', 'utf8')
+  const js = fs.readFileSync(p + '.js', 'utf8') + (p === 'pages/chat/index' ? fs.readFileSync('utils/chat-media.js', 'utf8') : '')
   const re = /(?:bind|catch)[a-z:]*\s*=\s*"([A-Za-z_][A-Za-z0-9_]*)"/g
   let m
   const seen = new Set()

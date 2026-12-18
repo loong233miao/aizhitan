@@ -8,18 +8,27 @@ const read = backend.read
 function decorateNeed (n) {
   const fav = read().favorites || []
   const company = read().companies.find(item => item.id === n.company_id)
+  const category = C.categoryOf(n)
+  const termLabels = C.termLabels(n.terms)
+  const techLabels = C.labelsOf(C.TECHS, n.techs)
+  const provisionLabels = C.labelsOf(C.PROVISIONS, n.provisions)
+  const labels = [...termLabels, ...techLabels, ...provisionLabels]
+  const companyInfo = [company && company.financing, company ? company.size : n.company_size].filter(Boolean).join(' · ')
   return Object.assign({}, n, {
+    category,
+    companyInfo, termLabels, techLabels, provisionLabels,
+    cardLabels: labels.slice(0, 6), moreLabels: Math.max(0, labels.length - 6),
+    categoryLabel: C.labelOf(C.CATEGORIES, category),
     industryLabel: C.labelOf(C.INDUSTRIES, n.industry),
     sceneLabels: C.labelsOf(C.SCENES, n.scenes),
-    techLabels: C.labelsOf(C.TECHS, n.techs),
-    provisionLabels: C.labelsOf(C.PROVISIONS, n.provisions),
-    statusLabel: C.labelOf(C.NEED_STATUS, n.status),
+    statusLabel: n.moderated ? '平台下架' : n.verificationPaused ? '待认证 · 暂停招募' : C.labelOf(C.NEED_STATUS, n.status),
     isOpen: n.status !== 'closed',
     isFav: fav.indexOf(n.id) >= 0,
     pubBg: C.avaColor(n.publisher.color),
     chatting: chattingCount(n.id),
     location: company ? company.location : null,
     onsiteMeeting: !!(company && company.onsiteMeeting),
+    companyVerified: !!(company && company.verified && !company.example),
     timeText: relativeTime(n.created_at)
   })
 }
@@ -36,6 +45,11 @@ function getNeeds (opts) {
   let out = list
 
   if (!o.withClosed) out = out.filter(n => n.status !== 'closed')
+  if (o.category && o.category !== 'all') out = out.filter(need => C.categoryOf(need) === o.category)
+  for (const group of C.TERM_GROUPS) {
+    const values = o[group.key]
+    if (values && values.length) out = out.filter(need => need.terms && values.includes(need.terms[group.key]))
+  }
   if (o.industry && o.industry !== 'all') out = out.filter(n => n.industry === o.industry)
   if (o.scenes && o.scenes.length) out = out.filter(n => o.scenes.every(v => (n.scenes || []).indexOf(v) >= 0))
   if (o.techs && o.techs.length) out = out.filter(n => o.techs.every(v => (n.techs || []).indexOf(v) >= 0))
@@ -45,8 +59,8 @@ function getNeeds (opts) {
   if (kw) {
     out = out.filter(n => {
       const hay = [
-        n.title, n.desc, n.company, n.city, n.code || '',
-        C.labelsOf(C.SCENES, n.scenes).join(''),
+        n.title, n.desc, n.company, n.city, n.code || '', C.labelOf(C.CATEGORIES, C.categoryOf(n)),
+        C.termLabels(n.terms).join(' '), C.labelsOf(C.SCENES, n.scenes).join(''),
         C.labelsOf(C.TECHS, n.techs).join(''),
         C.labelsOf(C.PROVISIONS, n.provisions).join('')
       ].join(' ')
@@ -67,6 +81,36 @@ function myNeeds () {
 function getNeed (id) {
   const n = read().needs.find(i => i.id === id)
   return n ? decorateNeed(n) : null
+}
+
+async function toggleNeed (page, needId) {
+  if (page.changingNeed || !page.data.isClient) return
+  const need = getNeed(needId)
+  if (!need || !need.is_mine) return
+  if (need.moderated) return wx.showToast({ title: '平台已下架，暂不可重发', icon: 'none' })
+  page.changingNeed = true
+  try {
+    const closing = need.isOpen || need.verificationPaused
+    if (!closing && need.category === 'enterprise' && !getMe().canPostEnterprise) {
+      wx.showModal({ title: '重新发布需要企业认证', content: '请先完成企业主体和发布权限核验。', confirmText: '去认证',
+        success: result => { if (result.confirm) wx.navigateTo({ url: '/pages/me/trust/index' }) } })
+      return
+    }
+    const choice = await new Promise(resolve => wx.showModal({
+      title: closing ? '撤销这条需求？' : '重新发布需求？',
+      content: '「' + need.title + '」' + (closing ? '将从项目大厅下架，已有聊天保留。可在「我发布的需求」重新发布。' : '将向求职者展示需求和企业资料，原聊天记录不变。'),
+      confirmText: closing ? '撤销需求' : '重新发布',
+      confirmColor: closing ? '#BA4036' : '#008780',
+      success: resolve, fail: () => resolve({ confirm: false })
+    }))
+    if (!choice.confirm) return
+    const result = await backend.execute('setNeedStatus', { needId, status: closing ? 'closed' : 'open' })
+    if (!result) return
+    page.renderNeeds()
+    wx.showToast({ title: closing ? '已撤销' : '已重新发布', icon: 'success' })
+  } finally {
+    page.changingNeed = false
+  }
 }
 
 /* ---------------- 企业 ---------------- */
@@ -120,7 +164,12 @@ function decorateCase (c) {
 }
 
 function decorateProvider (p) {
+  const years = /^\d+\s*年$/.test(p.years) ? p.years.replace(/\s/g, '') + '经验' : p.resumeSaved ? p.years : ''
+  const org = p.team ? p.org.split(' · ').pop() : '个人'
   return Object.assign({}, p, {
+    headline: [p.city, years, p.degree || org].filter(Boolean).join(' · '),
+    education: [p.school, p.major, p.degree, p.graduation && p.graduation + ' 届'].filter(Boolean).join(' · '),
+    availability: p.pilot ? '待沟通' : p.visible ? '本周可接单' : '需确认排期',
     avaBg: C.avaColor(p.color),
     techLabels: C.labelsOf(C.TECHS, p.techs),
     sceneLabels: C.labelsOf(C.SCENES, p.scenes),
@@ -209,6 +258,7 @@ function decorateConv (c) {
     phaseLabel: latest && (phaseNames[latest.payload.phase] || (latest.payload.status === 'pending' ? '待确认' : '')),
     timeText: relativeTime(c.updated_at),
     needTitle: need ? need.title : '需求已结束',
+    withdrawn: !!need && need.status === 'closed',
     needCode: need ? need.code : '',
     needBudget: need ? need.budget : ''
   })
@@ -253,6 +303,6 @@ function stats () {
 
 module.exports = {
   init: backend.init, online: backend.online, sync: backend.sync, execute: backend.execute,
-  getMe, getNeeds, getNeed, myNeeds, getCompany, getCompanies, getProviders,
+  getMe, getNeeds, getNeed, myNeeds, toggleNeed, getCompany, getCompanies, getProviders,
   getProvider, getCase, getCasesByProvider, favNeeds, getConvs, getConv, totalUnread, stats
 }

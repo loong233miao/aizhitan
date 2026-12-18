@@ -1,0 +1,41 @@
+<view wx:if="{{screen === 'splash'}}" class="splash">
+  <view class="brand-lockup">
+    <image class="brand-logo" src="/assets/brand-avatar.png" mode="aspectFit"/>
+    <view class="brand-name">AI直谈</view>
+    <view class="slogan">找 AI 定制，<text>直接谈</text></view>
+  </view>
+</view>
+<view wx:elif="{{screen === 'register'}}" class="join" style="padding-top:{{navTotal}}px">
+  <view class="mini-brand"><image src="/assets/brand-avatar.png"/>AI直谈</view>
+  <view class="headline">你想来这里做什么？</view>
+  <view class="prompt">当前微信仅绑定一个身份，注册后自动登录。</view>
+  <view class="roles">
+    <view class="role-card {{clientSelected ? 'selected' : ''}}" data-role="client" bindtap="onRole" aria-role="button">
+      <image src="/assets/me/discover.svg"/><view class="choice-name">我是企业方</view><text>发需求，找人才</text>
+    </view>
+    <view class="role-card {{role && !clientSelected ? 'selected' : ''}}" data-role="provider" bindtap="onRole" aria-role="button">
+      <image src="/assets/me/launch.svg"/><view class="choice-name">我是求职者</view><text>找项目，接定制</text>
+    </view>
+  </view>
+  <block wx:if="{{role}}">
+    <view class="profile-form">
+      <button class="upload" open-type="chooseAvatar" bindchooseavatar="onAvatar" binderror="onAvatar" disabled="{{submitting}}">
+        <image wx:if="{{avatar}}" src="{{avatar}}" mode="aspectFill"/><view wx:else class="plus">＋</view>
+        <text>{{avatar ? '更换头像' : role === 'client' ? '添加企业标志（选填）' : '添加头像（选填）'}}</text>
+      </button>
+      <input wx:if="{{role === 'client'}}" class="field" value="{{company}}" data-field="company" bindinput="onField" maxlength="24" placeholder="企业名称或常用简称"/>
+      <block wx:else>
+        <input class="field" value="{{nickname}}" data-field="nickname" bindinput="onField" maxlength="16" placeholder="展示名称或昵称"/>
+        <input class="field" value="{{direction}}" data-field="direction" bindinput="onField" maxlength="30" placeholder="期望方向，如 AI 应用开发"/>
+      </block>
+    </view>
+    <checkbox-group bindchange="onAccept">
+      <label class="consent"><checkbox value="public" checked="{{accepted}}" color="#135aff" disabled="{{submitting}}"/>{{role === 'client' ? '我同意发布需求后向求职者展示企业名称、标志和企业资料。' : '我同意向企业展示昵称、头像、期望方向及后续填写的简历和案例。'}}聊天仅双方可见。</label>
+    </checkbox-group>
+    <button class="primary" bindtap="onRegister" loading="{{submitting}}" disabled="{{submitting}}">{{submitting ? '正在注册' : role === 'client' ? '注册并找人才' : '注册并找项目'}}</button>
+  </block>
+</view>
+<view wx:else class="connection">
+  <view class="prompt">{{error || '正在连接 AI直谈…'}}</view>
+  <button wx:if="{{screen === 'error'}}" class="primary" bindtap="onRetry">重新连接</button>
+</view>

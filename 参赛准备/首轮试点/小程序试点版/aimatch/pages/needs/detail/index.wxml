@@ -3,19 +3,23 @@
     <view class="hero__title">{{need.title}}</view>
     <view class="hero__row">
       <text class="hero__price">{{need.budget}}</text>
-      <view class="tag tag--brand">{{need.sceneLabels[0]}}</view>
-      <view class="tag">{{need.industryLabel}}</view>
-      <view wx:if="{{!need.isOpen}}" class="tag">已结束</view>
-      <view class="hero__fav {{need.isFav ? 'hero__fav--on' : ''}}" bindtap="onFav">{{need.isFav ? '★ 已收藏' : '☆ 收藏'}}</view>
+      <view class="tag tag--brand">{{need.categoryLabel}}</view>
+      <view class="tag">{{need.statusLabel}}</view>
+      <view wx:if="{{!isMine}}" class="hero__fav {{need.isFav ? 'hero__fav--on' : ''}}" bindtap="onFav">{{need.isFav ? '★ 已收藏' : '☆ 收藏'}}</view>
+    </view>
+    <view class="card__tags" wx:if="{{need.termLabels.length || isMine}}">
+      <text wx:for="{{need.termLabels}}" wx:key="*this" class="tag">{{item}}</text>
+      <text wx:if="{{isMine}}" class="tag tag--brand" bindtap="onEditTags">编辑标签 ›</text>
+      <text wx:if="{{isMine && need.isOpen && need.chatting}}" class="tag tag--brand" bindtap="onMatch">查看匹配人才 ›</text>
     </view>
     <view class="hero__stat">
       <view class="hero__stat-i">
-        <text class="hero__stat-k">项目周期</text>
-        <text class="hero__stat-v">{{need.duration}}</text>
+        <text class="hero__stat-k">项目所在地</text>
+        <text class="hero__stat-v">{{need.city || '不限'}}</text>
       </view>
       <view class="hero__stat-i">
-        <text class="hero__stat-k">启动时间</text>
-        <text class="hero__stat-v">{{need.start}}</text>
+        <text class="hero__stat-k">发布时间</text>
+        <text class="hero__stat-v">{{need.timeText}}</text>
       </view>
       <view class="hero__stat-i">
         <text class="hero__stat-k">已有沟通</text>
@@ -32,14 +36,8 @@
     </view>
   </view>
 
-  <view class="block">
-    <view class="block__t">标签</view>
-    <view class="tgrp" wx:if="{{need.sceneLabels.length > 0}}">
-      <text class="tgrp__k">场景</text>
-      <view class="tgrp__v">
-        <view wx:for="{{need.sceneLabels}}" wx:for-item="t" wx:key="*this" class="tag tag--brand">{{t}}</view>
-      </view>
-    </view>
+  <view class="block" wx:if="{{need.techLabels.length || need.provisionLabels.length}}">
+    <view class="block__t">技术与交付条件</view>
     <view class="tgrp" wx:if="{{need.techLabels.length > 0}}">
       <text class="tgrp__k">技术</text>
       <view class="tgrp__v">
@@ -63,25 +61,22 @@
   </view>
 
   <view class="block block--tap" bindtap="onCompany">
-    <view class="block__t">关于发布方</view>
+    <view class="block__t">发布企业{{need.example ? ' · 示例' : ''}}</view>
     <view class="co">
-      <view class="co__logo">{{need.publisher.initial}}</view>
+      <view class="co__logo"><profile-photo photo="{{need.publisher.avatar}}" initial="{{need.publisher.initial}}"/></view>
       <view class="co__main">
         <view class="co__name">{{need.company}}</view>
-        <view class="co__meta">{{need.company_size}}<text wx:if="{{need.city}}"> · {{need.city}}</text></view>
+        <view class="co__meta">{{need.companyInfo}}<text wx:if="{{need.city}}"> {{need.city}}</text></view>
       </view>
       <view class="arw"></view>
     </view>
-    <view class="pub">
-      <view class="ava" style="background:{{need.pubBg}}">{{need.publisher.initial}}</view>
-      <text class="card__who">{{need.publisher.name}} · {{need.publisher.title}}</text>
-      <view class="dot"></view>
-      <text class="card__who">{{need.publisher.reply}}</text>
-    </view>
+    <view wx:if="{{need.publisher.reply}}" class="pub">{{need.publisher.reply}}</view>
   </view>
+  <view wx:if="{{!isClient && need.isOpen}}" class="report-link" bindtap="onReport" aria-role="button">举报这条需求</view>
 </view>
 
 <view class="cta" wx:if="{{need}}">
+  <view wx:if="{{isMine}}" class="cta__case {{need.isOpen || need.verificationPaused ? 'withdraw' : ''}}" bindtap="onToggle">{{need.moderated ? '平台下架' : need.isOpen || need.verificationPaused ? '撤销需求' : '重新发布'}}</view>
   <view wx:if="{{!isClient && need.isOpen && cases.length}}" class="cta__case" bindtap="openSheet">带案例联系</view>
   <view class="cta__btn {{btnOff ? 'cta__btn--off' : ''}}" bindtap="onPrimary">{{btnText}}</view>
 </view>
@@ -122,7 +117,7 @@
         class="fld__ta"
         value="{{note}}"
         maxlength="120"
-        placeholder="比如：这套的难点和你说的漏印一样，300 张足够判断可行性"
+        placeholder="介绍相关经历，以及你打算如何解决这个问题"
         placeholder-class="fld__ph"
         bindinput="onNote"
       ></textarea>

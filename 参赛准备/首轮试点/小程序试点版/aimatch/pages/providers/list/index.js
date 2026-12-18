@@ -1,70 +1,84 @@
-const live = require('../../../utils/live.js')
 const store = require('../../../utils/store.js')
 const C = require('../../../config/constants.js')
 const search = require('../../../utils/search.js')
-const nav = require('../../../utils/nav.js')
+const { readDraft } = require('../../../utils/proposal.js')
 
-Page(live({
-  data: {
-    filters: C.PROVIDER_FILTERS,
-    fkey: 'all',
-    kw: '',
-    queryHints: [],
-    list: [],
-    statusBarHeight: 20,
-    navHeight: 44,
-    navTotal: 64,
-    navRightGap: 100
-  },
+const data = {
+  kind: 'all', projects: [], selectedId: '', selectedTitle: '', projectIndex: 0,
+  kinds: [{ key: 'all', label: '全部' }, { key: 'person', label: '个人' }, { key: 'team', label: '团队' }, { key: 'saved', label: '收藏' }]
+}
 
-  onLoad () {
-    this.setData(nav.metrics())
-  },
-
-  async onPullDownRefresh () {
-    await this.onShow()
-    wx.stopPullDownRefresh()
-  },
-
-  onShow () {
-    this.refresh()
-  },
-
-  refresh () {
-    if (!this.data.ready) return
+const methods = {
+  refreshTalent () {
     let list = store.getProviders(this.data.fkey)
+    const bookmarks = store.getMe().savedTalents || []
+    if (this.data.kind === 'saved') list = list.filter(person => bookmarks.includes(person.id))
+    else if (this.data.kind !== 'all') list = list.filter(person => person.team === (this.data.kind === 'team'))
     const kw = (this.data.kw || '').trim()
     list = search.rank(kw, list, p => [
-      p.name, p.role, p.org, p.city, p.exp, p.techLabels, p.sceneLabels,
+      p.name, p.role, p.org, p.city, p.education, p.exp, p.techLabels, p.sceneLabels,
       p.provisionLabels, p.cases.map(c => [c.title, c.what, c.mine, c.metric, c.proof, c.sceneLabels, c.techLabels])
     ])
+    const saved = readDraft(store.getMe().company_id)
+    const conversations = store.getConvs()
+    const current = store.myNeeds().filter(need => need.isOpen)
+    const selected = current.find(need => need.id === this.data.selectedId)
+    const ranked = kw || selected ? list : search.recommend(list, current)
+    const candidates = ranked.map(provider => {
+      const thread = conversations.find(conv => !conv.withdrawn && conv.provider_id === provider.id && (!selected || selected.id === conv.need_id))
+      const match = selected ? search.talentMatch(provider, selected) : null
+      const leadCase = match ? match.leadCase : search.leadCase(provider, kw, this.data.fkey)
+      return { ...provider, leadCase, match, bookmarked: bookmarks.includes(provider.id), chatId: thread ? thread.id : '',
+        skills: provider.techLabels.slice(0, 4), summary: leadCase ? leadCase.mine || leadCase.what : provider.exp }
+    })
+    if (selected && !kw) candidates.sort((first, second) => second.match.points - first.match.points)
+    const matchCount = selected ? candidates.filter(item => item.match.points > 0).length : 0
     this.setData({
-      list: list.map(provider => Object.assign({}, provider, { leadCase: search.leadCase(provider, kw, this.data.fkey) })),
-      queryHints: search.describe(kw)
+      matchCount,
+      draftTitle: saved ? saved.title || '未命名需求' : '',
+      list: candidates, queryHints: search.describe(kw).filter(label => !C.SCENES.concat(C.INDUSTRIES).some(item => item.label === label)),
+      projects: [{ id: '', title: '全部在招需求' }, ...current.map(need => ({ id: need.id, title: need.title }))],
+      projectIndex: selected ? current.indexOf(selected) + 1 : 0,
+      selectedId: selected ? selected.id : '', selectedTitle: selected ? selected.title : '全部在招需求'
     })
   },
 
-  onFilter (e) {
-    this.setData({ fkey: e.currentTarget.dataset.k }, () => this.refresh())
+  onProject (event) {
+    const project = this.data.projects[Number(event.detail.value)]
+    if (project) this.setData({ selectedId: project.id }, () => this.refresh())
   },
 
-  onSearch (e) {
-    this.setData({ kw: e.detail.value }, () => this.refresh())
+  onMessages (event) {
+    wx.navigateTo({ url: '/pages/chat/index?cid=' + event.currentTarget.dataset.cid })
   },
 
-  onClear () {
-    this.setData({ kw: '' }, () => this.refresh())
+  onNeeds () {
+    wx.navigateTo({ url: '/pages/me/needs/index' })
   },
 
-  onIdentity () {
-    wx.switchTab({ url: '/pages/me/index' })
+  onKind (event) {
+    this.setData({ kind: event.currentTarget.dataset.kind }, () => this.refresh())
   },
 
-  onNearby () {
-    wx.navigateTo({ url: '/pages/nearby/index' })
+  async onBookmark (event) {
+    if (!this.data.isClient || this.bookmarking) return
+    this.bookmarking = true
+    const result = await store.execute('toggleTalent', { providerId: event.currentTarget.dataset.id })
+    this.bookmarking = false
+    if (!result) return
+    this.refresh()
+    wx.showToast({ title: result.saved ? '已收藏人才' : '已取消收藏', icon: 'none' })
   },
 
-  onOpen (e) {
-    wx.navigateTo({ url: '/pages/provider/index?id=' + e.currentTarget.dataset.id })
+  resetFilters () {
+    this.setData({ kind: 'all', kw: '', fkey: 'all' }, () => this.refresh())
+  },
+
+  onInvite (event) {
+    if (!this.data.isClient) return
+    const project = this.data.selectedId ? '&needId=' + this.data.selectedId : ''
+    wx.navigateTo({ url: '/pages/provider/index?id=' + event.currentTarget.dataset.id + '&invite=1' + project })
   }
-}))
+}
+
+module.exports = { data, methods }

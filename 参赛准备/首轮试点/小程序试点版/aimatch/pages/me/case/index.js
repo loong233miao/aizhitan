@@ -1,6 +1,7 @@
 const live = require('../../../utils/live.js')
 const store = require('../../../utils/store.js')
 const C = require('../../../config/constants.js')
+const { projectScenes } = require('../../../utils/search.js')
 
 Page(live({
   data: {
@@ -12,9 +13,7 @@ Page(live({
       { key: 'proof', label: '可提供的材料（选填）', hint: '如脱敏测试报告、已授权样片或网页预览', max: 80 }
     ],
     groups: [
-      { key: 'industry', label: '项目行业', options: C.INDUSTRIES },
       { key: 'result', label: '项目阶段', options: C.RESULTS },
-      { key: 'scenes', label: '业务场景（选填）', options: C.SCENES, multi: true },
       { key: 'techs', label: '使用技术（选填）', options: C.TECHS, multi: true }
     ],
     submitting: false
@@ -50,6 +49,7 @@ Page(live({
         return
       }
     }
+    record.scenes = projectScenes([record.title, record.what, record.mine].join(' '))
     this.setData({ submitting: true })
     const result = await store.execute('addCase', record)
     if (!result) return this.setData({ submitting: false })

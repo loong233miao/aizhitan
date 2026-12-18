@@ -1,12 +1,22 @@
 <view class="chat" wx:if="{{conv}}">
   <view class="ctx" bindtap="onCtx">
-    <text class="ctx__t">{{conv.needTitle}}</text>
+    <text class="ctx__t">{{conv.withdrawn ? '已撤销 · ' : ''}}{{conv.needTitle}}</text>
     <text class="ctx__b">{{conv.needBudget}}</text>
     <view class="arw ctx__arw"></view>
   </view>
 
+  <view class="contact-tools">
+    <view class="tool" bindtap="onProfile" aria-role="button" hover-class="tool--pressed">
+      <image src="{{isClient ? '/assets/me/file.svg' : '/assets/me/building.svg'}}"/>
+      <text>{{isClient ? '查看简历' : '企业主页'}}</text>
+    </view>
+    <view wx:for="{{exchanges}}" wx:key="key" class="tool {{item.active ? 'tool--active' : ''}}" bindtap="onContact" data-source="toolbar" data-key="{{item.key}}" data-id="{{item.id}}" aria-role="button" hover-class="tool--pressed">
+      <image src="/assets/me/{{item.icon}}.svg"/><text>{{item.title}}</text>
+    </view>
+  </view>
+
   <view wx:if="{{progress && (progress.trial.phase || progress.trial.status === 'pending')}}" class="progress" bindtap="jumpTrial">
-    <text>{{online ? '双人联调' : '本机演示'}} · #{{progress.id}} {{progress.trial.phaseLabel || '待确认'}}</text>
+    <text>{{online ? '项目进度' : '本机演示'}} · #{{progress.id}} {{progress.trial.phaseLabel || '待确认'}}</text>
     <text>查看试做卡 ›</text>
   </view>
 
@@ -26,11 +36,42 @@
         id="{{item.domId}}"
         class="msg {{item.mine ? 'msg--me' : ''}}"
       >
-        <view class="ava msg__ava" style="background:{{item.bg}}">{{item.initial}}</view>
+        <view class="ava msg__ava" style="background:{{item.bg}}"><profile-photo photo="{{item.avatar}}" initial="{{item.initial}}"/></view>
         <view class="msg__body {{item.mine ? 'msg__body--me' : ''}}">
 
         <!-- 普通文字 -->
         <view wx:if="{{item.kind === 'text'}}" class="bubble">{{item.text}}</view>
+        <view wx:if="{{item.media}}" class="attachment" aria-role="button" bindtap="openMedia" data-id="{{item.id}}">
+          <image src="/assets/me/{{item.kind === 'place' ? 'pin' : item.media.type === 'image' ? 'preview' : item.media.type === 'voice' ? 'audio' : 'file'}}.svg"/>
+          <view class="attachment-info">
+            <view>{{item.media.type === 'voice' ? (playing === item.id ? '停止播放' : '播放语音') + ' · ' + item.media.duration + ' 秒' : item.media.name}}</view>
+            <view class="attachment-note">{{item.kind === 'place' ? item.media.address || '查看地图' : item.media.size + ' · ' + (item.media.type === 'voice' ? '语音' : '点击查看')}}</view>
+          </view>
+        </view>
+
+        <view wx:if="{{item.contact}}" class="exchange">
+          <view class="exchange-title">
+            <image src="/assets/me/{{item.contact.icon}}.svg"/>
+            <text>交换{{item.contact.label}}</text>
+            <text class="exchange-state">{{item.contact.stateText}}</text>
+          </view>
+          <block wx:if="{{item.contact.status === 'pending'}}">
+            <view class="exchange-copy">{{item.mine ? '对方同意后，双方才能查看和复制。' : '对方想和你交换' + item.contact.label + '。同意后，你们都能查看和复制。'}}</view>
+            <view wx:if="{{item.mine}}" class="exchange-action secondary" data-key="{{item.contact.key}}" data-id="{{item.id}}" data-decision="cancel" bindtap="onContact" aria-role="button">撤回申请</view>
+            <view wx:else class="exchange-row">
+              <view class="exchange-action secondary" data-key="{{item.contact.key}}" data-id="{{item.id}}" data-decision="decline" bindtap="onContact" aria-role="button">婉拒</view>
+              <view class="exchange-action" data-key="{{item.contact.key}}" data-id="{{item.id}}" data-decision="accept" bindtap="onContact" aria-role="button">同意交换</view>
+            </view>
+          </block>
+          <block wx:if="{{item.contact.status === 'accepted'}}">
+            <view class="exchange-copy">仅本次会话双方可查看，请勿转发。</view>
+            <view class="exchange-row">
+              <view class="exchange-action secondary" data-key="{{item.contact.key}}" data-id="{{item.id}}" data-decision="revoke" bindtap="onContact" aria-role="button">停止共享</view>
+              <view class="exchange-action" data-key="{{item.contact.key}}" data-id="{{item.id}}" bindtap="onContact" aria-role="button">查看{{item.contact.label}}</view>
+            </view>
+          </block>
+          <view wx:if="{{item.contact.status === 'expired'}}" class="exchange-copy">联系方式已变更，如有需要请重新申请。</view>
+        </view>
 
         <!-- 案例卡 -->
         <view wx:if="{{item.kind === 'case' && item.caseInfo}}" class="ccard">
@@ -96,7 +137,7 @@
   </scroll-view>
 
   <view class="quick">
-    <view wx:if="{{canInvite}}" class="quick__i quick__i--act" bindtap="openTrial">＋ 约{{preview ? preview.label : '样品试测'}}</view>
+    <view wx:if="{{resumePrivate}}" class="quick__i quick__i--act" bindtap="onShareResume">{{sharedResume ? '撤销简历授权' : '授权详细简历'}}</view>
     <view wx:if="{{role === 'provider'}}" class="quick__i quick__i--act" bindtap="openCase">＋ 发案例</view>
     <view
       wx:for="{{quick}}"
@@ -105,9 +146,19 @@
       data-t="{{item}}"
       bindtap="onQuick"
     >{{item}}</view>
+    <view wx:if="{{canInvite && !conv.withdrawn}}" class="quick__i" bindtap="openTrial">约试做</view>
   </view>
 
-  <view class="composer">
+  <view wx:if="{{transfer}}" class="transfer">{{transfer}}</view>
+  <view class="composer {{moreOpen || emojiOpen ? 'composer--panel' : ''}}">
+    <view class="composer-icon {{recording ? 'is-recording' : ''}}" bindtap="onMedia" data-type="voice" aria-role="button" aria-label="{{recording ? '结束录音' : '开始录音'}}" hover-class="pressed">
+      <view wx:if="{{recording}}" class="record-stop"></view><image wx:else src="/assets/me/chat-mic.svg"/>
+    </view>
+    <block wx:if="{{recording}}">
+      <view class="record-prompt" bindtap="onMedia" data-type="voice" aria-role="button">录音中 · 点击结束（最长 60 秒）</view>
+      <view class="record-cancel" bindtap="cancelVoice" aria-role="button">取消</view>
+    </block>
+    <block wx:else>
     <input
       class="composer__input" maxlength="500"
       value="{{draft}}"
@@ -116,10 +167,28 @@
       confirm-type="send"
       cursor-spacing="24"
       bindinput="onInput"
+      bindblur="onBlur"
       bindconfirm="onSend"
       bindfocus="onFocus"
     />
-    <view class="composer__send {{draft ? 'composer__send--on' : ''}}" bindtap="onSend">发送</view>
+    <view class="composer-icon {{emojiOpen ? 'is-open' : ''}}" bindtap="toggleEmoji" aria-role="button" aria-label="表情" hover-class="pressed"><image src="/assets/me/chat-smile.svg"/></view>
+    <view wx:if="{{canSend}}" class="composer__send" bindtap="onSend" aria-role="button" hover-class="pressed">发送</view>
+    <view wx:else class="composer-icon {{moreOpen ? 'is-open' : ''}}" bindtap="toggleMore" aria-role="button" aria-label="更多消息类型" hover-class="pressed"><image src="/assets/me/chat-plus.svg"/></view>
+    </block>
+  </view>
+  <view wx:if="{{emojiOpen}}" class="emoji-panel">
+    <view class="emoji-tabs">
+      <view wx:for="{{emojiGroups}}" wx:key="label" data-index="{{index}}" class="emoji-tab {{emojiIndex === index ? 'active' : ''}}" bindtap="changeEmojiGroup" aria-role="button">{{item.label}}</view>
+      <view class="emoji-back" bindtap="editEmoji" aria-role="button" aria-label="删除前一个字符" hover-class="pressed">⌫</view>
+    </view>
+    <view class="emoji-list"><view wx:for="{{emojiGroups[emojiIndex].items}}" wx:key="*this" data-symbol="{{item}}" class="emoji-item" bindtap="editEmoji" aria-role="button" hover-class="pressed">{{item}}</view></view>
+  </view>
+  <view wx:if="{{moreOpen}}" class="media-tools">
+    <view class="media-tool" bindtap="onMedia" data-type="image" aria-role="button"><image src="/assets/me/preview.svg"/>图片</view>
+    <view class="media-tool" bindtap="onMedia" data-type="file" aria-role="button"><image src="/assets/me/file.svg"/>PDF 文件</view>
+    <view class="media-tool" bindtap="onMedia" data-type="place" aria-role="button"><image src="/assets/me/pin.svg"/>位置</view>
+    <view class="media-hint">图片自动压缩 · PDF 最大 10 MB</view>
+    <view class="report-link" bindtap="onReport" aria-role="button">举报此会话</view>
   </view>
 </view>
 
@@ -195,7 +264,7 @@
         class="fld__ta"
         value="{{cNote}}"
         maxlength="120"
-        placeholder="这套的难点和你说的漏印一样，300 张足够判断可行性"
+        placeholder="说说这段经历和当前项目的关联"
         placeholder-class="fld__ph"
         bindinput="onCNote"
       ></textarea>

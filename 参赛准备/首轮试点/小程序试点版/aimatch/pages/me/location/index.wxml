@@ -10,13 +10,13 @@
       <text class="location-status">{{locationLabel}}</text>
       <view class="location-btn" bindtap="onReadLocation">读取定位</view>
     </view>
-    <view class="hint">系统只用定位计算附近距离，不会向其他用户显示你的具体坐标。</view>
+    <view class="hint">只约线下见面不用定位。开启附近展示时才需要读取位置，对方只能看到距离。</view>
   </view>
 
   <view class="sec">
     <view class="sec__t">附近展示</view>
     <view class="toggle-row" bindtap="onToggleVisible">
-      <view><text class="toggle-title">{{role === 'client' ? '允许服务方发现我的工厂' : '允许企业发现我'}}</text><text class="toggle-copy">开启后会出现在附近列表</text></view>
+      <view><text class="toggle-title">{{role === 'client' ? '允许求职者发现我的企业' : '允许企业发现我'}}</text><text class="toggle-copy">开启后会出现在附近列表</text></view>
       <view class="toggle {{locationVisible ? 'toggle--on' : ''}}"><view></view></view>
     </view>
   </view>
@@ -32,7 +32,7 @@
   <view class="sec" wx:else>
     <view class="sec__t">上门服务</view>
     <view class="toggle-row" bindtap="onToggleOnsite">
-      <view><text class="toggle-title">可到工厂面谈或实施</text><text class="toggle-copy">在上门范围内显示距离</text></view>
+      <view><text class="toggle-title">可线下见面或到厂实施</text><text class="toggle-copy">选择你愿意上门的最远距离</text></view>
       <view class="toggle {{canVisit ? 'toggle--on' : ''}}"><view></view></view>
     </view>
     <view wx:if="{{canVisit}}" class="ranges">

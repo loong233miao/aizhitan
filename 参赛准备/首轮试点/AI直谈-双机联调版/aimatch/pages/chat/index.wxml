@@ -1,0 +1,277 @@
+<view class="chat" wx:if="{{conv}}">
+  <view class="ctx" bindtap="onCtx">
+    <text class="ctx__t">{{conv.withdrawn ? '已撤销 · ' : ''}}{{conv.needTitle}}</text>
+    <text class="ctx__b">{{conv.needBudget}}</text>
+    <view class="arw ctx__arw"></view>
+  </view>
+
+  <view class="contact-tools">
+    <view class="tool" bindtap="onProfile" aria-role="button" hover-class="tool--pressed">
+      <image src="{{isClient ? '/assets/me/file.svg' : '/assets/me/building.svg'}}"/>
+      <text>{{isClient ? '查看简历' : '企业主页'}}</text>
+    </view>
+    <view wx:for="{{exchanges}}" wx:key="key" class="tool {{item.active ? 'tool--active' : ''}}" bindtap="onContact" data-source="toolbar" data-key="{{item.key}}" data-id="{{item.id}}" aria-role="button" hover-class="tool--pressed">
+      <image src="/assets/me/{{item.icon}}.svg"/><text>{{item.title}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{progress && (progress.trial.phase || progress.trial.status === 'pending')}}" class="progress" bindtap="jumpTrial">
+    <text>{{online ? '项目进度' : '本机演示'}} · #{{progress.id}} {{progress.trial.phaseLabel || '待确认'}}</text>
+    <text>查看试做卡 ›</text>
+  </view>
+
+  <scroll-view
+    class="scroll"
+    scroll-y
+    scroll-into-view="{{scrollTo}}"
+    scroll-with-animation
+  >
+    <view class="msg-wrap">
+      <view wx:if="{{msgs.length === 0}}" class="chat-empty">还没有聊过</view>
+      <view wx:if="{{firstTime}}" class="msg-time">{{firstTime}}</view>
+
+      <view
+        wx:for="{{msgs}}"
+        wx:key="id"
+        id="{{item.domId}}"
+        class="msg {{item.mine ? 'msg--me' : ''}}"
+      >
+        <view class="ava msg__ava" style="background:{{item.bg}}"><profile-photo photo="{{item.avatar}}" initial="{{item.initial}}"/></view>
+        <view class="msg__body {{item.mine ? 'msg__body--me' : ''}}">
+
+        <!-- 普通文字 -->
+        <view wx:if="{{item.kind === 'text'}}" class="bubble">{{item.text}}</view>
+        <view wx:if="{{item.media}}" class="attachment" aria-role="button" bindtap="openMedia" data-id="{{item.id}}">
+          <image src="/assets/me/{{item.kind === 'place' ? 'pin' : item.media.type === 'image' ? 'preview' : item.media.type === 'voice' ? 'audio' : 'file'}}.svg"/>
+          <view class="attachment-info">
+            <view>{{item.media.type === 'voice' ? (playing === item.id ? '停止播放' : '播放语音') + ' · ' + item.media.duration + ' 秒' : item.media.name}}</view>
+            <view class="attachment-note">{{item.kind === 'place' ? item.media.address || '查看地图' : item.media.size + ' · ' + (item.media.type === 'voice' ? '语音' : '点击查看')}}</view>
+          </view>
+        </view>
+
+        <view wx:if="{{item.contact}}" class="exchange">
+          <view class="exchange-title">
+            <image src="/assets/me/{{item.contact.icon}}.svg"/>
+            <text>交换{{item.contact.label}}</text>
+            <text class="exchange-state">{{item.contact.stateText}}</text>
+          </view>
+          <block wx:if="{{item.contact.status === 'pending'}}">
+            <view class="exchange-copy">{{item.mine ? '对方同意后，双方才能查看和复制。' : '对方想和你交换' + item.contact.label + '。同意后，你们都能查看和复制。'}}</view>
+            <view wx:if="{{item.mine}}" class="exchange-action secondary" data-key="{{item.contact.key}}" data-id="{{item.id}}" data-decision="cancel" bindtap="onContact" aria-role="button">撤回申请</view>
+            <view wx:else class="exchange-row">
+              <view class="exchange-action secondary" data-key="{{item.contact.key}}" data-id="{{item.id}}" data-decision="decline" bindtap="onContact" aria-role="button">婉拒</view>
+              <view class="exchange-action" data-key="{{item.contact.key}}" data-id="{{item.id}}" data-decision="accept" bindtap="onContact" aria-role="button">同意交换</view>
+            </view>
+          </block>
+          <block wx:if="{{item.contact.status === 'accepted'}}">
+            <view class="exchange-copy">仅本次会话双方可查看，请勿转发。</view>
+            <view class="exchange-row">
+              <view class="exchange-action secondary" data-key="{{item.contact.key}}" data-id="{{item.id}}" data-decision="revoke" bindtap="onContact" aria-role="button">停止共享</view>
+              <view class="exchange-action" data-key="{{item.contact.key}}" data-id="{{item.id}}" bindtap="onContact" aria-role="button">查看{{item.contact.label}}</view>
+            </view>
+          </block>
+          <view wx:if="{{item.contact.status === 'expired'}}" class="exchange-copy">联系方式已变更，如有需要请重新申请。</view>
+        </view>
+
+        <!-- 案例卡 -->
+        <view wx:if="{{item.kind === 'case' && item.caseInfo}}" class="ccard">
+          <view class="ccard__hd">
+            <text class="ccard__tag">案例</text>
+            <text class="badge {{item.caseInfo.resultClass}}">{{item.caseInfo.resultLabel}}</text>
+          </view>
+          <view wx:if="{{item.note}}" class="ccard__w">{{item.note}}</view>
+          <view class="ccard__t">{{item.caseInfo.title}}</view>
+          <view class="ccard__m">{{item.caseInfo.metric}}</view>
+          <view class="ccard__w">{{item.caseInfo.what}}</view>
+          <view class="ccard__k">我负责：{{item.caseInfo.mine}}</view>
+          <view wx:if="{{item.caseInfo.proof}}" class="ccard__p">{{item.caseInfo.proof}}</view>
+        </view>
+
+        <!-- 试测卡 -->
+        <view wx:if="{{item.kind === 'trial'}}" class="tcard">
+          <view class="tcard__hd">
+            <text class="tcard__tag">{{preview ? preview.label + '邀请' : '样品试测'}}</text>
+            <text class="tcard__s">{{item.trial.phaseLabel || item.trial.statusLabel}}</text>
+          </view>
+          <view class="tcard__row">
+            <text class="tcard__k">{{preview ? '试做' : '样品'}}</text>
+            <text class="tcard__v">{{item.trial.samples}}</text>
+          </view>
+          <view class="tcard__row">
+            <text class="tcard__k">时间</text>
+            <text class="tcard__v">{{item.trial.date}}</text>
+          </view>
+          <view class="tcard__row" wx:if="{{item.trial.criteria}}">
+            <text class="tcard__k">验收</text>
+            <text class="tcard__v">{{item.trial.criteria}}</text>
+          </view>
+          <view wx:if="{{item.trial.lastNote}}" class="tcard__row">
+            <text class="tcard__k">进度</text>
+            <text class="tcard__v">{{item.trial.round ? '第 ' + item.trial.round + ' 版 · ' : ''}}{{item.trial.stars ? item.trial.stars + ' 星 · ' : ''}}{{item.trial.lastNote}}</text>
+          </view>
+          <view wx:if="{{item.canAnswer}}" class="tcard__acts">
+            <view class="tcard__btn tcard__btn--ghost" data-id="{{item.id}}" bindtap="onDeclineTrial">婉拒</view>
+            <view class="tcard__btn" data-id="{{item.id}}" bindtap="onAcceptTrial">{{preview ? '接受试做' : '接受试测'}}</view>
+          </view>
+          <view wx:if="{{role === 'provider' && (item.trial.phase === 'working' || item.trial.phase === 'revision')}}" class="tcard__acts">
+            <view class="tcard__btn" data-id="{{item.id}}" data-step="deliver" bindtap="openStep">{{item.trial.phase === 'revision' ? '提交修改版' : '提交试做结果'}}</view>
+          </view>
+          <view wx:if="{{role === 'client' && item.trial.phase === 'submitted'}}" class="tcard__acts">
+            <view class="tcard__btn tcard__btn--ghost" data-id="{{item.id}}" data-step="revise" bindtap="openStep">要求修改</view>
+            <view class="tcard__btn" data-id="{{item.id}}" data-step="accept" bindtap="openStep">验收通过</view>
+          </view>
+          <view wx:if="{{role === 'client' && item.trial.phase === 'accepted'}}" class="tcard__acts">
+            <view class="tcard__btn" data-id="{{item.id}}" data-step="rate" bindtap="openStep">评价本次试做</view>
+          </view>
+          <view wx:if="{{item.trial.phase === 'working' || item.trial.phase === 'submitted' || item.trial.phase === 'revision'}}" class="stop" data-id="{{item.id}}" data-step="stop" bindtap="openStep">终止试做</view>
+        </view>
+
+        <!-- 兜底：卡片引用了不存在的案例 -->
+        <view wx:if="{{item.kind === 'case' && !item.caseInfo}}" class="bubble">{{item.text}}</view>
+        <text wx:if="{{item.isRead}}" class="msg__receipt">已读</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="scroll-pad"></view>
+  </scroll-view>
+
+  <view class="quick">
+    <view wx:if="{{resumePrivate}}" class="quick__i quick__i--act" bindtap="onShareResume">{{sharedResume ? '撤销简历授权' : '授权详细简历'}}</view>
+    <view wx:if="{{role === 'provider'}}" class="quick__i quick__i--act" bindtap="openCase">＋ 发案例</view>
+    <view
+      wx:for="{{quick}}"
+      wx:key="*this"
+      class="quick__i"
+      data-t="{{item}}"
+      bindtap="onQuick"
+    >{{item}}</view>
+    <view wx:if="{{canInvite && !conv.withdrawn}}" class="quick__i" bindtap="openTrial">约试做</view>
+  </view>
+
+  <view wx:if="{{transfer}}" class="transfer">{{transfer}}</view>
+  <view class="composer {{moreOpen || emojiOpen ? 'composer--panel' : ''}}">
+    <view class="composer-icon {{recording ? 'is-recording' : ''}}" bindtap="onMedia" data-type="voice" aria-role="button" aria-label="{{recording ? '结束录音' : '开始录音'}}" hover-class="pressed">
+      <view wx:if="{{recording}}" class="record-stop"></view><image wx:else src="/assets/me/chat-mic.svg"/>
+    </view>
+    <block wx:if="{{recording}}">
+      <view class="record-prompt" bindtap="onMedia" data-type="voice" aria-role="button">录音中 · 点击结束（最长 60 秒）</view>
+      <view class="record-cancel" bindtap="cancelVoice" aria-role="button">取消</view>
+    </block>
+    <block wx:else>
+    <input
+      class="composer__input" maxlength="500"
+      value="{{draft}}"
+      placeholder="说点什么…"
+      placeholder-class="composer__ph"
+      confirm-type="send"
+      cursor-spacing="24"
+      bindinput="onInput"
+      bindblur="onBlur"
+      bindconfirm="onSend"
+      bindfocus="onFocus"
+    />
+    <view class="composer-icon {{emojiOpen ? 'is-open' : ''}}" bindtap="toggleEmoji" aria-role="button" aria-label="表情" hover-class="pressed"><image src="/assets/me/chat-smile.svg"/></view>
+    <view wx:if="{{canSend}}" class="composer__send" bindtap="onSend" aria-role="button" hover-class="pressed">发送</view>
+    <view wx:else class="composer-icon {{moreOpen ? 'is-open' : ''}}" bindtap="toggleMore" aria-role="button" aria-label="更多消息类型" hover-class="pressed"><image src="/assets/me/chat-plus.svg"/></view>
+    </block>
+  </view>
+  <view wx:if="{{emojiOpen}}" class="emoji-panel">
+    <view class="emoji-tabs">
+      <view wx:for="{{emojiGroups}}" wx:key="label" data-index="{{index}}" class="emoji-tab {{emojiIndex === index ? 'active' : ''}}" bindtap="changeEmojiGroup" aria-role="button">{{item.label}}</view>
+      <view class="emoji-back" bindtap="editEmoji" aria-role="button" aria-label="删除前一个字符" hover-class="pressed">⌫</view>
+    </view>
+    <view class="emoji-list"><view wx:for="{{emojiGroups[emojiIndex].items}}" wx:key="*this" data-symbol="{{item}}" class="emoji-item" bindtap="editEmoji" aria-role="button" hover-class="pressed">{{item}}</view></view>
+  </view>
+  <view wx:if="{{moreOpen}}" class="media-tools">
+    <view class="media-tool" bindtap="onMedia" data-type="image" aria-role="button"><image src="/assets/me/preview.svg"/>图片</view>
+    <view class="media-tool" bindtap="onMedia" data-type="file" aria-role="button"><image src="/assets/me/file.svg"/>PDF 文件</view>
+    <view class="media-tool" bindtap="onMedia" data-type="place" aria-role="button"><image src="/assets/me/pin.svg"/>位置</view>
+    <view class="media-hint">图片自动压缩 · PDF 最大 10 MB</view>
+    <view class="report-link" bindtap="onReport" aria-role="button">举报此会话</view>
+  </view>
+</view>
+
+<view wx:if="{{sheetType === 'trial'}}" class="mask" bindtap="closeSheet"></view>
+<view wx:if="{{sheetType === 'trial'}}" class="sheet" catchtap="noop">
+  <view class="sheet__hd">
+    <text class="sheet__t">约{{preview ? preview.label : '样品试测'}}</text>
+    <text class="sheet__x" bindtap="closeSheet">关闭</text>
+  </view>
+  <scroll-view class="sheet__body" scroll-y>
+    <view class="sheet__hint">{{preview ? '先确认试做费用、授权范围和修改次数。接受邀请不代表已付款或验收。' : '对方接受后进入试测，结果按这里写的验收标准判。'}}</view>
+    <view class="fld">
+      <view class="fld__t">{{preview ? '试做内容' : '样品数量'}}</view>
+      <input class="fld__input" value="{{tSamples}}" placeholder="{{preview ? preview.scope : '比如：300 张'}}" placeholder-class="fld__ph" bindinput="onTSamples" />
+    </view>
+    <view class="fld">
+      <view class="fld__t">{{preview ? '预览交付时间' : '期望寄出时间'}}</view>
+      <input class="fld__input" value="{{tDate}}" placeholder="比如：12 月 10 日" placeholder-class="fld__ph" bindinput="onTDate" />
+    </view>
+    <view class="fld">
+      <view class="fld__t">验收标准（必填）</view>
+      <input class="fld__input" maxlength="140" value="{{tCriteria}}" placeholder="{{preview ? preview.criteria : '质检员逐件核对漏检和误报'}}" placeholder-class="fld__ph" bindinput="onTCriteria" />
+    </view>
+  </scroll-view>
+  <view class="sheet__ft">
+    <view class="sheet__ok" bindtap="onSendTrial">{{preview ? '发出试做邀请' : '发出试测邀请'}}</view>
+  </view>
+</view>
+
+<view wx:if="{{sheetType === 'step'}}" class="mask" bindtap="closeSheet"></view>
+<view wx:if="{{sheetType === 'step'}}" class="sheet" catchtap="noop">
+  <view class="sheet__hd">
+    <text class="sheet__t">{{stepTitle}} · #{{stepId}}</text>
+    <text class="sheet__x" bindtap="closeSheet">取消</text>
+  </view>
+  <scroll-view class="sheet__body" scroll-y>
+    <view class="scope">{{stepSamples}}</view>
+    <view class="scope">验收：{{stepCriteria}}</view>
+    <view wx:if="{{step === 'rate'}}" class="stars">
+      <view wx:for="{{starOptions}}" wx:key="*this" class="star {{stars === item ? 'star--selected' : ''}}" data-value="{{item}}" bindtap="onStars">{{item}} 星</view>
+    </view>
+    <view class="sheet__hint">{{stepHint}}</view>
+    <textarea class="fld__ta" maxlength="240" cursor-spacing="28" value="{{stepNote}}" placeholder="填写说明（必填，最多 240 字）" bindinput="onStepNote"></textarea>
+  </scroll-view>
+  <view class="sheet__ft"><view class="sheet__ok" bindtap="submitStep">{{saving ? '正在提交' : '确认' + stepTitle}}</view></view>
+</view>
+
+<view wx:if="{{sheetType === 'case'}}" class="mask" bindtap="closeSheet"></view>
+<view wx:if="{{sheetType === 'case'}}" class="sheet" catchtap="noop">
+  <view class="sheet__hd">
+    <text class="sheet__t">发一条案例</text>
+    <text class="sheet__x" bindtap="closeSheet">关闭</text>
+  </view>
+  <scroll-view class="sheet__body" scroll-y>
+    <view class="sheet__hint">挑一条与需求接近的案例。</view>
+    <view
+      wx:for="{{cases}}"
+      wx:key="id"
+      class="pickcard {{pickedId === item.id ? 'pickcard--on' : ''}}"
+      data-id="{{item.id}}"
+      bindtap="onPickCase"
+    >
+      <view class="pickcard__top">
+        <text class="pickcard__t">{{item.title}}</text>
+        <text class="badge {{item.resultClass}}">{{item.resultLabel}}</text>
+      </view>
+      <view class="pickcard__m">{{item.metric}}</view>
+      <view class="pickcard__k">我负责：{{item.mine}}</view>
+    </view>
+    <view class="fld">
+      <view class="fld__t">说一句（选填）</view>
+      <textarea
+        class="fld__ta"
+        value="{{cNote}}"
+        maxlength="120"
+        placeholder="说说这段经历和当前项目的关联"
+        placeholder-class="fld__ph"
+        bindinput="onCNote"
+      ></textarea>
+    </view>
+  </scroll-view>
+  <view class="sheet__ft">
+    <view wx:if="{{cases.length}}" class="sheet__ok" bindtap="onSendCase">发送</view>
+    <view wx:else class="sheet__ok" bindtap="onNewCase">添加项目案例</view>
+  </view>
+</view>

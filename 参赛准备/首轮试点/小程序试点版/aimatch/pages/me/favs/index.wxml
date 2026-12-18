@@ -16,16 +16,17 @@
     <view class="card__price">{{item.budget}}</view>
   </view>
   <view class="card__tags">
-    <view class="tag tag--brand">{{item.sceneLabels[0]}}</view>
-    <view wx:for="{{item.provisionLabels}}" wx:for-item="p" wx:key="*this" class="tag tag--soft">{{p}}</view>
+    <view class="tag tag--brand">{{item.categoryLabel}}</view>
+    <view wx:for="{{item.cardLabels}}" wx:for-item="label" wx:key="*this" class="tag tag--soft">{{label}}</view>
+    <view wx:if="{{item.moreLabels}}" class="tag">+{{item.moreLabels}}</view>
   </view>
   <view class="card__co">
     <text class="card__co-b">{{item.company}}</text>
-    <text> · {{item.company_size}}</text>
+    <text wx:if="{{item.companyInfo}}"> · {{item.companyInfo}}</text>
     <text class="card__code">{{item.code}}</text>
   </view>
   <view class="card__foot">
-    <text class="card__who">{{item.publisher.name}} · {{item.timeText}}</text>
+    <text class="card__who">{{item.timeText}}发布 · {{item.statusLabel}}</text>
     <text wx:if="{{item.chatting > 0}}" class="card__active">{{item.chatting}} 人在聊</text>
     <view class="fav__del" catchtap="onRemove" data-id="{{item.id}}">★</view>
   </view>

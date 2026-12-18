@@ -3,6 +3,8 @@ page {
 }
 
 .mine__foot {
+  flex-wrap: wrap;
+  row-gap: 12rpx;
   margin-top: 22rpx;
   padding-top: 20rpx;
   border-top: 1rpx solid var(--line);
@@ -37,12 +39,13 @@ page {
   color: var(--t3);
 }
 .mine__btn {
-  margin-left: 20rpx;
-  padding: 8rpx 18rpx;
-  border-radius: 6rpx;
-  background: #F2F3F5;
-  color: var(--t2);
-  font-size: 22rpx;
+  margin-left: 12rpx;
+  padding: 16rpx;
+  border-radius: 12rpx;
+  background: var(--brand-weak);
+  color: var(--brand);
+  font-size: 26rpx;
+  flex-shrink: 0;
 }
 .card__code {
   float: right;

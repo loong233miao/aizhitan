@@ -1,3 +1,6 @@
+<view wx:if="{{!ready}}" class="home-loading">正在加载推荐…</view>
+<block wx:elif="{{isClient}}"><include src="../../providers/list/index.wxml" /></block>
+<block wx:else>
 <view class="topbar" style="padding-top:{{statusBarHeight}}px">
   <view class="topbar__row" style="height:{{navHeight}}px; padding-right:{{navRightGap}}px">
     <view class="searchbar__box">
@@ -5,7 +8,7 @@
       <input
         class="searchbar__input"
         value="{{kw}}"
-        placeholder="搜场景、技术、企业"
+        placeholder="搜项目、公司、标签"
         placeholder-class="searchbar__ph"
         confirm-type="search"
         bindinput="onSearch"
@@ -21,6 +24,10 @@
 </view>
 
 <view class="body" style="padding-top:{{navTotal}}px">
+  <view class="talent-head">
+    <view class="market-title">推荐项目</view>
+    <view class="market-link" bindtap="onNearby">附近企业 ›</view>
+  </view>
   <view class="chips" style="top:{{navTotal}}px">
     <view class="chips__inner">
       <view
@@ -52,16 +59,21 @@
     </view>
   </view>
 
-  <view wx:if="{{ready}}" class="mode-note" bindtap="onIdentity">{{online ? '双机联调' : '本机演示'}} · {{isClient ? '企业方' : '服务方'}}{{online ? '' : '　切换身份 ›'}}</view>
-  <view wx:if="{{ready && list.length === 0}}" class="empty">
-    <view class="empty__t">没有符合条件的需求</view>
-    <view class="empty__d">去掉一两个标签再试，或者自己发一条</view>
+  <view class="quick-row">
+    <view wx:for="{{shortcuts}}" wx:key="value" class="quick {{item.on ? 'quick--on' : ''}}" data-v="{{item.value}}" bindtap="toggleShortcut">{{item.label}}</view>
+    <text class="resume-link" bindtap="onResume">我的简历 ›</text>
+  </view>
+  <view wx:if="{{list.length === 0}}" class="empty">
+    <view class="empty__t">{{hasFilters ? '没有符合条件的项目' : '暂时没有在招项目'}}</view>
+    <view class="empty__d">{{hasFilters ? '换个关键词，或清除筛选再看看。' : '可以先整理项目案例，方便企业了解你的能力。'}}</view>
+    <view wx:if="{{hasFilters}}" class="market-link" bindtap="clearFilters">清除全部筛选</view>
+    <view wx:else class="market-link" bindtap="onResume">完善项目简历 ›</view>
   </view>
 
   <view
     wx:for="{{list}}"
     wx:key="id"
-    class="card card--tap"
+    class="card card--tap project-card"
     data-id="{{item.id}}"
     bindtap="onOpen"
   >
@@ -69,37 +81,30 @@
       <view class="card__title">{{item.title}}</view>
       <view class="card__price">{{item.budget}}</view>
     </view>
+    <view class="project-owner" catchtap="onCompany" data-cid="{{item.company_id}}">
+      <text class="company-name">{{item.company}}</text>
+      <text wx:if="{{item.companyInfo}}">{{item.companyInfo}}</text>
+      <text wx:if="{{item.example}}">示例</text>
+      <text wx:elif="{{item.companyVerified}}" class="trust-badge">企业已核验</text>
+    </view>
     <view class="card__tags">
-      <view class="tag tag--brand">{{item.sceneLabels[0]}}</view>
-      <view wx:for="{{item.techLabels}}" wx:for-item="t" wx:key="*this" class="tag">{{t}}</view>
-      <view wx:for="{{item.provisionLabels}}" wx:for-item="p" wx:key="*this" class="tag tag--soft">{{p}}</view>
-      <view wx:if="{{item.is_mine}}" class="tag tag--green">我发的</view>
-      <view wx:if="{{!item.isOpen}}" class="tag">已结束</view>
+      <view class="tag tag--brand">{{item.categoryLabel}}</view>
+      <view wx:for="{{item.cardLabels}}" wx:for-item="label" wx:key="*this" class="tag">{{label}}</view>
+      <view wx:if="{{item.moreLabels}}" class="tag tag--soft">+{{item.moreLabels}}</view>
     </view>
-    <view class="card__co">
-      <text
-        class="card__co-b"
-        catchtap="onCompany"
-        data-cid="{{item.company_id}}"
-      >{{item.company}}</text>
-      <text> · {{item.company_size}}</text>
-      <text wx:if="{{item.city}}"> · {{item.city}}</text>
-      <text class="card__code">{{item.code}}</text>
-    </view>
+    <view wx:if="{{item.summary}}" class="project-meta">{{item.summary}}</view>
     <view class="card__foot">
-      <view class="ava" style="background:{{item.pubBg}}">{{item.publisher.initial}}</view>
-      <text class="card__who">{{item.publisher.name}} · {{item.publisher.title}}</text>
-      <view class="dot"></view>
-      <text class="card__who">{{item.timeText}}</text>
-      <text wx:if="{{item.chatting > 0}}" class="card__active">{{item.chatting}} 人在聊</text>
-      <view class="card__fav {{item.isFav ? 'card__fav--on' : ''}}" catchtap="onFav" data-id="{{item.id}}">{{item.isFav ? '★' : '☆'}}</view>
+      <view class="project-co" catchtap="onCompany" data-cid="{{item.company_id}}">
+        <view class="company-mark"><profile-photo photo="{{item.publisher.avatar}}" initial="{{item.publisher.initial}}"/></view>
+        <view class="company-info">
+          <view class="company-name">{{item.city || '企业主页'}} ›</view>
+          <view class="company-meta">{{item.timeText}}发布</view>
+        </view>
+      </view>
+      <view class="card__fav {{item.isFav ? 'card__fav--on' : ''}}" catchtap="onFav" data-id="{{item.id}}" aria-label="{{item.isFav ? '取消收藏' : '收藏项目'}}">{{item.isFav ? '★' : '☆'}}</view>
+      <view class="market-action" catchtap="onChat" data-id="{{item.id}}">{{item.contacted ? '继续沟通' : '立即沟通'}}</view>
     </view>
   </view>
-</view>
-
-<view wx:if="{{isClient}}" class="fab" bindtap="onPublish">
-  <view class="fab__plus"></view>
-  <text class="fab__t">发需求</text>
 </view>
 
 <view wx:if="{{sheetShow}}" class="mask" bindtap="closeSheet"></view>
@@ -109,6 +114,7 @@
     <text class="sheet__x" bindtap="closeSheet">关闭</text>
   </view>
   <scroll-view class="sheet__body" scroll-y>
+    <view class="sheet__hint">同一项合作条件可多选，满足其中一项即可。技术和交付条件需全部符合。</view>
     <view wx:for="{{groups}}" wx:for-item="g" wx:key="key" class="grp">
       <view class="grp__t">{{g.label}}</view>
       <view class="grp__list">
@@ -129,3 +135,4 @@
     <view class="sheet__ok" bindtap="onApply">确定</view>
   </view>
 </view>
+</block>

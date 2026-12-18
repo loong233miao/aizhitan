@@ -19,6 +19,20 @@ Page(live({
   },
 
   onShow () {
+    this.renderNeeds()
+  },
+
+  onToggle () {
+    return store.toggleNeed(this, this.needId)
+  },
+
+  onReport () { require('../../../utils/report.js')('need', this.needId) },
+
+  onEditTags () {
+    if (this.data.isMine) wx.navigateTo({ url: '/pages/needs/publish/index?editTags=' + this.needId })
+  },
+
+  renderNeeds () {
     const need = store.getNeed(this.needId)
     if (!need) {
       wx.showToast({ title: '需求不见了', icon: 'none' })
@@ -33,13 +47,12 @@ Page(live({
     let btnText = existing ? '继续沟通' : '立即沟通'
     let btnOff = false
     if (isMine) {
-      btnText = need.chatting > 0 ? '查看沟通 · ' + need.chatting + ' 人' : '还没有人联系'
-      btnOff = need.chatting === 0
+      btnText = need.chatting > 0 ? '查看沟通 · ' + need.chatting + ' 人' : need.isOpen ? '查看匹配人才' : '管理需求'
     } else if (me.role === 'client') {
-      btnText = store.online ? '企业方浏览中' : '切换服务方沟通'
+      btnText = store.online ? '企业方浏览中' : '切换为求职者沟通'
       btnOff = store.online
     } else if (!need.isOpen && !existing) {
-      btnText = '该需求已结束'
+      btnText = need.verificationPaused ? '待认证 · 暂停招募' : need.moderated ? '平台已下架' : '该需求已撤销'
       btnOff = true
     }
 
@@ -59,9 +72,19 @@ Page(live({
     if (need) wx.navigateTo({ url: '/pages/company/index?id=' + need.company_id })
   },
 
+  onMatch () {
+    if (!this.data.isMine || !this.data.need.isOpen) return
+    getApp().matchNeed = this.needId
+    wx.switchTab({ url: '/pages/needs/list/index' })
+  },
+
   async onPrimary () {
     if (this.data.btnOff) return
     if (this.data.isMine) {
+      if (!this.data.need.chatting) {
+        if (this.data.need.isOpen) return this.onMatch()
+        return wx.navigateTo({ url: '/pages/me/needs/index' })
+      }
       getApp().focusNeed = this.needId
       wx.switchTab({ url: '/pages/messages/list/index' })
       return
@@ -114,4 +137,4 @@ Page(live({
     this.setData({ sheetShow: false })
     wx.navigateTo({ url: '/pages/chat/index?cid=' + r.id })
   }
-}))
+}, true))

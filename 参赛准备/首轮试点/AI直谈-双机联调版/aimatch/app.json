@@ -1,0 +1,66 @@
+{
+  "pages": [
+    "pages/welcome/index",
+    "pages/needs/list/index",
+    "pages/messages/list/index",
+    "pages/me/index",
+    "pages/needs/detail/index",
+    "pages/needs/publish/index",
+    "pages/chat/index",
+    "pages/pdf-picker/index",
+    "pages/me/needs/index",
+    "pages/me/favs/index",
+    "pages/me/company/index",
+    "pages/me/contact/index",
+    "pages/me/trust/index",
+    "pages/me/resume/index",
+    "pages/provider/index",
+    "pages/company/index",
+    "pages/me/case/index",
+    "pages/nearby/index",
+    "pages/me/location/index"
+  ],
+  "usingComponents": { "profile-photo": "/components/profile-photo/index" },
+  "requiredPrivateInfos": ["getLocation", "chooseLocation"],
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用于计算附近距离，或在聊天中由你选择并确认发送地点"
+    }
+  },
+  "window": {
+    "backgroundTextStyle": "dark",
+    "navigationBarBackgroundColor": "#E3F6F3",
+    "navigationBarTitleText": "AI直谈",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F4F5F7"
+  },
+  "tabBar": {
+    "color": "#9CA3AF",
+    "selectedColor": "#008C86",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/needs/list/index",
+        "text": "推荐",
+        "iconPath": "assets/tab-needs.png",
+        "selectedIconPath": "assets/tab-needs-on.png"
+      },
+      {
+        "pagePath": "pages/messages/list/index",
+        "text": "消息",
+        "iconPath": "assets/tab-msg.png",
+        "selectedIconPath": "assets/tab-msg-on.png"
+      },
+      {
+        "pagePath": "pages/me/index",
+        "text": "我的",
+        "iconPath": "assets/tab-me.png",
+        "selectedIconPath": "assets/tab-me-on.png"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

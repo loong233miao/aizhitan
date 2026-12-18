@@ -1,0 +1,21 @@
+page { background: #f3f6f7; }
+.contact { padding: 0 26rpx 90rpx; background: linear-gradient(#e4f7f4, #f3f6f7 370rpx); }
+.privacy { padding: 34rpx 12rpx; display: flex; gap: 20rpx; align-items: flex-start; }
+.privacy image { flex-shrink: 0; width: 56rpx; height: 56rpx; }
+.privacy-title, .field-title { font-weight: 600; font-size: 36rpx; line-height: 1.45; }
+.privacy-copy, .contact-label { margin-top: 8rpx; color: #52676c; font-size: 28rpx; line-height: 1.55; overflow-wrap: anywhere; }
+.contact-list { padding: 0 34rpx; border-radius: 30rpx; background: #fff; }
+.contact-row { padding: 28rpx 0 34rpx; display: flex; align-items: center; gap: 26rpx; border-bottom: 1rpx solid #e8eeee; }
+.contact-row:last-child { border: none; }
+.contact-details { flex: 1; min-width: 0; }
+.contact-value { font-size: 36rpx; margin-top: 12rpx; font-weight: 500; overflow-wrap: anywhere; }
+.contact-row .arw { width: 18rpx; height: 18rpx; border-color: #899c9f; }
+.blank { color: #007c76; font-size: 32rpx; }
+.pressed { opacity: .65; }
+.edit-contact { padding: 28rpx 34rpx 40rpx; }
+.field-title { margin: 14rpx 0 24rpx; }
+.value-input { height: 104rpx; font-size: 34rpx; padding: 0 24rpx; background: #f4f7f8; border-radius: 18rpx; }
+.problem, .delete-contact { color: #ba3636; font-size: 30rpx; margin-top: 18rpx; }
+.contact .save-contact { width: 100%; background: var(--brand); font-size: 34rpx; height: 100rpx; line-height: 100rpx; padding: 0; color: white; border-radius: 22rpx; margin-top: 40rpx; }
+.save-contact::after { border: none; }
+.delete-contact { text-align: center; padding: 32rpx; }

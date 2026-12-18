@@ -1,28 +1,26 @@
 <view wx:if="{{co}}">
   <view class="chd">
-    <view class="chd__logo">{{co.publisher.initial}}</view>
+    <view class="chd__logo"><profile-photo photo="{{co.avatar}}" initial="{{co.publisher.initial}}"/></view>
     <view class="chd__main">
       <view class="chd__name">{{co.name}}</view>
-      <view class="chd__meta">{{co.industryLabel}} · {{co.size}}<text wx:if="{{co.city}}"> · {{co.city}}</text></view>
+      <view class="chd__meta">{{co.city}}<text wx:if="{{co.financing}}"> {{co.financing}}</text><text wx:if="{{co.size}}"> {{co.size}}</text></view>
     </view>
-    <view wx:if="{{co.verified}}" class="vbadge">已认证</view>
+    <view wx:if="{{co.example}}" class="tag">示例</view>
+    <view wx:elif="{{co.verified}}" class="vbadge">已认证</view>
   </view>
-  <view wx:if="{{co.onsiteMeeting}}" class="blk"><view class="tag tag--green">可预约到厂面谈</view></view>
+  <view class="trust-line">
+    <text wx:if="{{co.onsiteMeeting}}" class="trust-badge">可预约到厂面谈</text>
+    <text>{{co.completed ? '试做验收 ' + co.completed + ' 次' : '暂无试做验收记录'}}</text>
+  </view>
 
   <view class="blk">
     <view class="blk__t">企业简介</view>
     <view class="blk__p">{{co.intro}}</view>
   </view>
 
-  <view class="blk">
-    <view class="blk__t">发布人</view>
-    <view class="pub">
-      <view class="ava" style="background:{{co.pubBg}}">{{co.publisher.initial}}</view>
-      <view class="pub__main">
-        <text class="pub__n">{{co.publisher.name}} · {{co.publisher.title}}</text>
-        <text class="pub__m">{{co.reply}} · {{co.active}}</text>
-      </view>
-    </view>
+  <view wx:if="{{co.reply || co.active}}" class="blk">
+    <view class="blk__t">沟通情况</view>
+    <view class="blk__p">{{co.reply}}{{co.reply && co.active ? ' · ' : ''}}{{co.active}}</view>
   </view>
 
   <view class="blk">
@@ -45,10 +43,11 @@
         <text class="nrow__p">{{item.budget}}</text>
       </view>
       <view class="nrow__tags">
-        <text class="tag tag--brand">{{item.sceneLabels[0]}}</text>
+        <text class="tag tag--brand">{{item.categoryLabel}}</text>
+        <text wx:for="{{item.termLabels}}" wx:key="*this" wx:for-item="term" class="tag">{{term}}</text>
         <text class="nrow__code">{{item.code}}</text>
       </view>
-      <view class="nrow__m">{{item.start}} · {{item.chatting}} 人在聊</view>
+      <view class="nrow__m">{{item.timeText}}发布 · {{item.chatting}} 人在聊</view>
     </view>
   </view>
 </view>

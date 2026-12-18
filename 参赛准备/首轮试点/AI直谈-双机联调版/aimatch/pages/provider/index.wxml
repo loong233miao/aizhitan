@@ -1,0 +1,114 @@
+<view wx:if="{{p}}">
+  <view class="phd">
+    <view class="phd__ava" style="background:{{p.avaBg}}"><profile-photo photo="{{p.avatar}}" initial="{{p.initial}}"/></view>
+    <view class="phd__main">
+      <view class="phd__name">{{p.name}}</view>
+      <view class="phd__role">{{p.role}}</view>
+      <view class="phd__org">{{p.headline}}</view>
+    </view>
+    <view class="phd__price">{{p.price}}<view class="phd__org">项目报价</view></view>
+  </view>
+
+  <view class="trust-line">
+    <text class="trust-badge" wx:for="{{p.badges}}" wx:key="*this">{{item}}</text>
+    <text>{{p.completed ? '试做验收 ' + p.completed + ' 次' : '暂无试做验收记录'}}</text>
+  </view>
+  <view class="strip">
+    <view class="strip__i">
+      <text class="strip__n">{{p.caseCount}}</text>
+      <text class="strip__l">案例</text>
+    </view>
+    <view class="strip__i">
+      <text class="strip__n">{{p.availability}}</text>
+      <text class="strip__l">接单状态</text>
+    </view>
+    <view class="strip__i">
+      <text class="strip__n">{{p.active}}</text>
+      <text class="strip__l">活跃</text>
+    </view>
+  </view>
+
+  <view class="blk" wx:if="{{p.detailsHidden}}"><view class="blk__t">详细简历已保护</view><view class="blk__p">学校、实习等经历需本人授权。可在沟通时请对方点击「授权详细简历」。</view></view>
+  <view class="blk" wx:if="{{p.education}}">
+    <view class="blk__t">教育经历</view>
+    <view class="blk__p">{{p.education}}</view>
+  </view>
+
+  <view class="blk" wx:if="{{p.exp}}"><view class="blk__t">{{p.team ? '团队优势' : '个人优势'}}</view><view class="blk__p">{{p.exp}}</view></view>
+  <view class="blk" wx:if="{{p.techLabels.length || p.provisionLabels.length}}">
+    <view class="blk__t">{{p.team ? '团队专长' : '技能与合作方式'}}</view>
+    <view class="tgrp" wx:if="{{p.techLabels.length}}">
+      <text class="tgrp__k">技术</text>
+      <view class="tgrp__v">
+        <view wx:for="{{p.techLabels}}" wx:for-item="t" wx:key="*this" class="tag tag--brand">{{t}}</view>
+      </view>
+    </view>
+    <view class="tgrp" wx:if="{{p.provisionLabels.length}}">
+      <text class="tgrp__k">交付</text>
+      <view class="tgrp__v">
+        <view wx:for="{{p.provisionLabels}}" wx:for-item="t" wx:key="*this" class="tag tag--soft">{{t}}</view>
+      </view>
+    </view>
+    <view wx:if="{{p.canVisit && p.travelKm}}" class="blk__p">可线下见面 · {{p.travelKm}} km 内可上门</view>
+  </view>
+
+  <view class="blk" wx:if="{{p.work}}"><view class="blk__t">工作与实习经历</view><view class="blk__p">{{p.work}}</view></view>
+  <view class="blk" wx:if="{{p.honors}}"><view class="blk__t">所获荣誉</view><view class="blk__p">{{p.honors}}</view></view>
+  <view class="blk" wx:if="{{p.certificates}}"><view class="blk__t">资格证书</view><view class="blk__p">{{p.certificates}}</view></view>
+
+  <view class="blk">
+    <view class="blk__t">项目经历 · {{p.caseCount}}</view>
+    <view wx:if="{{p.cases.length === 0}}" class="empty empty--sm">
+      <view class="empty__t">{{own ? '添加第一段项目经历' : '暂无项目经历'}}</view>
+      <view class="empty__d">{{own ? '写明做了什么、负责哪部分，以及可验证的结果。' : '该账号尚未提交项目案例。'}}</view>
+    </view>
+    <view wx:for="{{p.cases}}" wx:key="id" class="pickcard">
+      <view class="pickcard__top">
+        <text class="pickcard__t">{{item.title}}</text>
+        <text class="badge {{item.resultClass}}">{{item.resultLabel}}</text>
+      </view>
+      <view wx:if="{{item.metric}}" class="pickcard__m">{{item.metric}}</view>
+      <view class="pickcard__w">{{item.what}}</view>
+      <view class="pickcard__k">负责部分：{{item.mine}}</view>
+      <view wx:if="{{item.proof}}" class="pickcard__k">可提供：{{item.proof}}</view>
+      <view class="pickcard__tags">
+        <view wx:for="{{item.techLabels}}" wx:for-item="t" wx:key="*this" class="tag">{{t}}</view>
+      </view>
+    </view>
+  </view>
+</view>
+
+<view class="cta" wx:if="{{p && (isClient || own)}}">
+  <view wx:if="{{isClient}}" class="resume-actions">
+    <view class="cta__btn resume-secondary" bindtap="onSaveTalent">{{savedTalent ? '★ 已收藏' : '☆ 收藏人才'}}</view>
+    <view class="cta__btn" bindtap="onContact">邀请沟通</view>
+  </view>
+  <view wx:else class="resume-actions">
+    <view class="cta__btn resume-secondary" bindtap="onAddCase">添加项目经历</view>
+    <view class="cta__btn" bindtap="onEditResume">编辑简历</view>
+  </view>
+</view>
+
+<view wx:if="{{sheetShow}}" class="mask" bindtap="closeSheet"></view>
+<view wx:if="{{sheetShow}}" class="sheet" catchtap="noop">
+  <view class="sheet__hd">
+    <text class="sheet__t">发哪条需求给 {{p.name}}</text>
+    <text class="sheet__x" bindtap="closeSheet">关闭</text>
+  </view>
+  <scroll-view class="sheet__body" scroll-y>
+    <view class="sheet__hint">首次邀请会发送项目消息，已有会话将直接打开。</view>
+    <view
+      wx:for="{{myNeeds}}"
+      wx:key="id"
+      class="needpick {{pickedId === item.id ? 'needpick--on' : ''}}"
+      data-id="{{item.id}}"
+      bindtap="onPickNeed"
+    >
+      <view class="needpick__t">{{item.title}}</view>
+      <view class="needpick__m">{{item.budget}} · {{item.code}} · {{item.categoryLabel}}</view>
+    </view>
+  </scroll-view>
+  <view class="sheet__ft">
+    <view class="sheet__ok" bindtap="onSend">发送并进入沟通</view>
+  </view>
+</view>

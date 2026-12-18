@@ -1,0 +1,105 @@
+<view class="topbar" style="padding-top:{{statusBarHeight}}px">
+  <view class="topbar__row" style="height:{{navHeight}}px; padding-right:{{navRightGap}}px">
+    <view class="searchbar__box">
+      <view class="ico-search"></view>
+      <input
+        class="searchbar__input"
+        value="{{kw}}"
+        placeholder="搜方向、技术、项目案例"
+        placeholder-class="searchbar__ph"
+        confirm-type="search"
+        bindinput="onSearch"
+      />
+      <view wx:if="{{kw}}" class="searchbar__clear" bindtap="onClear">×</view>
+    </view>
+    <view class="nearby-entry" bindtap="onNearby">附近</view>
+  </view>
+</view>
+
+<view class="body" style="padding-top:{{navTotal}}px">
+  <view class="talent-head">
+    <view class="market-title">推荐人才</view>
+    <view class="market-link" bindtap="onNeeds">需求管理 ›</view>
+  </view>
+  <view wx:if="{{projects.length > 1}}" class="project-context">
+    <text>当前需求</text>
+    <picker class="project-picker" range="{{projects}}" range-key="title" value="{{projectIndex}}" bindchange="onProject"><view class="project-choice">{{selectedTitle}} ▾</view></picker>
+  </view>
+  <view wx:if="{{selectedId && list.length}}" class="match-overview">
+    <view class="match-headline">{{matchCount ? '找到 ' + matchCount + ' 份相关人才资料' : '暂未找到直接匹配的技能或案例'}}</view>
+    <view>{{matchCount ? '依据简历与项目案例筛选，实际能力请沟通核实。' : '仍可浏览其他人才，或在需求详情中补充技术标签。'}}</view>
+  </view>
+  <view class="chips" style="top:{{navTotal}}px">
+    <view class="chips__inner">
+      <view
+        wx:for="{{filters}}"
+        wx:key="key"
+        class="chip {{fkey === item.key ? 'chip--on' : ''}}"
+        data-k="{{item.key}}"
+        bindtap="onFilter"
+      >{{item.label}}</view>
+    </view>
+  </view>
+
+  <view wx:if="{{queryHints.length}}" class="search-hints">
+    <text>已识别</text>
+    <text wx:for="{{queryHints}}" wx:key="*this" class="search-hint">{{item}}</text>
+  </view>
+
+  <view wx:if="{{ready}}" class="market-head">
+    <view class="kinds">
+      <view wx:for="{{kinds}}" wx:key="key" class="kind {{kind === item.key ? 'kind--on' : ''}}" bindtap="onKind" data-kind="{{item.key}}">{{item.label}}</view>
+    </view>
+    <text class="market-mode" bindtap="onPublish">{{draftTitle ? '继续草稿 ›' : '＋ 发布需求'}}</text>
+  </view>
+  <view wx:if="{{ready && list.length === 0}}" class="empty">
+    <view class="empty__t">{{kind === 'saved' ? '当前筛选下暂无收藏人才' : '暂时没有匹配的人才'}}</view>
+    <view class="market-link" bindtap="resetFilters">清除全部筛选</view>
+  </view>
+
+  <view
+    wx:for="{{list}}"
+    wx:key="id"
+    class="pcard"
+    data-id="{{item.id}}"
+    bindtap="onOpen"
+  >
+    <view class="pcard__line">
+      <view class="pcard__ava {{item.team ? 'pcard__team' : ''}}" style="background:{{item.avaBg}}"><profile-photo photo="{{item.avatar}}" initial="{{item.initial}}"/></view>
+      <view class="pcard__main">
+        <view class="pcard__name">{{item.name}}</view>
+        <view class="pcard__org">{{item.headline}} · {{item.availability}}</view>
+      </view>
+      <view class="pcard__quote"><view class="pcard__price">{{item.price}}</view><view class="pcard__org">项目报价</view></view>
+    </view>
+    <view class="pcard__role">{{item.team ? '团队方向' : '期望方向'}} · {{item.role}}</view>
+    <view class="trust-line" wx:if="{{item.badges.length || item.completed}}">
+      <text class="trust-badge" wx:for="{{item.badges}}" wx:for-item="badge" wx:key="*this">{{badge}}</text>
+      <text wx:if="{{item.completed}}">试做验收 {{item.completed}} 次</text>
+    </view>
+    <view class="match-detail" wx:if="{{item.match}}">
+      <view wx:if="{{item.match.reason}}"><text class="match-label">推荐理由</text>{{item.match.reason}}</view>
+      <view wx:if="{{item.match.check}}" class="match-check"><text>待确认</text>{{item.match.check}}</view>
+    </view>
+    <view class="pcard__tags" wx:if="{{item.techLabels.length || item.visible}}">
+      <view wx:if="{{item.visible}}" class="tag tag--brand">本周可接单</view>
+      <view wx:for="{{item.skills}}" wx:for-item="skill" wx:key="*this" class="tag">{{skill}}</view>
+    </view>
+    <view wx:if="{{item.leadCase}}" class="pcase">
+      <view class="pcase__hd">
+        <view class="pcase__t">{{item.leadCase.title}}</view>
+        <text class="badge {{item.leadCase.resultClass}}">{{item.leadCase.resultLabel}}</text>
+      </view>
+      <view class="pcase__m">{{item.summary}}</view>
+      <view wx:if="{{item.leadCase.metric}}" class="pcase__m">成果：{{item.leadCase.metric}}</view>
+    </view>
+    <view wx:elif="{{item.summary}}" class="pcase"><view class="pcase__m">{{item.summary}}</view></view>
+    <view wx:elif="{{item.pilot}}" class="pcase"><view class="pcase__m">暂未添加案例，可先聊项目要求。</view></view>
+    <view class="pcard__go">
+      <text>{{item.caseCount ? item.caseCount + ' 个项目案例' : item.resumeSaved ? '查看简历' : '简历待完善'}} · {{item.active}}</text>
+      <view class="talent-star {{item.bookmarked ? 'saved-star' : ''}}" catchtap="onBookmark" data-id="{{item.id}}" aria-role="button" aria-label="{{item.bookmarked ? '取消收藏人才' : '收藏人才'}}">{{item.bookmarked ? '★' : '☆'}}</view>
+      <view wx:if="{{item.chatId}}" class="market-action" catchtap="onMessages" data-cid="{{item.chatId}}">继续沟通</view>
+      <view wx:else class="market-action" catchtap="onInvite" data-id="{{item.id}}">邀请沟通</view>
+    </view>
+  </view>
+</view>

@@ -1,5 +1,5 @@
 <view class="form">
-  <view class="mode-note">案例会展示在服务方主页，请先隐去客户名称和保密信息。</view>
+  <view class="mode-note">案例会展示在项目简历中，请先隐去客户名称和保密信息。</view>
   <view wx:for="{{fields}}" wx:key="key" class="sec">
     <view class="sec__t">{{item.label}}</view>
     <textarea class="input" auto-height maxlength="{{item.max}}" placeholder="{{item.hint}}" data-key="{{item.key}}" bindinput="onInput" />

@@ -1,51 +1,50 @@
 {
   "pages": [
+    "pages/welcome/index",
     "pages/needs/list/index",
-    "pages/providers/list/index",
     "pages/messages/list/index",
     "pages/me/index",
     "pages/needs/detail/index",
     "pages/needs/publish/index",
     "pages/chat/index",
+    "pages/pdf-picker/index",
     "pages/me/needs/index",
     "pages/me/favs/index",
     "pages/me/company/index",
+    "pages/me/contact/index",
+    "pages/me/trust/index",
+    "pages/me/resume/index",
     "pages/provider/index",
     "pages/company/index",
     "pages/me/case/index",
     "pages/nearby/index",
     "pages/me/location/index"
   ],
-  "requiredPrivateInfos": ["getLocation"],
+  "usingComponents": { "profile-photo": "/components/profile-photo/index" },
+  "requiredPrivateInfos": ["getLocation", "chooseLocation"],
   "permission": {
     "scope.userLocation": {
-      "desc": "用于查找附近的工厂与AI服务方并计算大致距离"
+      "desc": "用于计算附近距离，或在聊天中由你选择并确认发送地点"
     }
   },
   "window": {
     "backgroundTextStyle": "dark",
-    "navigationBarBackgroundColor": "#FFFFFF",
+    "navigationBarBackgroundColor": "#E3F6F3",
     "navigationBarTitleText": "AI直谈",
     "navigationBarTextStyle": "black",
     "backgroundColor": "#F4F5F7"
   },
   "tabBar": {
     "color": "#9CA3AF",
-    "selectedColor": "#2E5BFF",
+    "selectedColor": "#008C86",
     "backgroundColor": "#FFFFFF",
     "borderStyle": "black",
     "list": [
       {
         "pagePath": "pages/needs/list/index",
-        "text": "需求",
+        "text": "推荐",
         "iconPath": "assets/tab-needs.png",
         "selectedIconPath": "assets/tab-needs-on.png"
-      },
-      {
-        "pagePath": "pages/providers/list/index",
-        "text": "服务方",
-        "iconPath": "assets/tab-providers.png",
-        "selectedIconPath": "assets/tab-providers-on.png"
       },
       {
         "pagePath": "pages/messages/list/index",

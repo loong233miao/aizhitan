@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>选择本机 PDF · AI直谈</title>
+  <style>
+    *{box-sizing:border-box}body{background:#f3f7f8;color:#163852;font:16px/1.6 system-ui,sans-serif;margin:0;padding:28px 20px}main{margin:0 auto;max-width:480px}strong{color:#007c74}section{background:white;border-radius:22px;padding:24px;margin:20px 0}h1{font-size:24px;margin:0}p{color:#536466;font-size:15px}label,button{display:block;position:relative;border-radius:14px;padding:14px 10px;text-align:center;background:#e1f6f1;color:#006d66;font:600 17px system-ui;width:100%;border:0;cursor:pointer}input{opacity:0;width:100%;height:100%;position:absolute;inset:0;cursor:pointer}label:focus-within{outline:3px solid #96dfd5}button{background:#007c74;color:white}button:disabled{background:#d7e0df;color:#556967;cursor:default}output{display:block;overflow-wrap:anywhere;padding:20px 0;font-size:15px}small{color:#617477}
+  </style>
+  <script src="https://res.wx.qq.com/open/js/jweixin-1.6.0.js" defer></script>
+  <script src="picker.js" defer></script>
+</head>
+<body>
+  <main>
+    <strong>AI直谈</strong>
+    <section>
+      <h1>从本机选择 PDF</h1>
+      <p>选择 1 份不超过 10 MB 的 PDF。返回聊天后，你还需要确认收件人和发送。</p>
+      <label><input id="file" type="file" accept="application/pdf,.pdf">浏览本机文件</label>
+      <output id="message" role="status">尚未选择文件</output>
+      <button id="use" disabled>带回聊天</button>
+    </section>
+    <small>选择页只在本机读取文件。若系统不支持选取或返回失败，可先将文件分享到微信文件传输助手，再从聊天选择。</small>
+  </main>
+</body>
+</html>

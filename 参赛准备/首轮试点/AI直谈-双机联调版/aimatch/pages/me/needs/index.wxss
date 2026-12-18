@@ -1,0 +1,54 @@
+page {
+  padding-bottom: 60rpx;
+}
+
+.mine__foot {
+  flex-wrap: wrap;
+  row-gap: 12rpx;
+  margin-top: 22rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid var(--line);
+  display: flex;
+  align-items: center;
+  font-size: 23rpx;
+  color: var(--t3);
+}
+.mine__chat {
+  margin-left: auto;
+  color: var(--brand);
+}
+.more {
+  margin: 32rpx 30rpx 0;
+  height: 84rpx;
+  border-radius: 12rpx;
+  border: 1rpx solid #DDE1E8;
+  background: #fff;
+  color: var(--brand);
+  font-size: 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.more:active {
+  background: #FAFBFC;
+}
+
+.tip {
+  padding: 22rpx 32rpx 4rpx;
+  font-size: 23rpx;
+  color: var(--t3);
+}
+.mine__btn {
+  margin-left: 12rpx;
+  padding: 16rpx;
+  border-radius: 12rpx;
+  background: var(--brand-weak);
+  color: var(--brand);
+  font-size: 26rpx;
+  flex-shrink: 0;
+}
+.card__code {
+  float: right;
+  font-size: 22rpx;
+  color: #C2C7CF;
+}

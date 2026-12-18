@@ -1,9 +1,9 @@
 <view wx:if="{{list.length === 0}}" class="empty">
-  <view class="empty__t">还没发过需求</view>
-  <view class="empty__d">一家公司可以发多条，分别找人接</view>
+  <view class="empty__t">{{openOnly ? '暂无在招需求' : '还没发过需求'}}</view>
+  <view class="empty__d">{{openOnly ? '已撤销的需求可在「我的 → 需求管理」中重新发布' : '一家公司可以发多条，分别找人接'}}</view>
 </view>
 
-<view wx:if="{{list.length > 0}}" class="tip">在招 {{openCount}} 条 · 已结束的从列表下架，沟通记录还在</view>
+<view wx:if="{{list.length > 0 && !openOnly}}" class="tip">招募中 {{openCount}} 条 · 已撤销 {{list.length - openCount}} 条 · 撤销后保留聊天</view>
 
 <view
   wx:for="{{list}}"
@@ -17,8 +17,9 @@
     <view class="card__price">{{item.budget}}</view>
   </view>
   <view class="card__tags">
-    <view class="tag tag--brand">{{item.sceneLabels[0]}}</view>
-    <view wx:for="{{item.techLabels}}" wx:for-item="t" wx:key="*this" class="tag">{{t}}</view>
+    <view class="tag tag--brand">{{item.categoryLabel}}</view>
+    <view wx:for="{{item.cardLabels}}" wx:for-item="label" wx:key="*this" class="tag">{{label}}</view>
+    <view wx:if="{{item.moreLabels}}" class="tag">+{{item.moreLabels}}</view>
     <view class="tag tag--soft">{{item.statusLabel}}</view>
   </view>
   <view class="card__co">
@@ -28,13 +29,16 @@
   <view class="mine__foot">
     <text>{{item.timeText}} 发布</text>
     <text class="mine__chat">{{item.chatting}} 人联系</text>
+    <text class="mine__btn" catchtap="onEditTags" data-id="{{item.id}}">编辑标签</text>
     <text
       class="mine__btn"
       catchtap="onToggle"
       data-id="{{item.id}}"
-      data-st="{{item.status}}"
-    >{{item.isOpen ? '结束招募' : '重新开放'}}</text>
+    >{{item.moderated ? '平台下架' : item.isOpen || item.verificationPaused ? '撤销需求' : '重新发布'}}</text>
+  </view>
+  <view wx:if="{{online && item.isOpen && !item.shared}}" class="tip">
+    旧需求仅原测试账号可见。撤销再重新发布后，新注册的求职者也可查看。
   </view>
 </view>
 
-<view class="more" bindtap="onPublish">再发一条需求</view>
+<view class="more" bindtap="onPublish">＋ 发布需求</view>

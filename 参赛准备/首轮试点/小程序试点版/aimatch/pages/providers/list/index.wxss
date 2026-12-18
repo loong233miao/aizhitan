@@ -1,6 +1,20 @@
-page {
-  padding-bottom: 40rpx;
-}
+.project-context { display: flex; align-items: center; gap: 24rpx; padding: 0 30rpx; font-size: 24rpx; color: var(--t3); background: #fff; }
+.project-context .project-choice { color: var(--brand); }
+.topbar .nearby-entry { background: #fff; font-size: 26rpx; border-radius: 16rpx; }
+.body .pcard { border-radius: 28rpx; box-shadow: var(--shadow); margin: 20rpx 22rpx 0; }
+.body .pcard__name { color: var(--ink); font-size: 35rpx; }
+.body .pcase__m { font-size: 27rpx; }
+.body .pcard__role, .body .pcase__t { font-size: 29rpx; }
+.body .pcard__org, .body .pcard__go { font-size: 25rpx; }
+.body .pcard__go { gap: 14rpx; }
+.body .pcase { padding: 22rpx; border-radius: 16rpx; }
+.pcard .trust-line { padding: 16rpx 0 0; }
+.match-overview { padding: 22rpx 32rpx; background: #e5f7f4; color: #476562; font-size: 25rpx; line-height: 1.6; }
+.match-headline { font-size: 30rpx; font-weight: 600; color: #075d59; }
+.match-detail { margin-top: 18rpx; padding: 16rpx 20rpx; background: #f1f9f8; border-radius: 16rpx; color: #224543; font-size: 27rpx; line-height: 1.7; }
+.match-label, .match-check text { font-weight: 600; margin-right: 18rpx; color: #006e65; }
+.match-check, .match-check text { color: #86521e; }
+.market-head .market-mode { color: var(--brand); font-size: 26rpx; font-weight: 600; }
 
 .nearby-entry {
   flex-shrink: 0;
@@ -14,10 +28,19 @@ page {
 
 .pcard {
   background: #fff;
-  margin-top: 16rpx;
-  padding: 28rpx 30rpx 22rpx;
-  display: flex;
+  margin: 16rpx 22rpx 0;
+  border-radius: 22rpx;
+  padding: 30rpx 26rpx 20rpx;
 }
+.kinds { display: flex; align-items: center; gap: 24rpx; }
+.talent-star { padding: 10rpx 18rpx; flex: none; color: #627e7d; margin-left: auto; font-size: 42rpx; line-height: 1.25; }
+.saved-star { color: #d59100; }
+.talent-head { display: flex; align-items: center; justify-content: space-between; padding: 10rpx 30rpx 0; gap: 24rpx; background: white; }
+.project-picker { flex: 1; min-width: 0; }
+.project-choice { font-size: 26rpx; font-weight: 500; color: var(--t2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 18rpx 0; }
+.pcard__go .market-action { background: var(--brand); color: white; padding: 16rpx 32rpx; }
+.kind { padding: 10rpx 0; font-size: 26rpx; color: var(--t2); }
+.kind--on { font-size: 32rpx; font-weight: 700; color: var(--brand); }
 .pcard:active {
   background: #FAFBFC;
 }
@@ -38,22 +61,26 @@ page {
   flex: 1;
   min-width: 0;
 }
+.pcard__team { border-radius: 20rpx; }
 .pcard__line {
   display: flex;
-  align-items: baseline;
+  align-items: center;
 }
 .pcard__name {
-  font-size: 31rpx;
+  font-size: 34rpx;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .pcard__role {
-  font-size: 24rpx;
-  color: var(--t3);
-  margin-left: 16rpx;
+  overflow-wrap: anywhere;
+  font-size: 27rpx;
+  font-weight: 500;
+  margin-top: 24rpx;
 }
+.pcard__quote { margin-left: 16rpx; flex-shrink: 0; text-align: right; }
 .pcard__price {
   margin-left: auto;
-  font-size: 26rpx;
+  font-size: 30rpx;
   font-weight: 600;
   color: var(--price);
   white-space: nowrap;
@@ -67,7 +94,7 @@ page {
 /* 卡片里露一条案例：老板扫一眼就能判断做没做过这个活 */
 .pcase {
   margin-top: 16rpx;
-  background: #F8F9FB;
+  background: #F5F8F8;
   border-radius: 10rpx;
   padding: 16rpx 18rpx;
 }
@@ -76,18 +103,24 @@ page {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8rpx;
-}
-.pcase__tag {
-  font-size: 20rpx;
-  color: var(--t3);
-  letter-spacing: 1rpx;
+  gap: 12rpx;
 }
 .pcase__t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 25rpx;
   font-weight: 500;
   line-height: 1.4;
 }
 .pcase__m {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  word-break: break-all;
   margin-top: 6rpx;
   font-size: 23rpx;
   color: #4B5563;
@@ -109,16 +142,4 @@ page {
   justify-content: space-between;
   font-size: 23rpx;
   color: var(--t3);
-}
-.pcard__more {
-  display: flex;
-  align-items: center;
-  color: var(--brand);
-  font-size: 24rpx;
-}
-.pcard__more .arw {
-  border-color: var(--brand);
-  margin-left: 10rpx;
-  width: 12rpx;
-  height: 12rpx;
 }

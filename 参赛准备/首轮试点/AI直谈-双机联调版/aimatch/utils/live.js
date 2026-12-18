@@ -1,0 +1,49 @@
+// 仅可见页面拉取数据。刷新列表和聊天记录时保留用户尚未提交的草稿。
+const store = require('./store.js')
+
+module.exports = function live (page, poll = false) {
+  const render = page.onShow
+  const hide = function () {
+    this._generation = (this._generation || 0) + 1
+    clearTimeout(this._timer)
+  }
+  page.onHide = function () {
+    hide.call(this)
+    if (this.onLeave) this.onLeave(false)
+  }
+  page.onUnload = function () {
+    hide.call(this)
+    if (this.onLeave) this.onLeave(true)
+  }
+  page.onShow = async function () {
+    hide.call(this)
+    const generation = this._generation
+    const update = async first => {
+      try {
+        const view = await store.sync()
+        if (generation !== this._generation) return
+        if (view.registrationRequired) {
+          wx.reLaunch({ url: '/pages/welcome/index?register=1' })
+          return
+        }
+        if (first || view.revision !== this._revision) {
+          this._revision = view.revision
+          this.setData({ online: store.online, isClient: view.me.role === 'client', ready: true })
+          if (render) render.call(this)
+          getApp().syncBadge()
+        }
+        this._failed = false
+      } catch (e) {
+        if (generation !== this._generation) return
+        if (first || !this._failed) wx.showToast({ icon: 'none', title: e.message || '连接失败，请重新进入' })
+        this._failed = true
+        if (!this.data.ready) return
+      }
+      if (generation === this._generation && poll && store.online) {
+        this._timer = setTimeout(() => update(false), this._failed ? 15000 : 5000)
+      }
+    }
+    return update(true)
+  }
+  return page
+}

@@ -8,10 +8,6 @@ const RADII = [5, 10, 30, 50, 100]
 Page(live({
   data: {
     kind: 'providers',
-    kindOptions: [
-      { key: 'providers', label: '附近服务方' },
-      { key: 'companies', label: '附近工厂' }
-    ],
     radius: 30,
     radiusOptions: RADII.map(km => ({ km, label: km + ' km' })),
     list: [],
@@ -21,7 +17,9 @@ Page(live({
     originLabel: ''
   },
 
-  async onShow () {
+  onShow () {
+    this.setData({ kind: this.data.isClient ? 'providers' : 'companies' })
+    wx.setNavigationBarTitle({ title: this.data.isClient ? '附近人才' : '附近企业' })
     this.refresh()
   },
 
@@ -71,10 +69,6 @@ Page(live({
     } catch (error) {
       wx.showToast({ icon: 'none', title: '定位未开启，可到设置中允许定位' })
     }
-  },
-
-  onKind (e) {
-    this.setData({ kind: e.currentTarget.dataset.kind }, () => this.refresh())
   },
 
   onRadius (e) {
