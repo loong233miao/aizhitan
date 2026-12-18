@@ -23,6 +23,21 @@ if (Number(process.versions.node.split('.')[0]) < 20) issues.push('请使用 Nod
 if (!fs.existsSync(path.join(project, 'tools/check-miniprogram.js'))) issues.push('缺少同级小程序试点版或检查工具')
 if (!fs.existsSync(path.join(pilot, 'aimatch/app.json'))) issues.push('缺少同级双机联调版')
 if (!issues.length) {
+  for (const folder of ['aimatch', 'cloudfunctions/aimatch']) {
+    const source = path.join(project, folder)
+    const copy = path.join(pilot, folder)
+    const files = root => fs.readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter(item => item.isFile()).map(item => path.relative(root, path.join(item.parentPath || item.path, item.name)))
+      .filter(file => !file.split(path.sep).includes('node_modules') && !(folder === 'aimatch' && file === path.join('config', 'cloud.js')))
+    if (!fs.existsSync(source) || !fs.existsSync(copy)) { issues.push('缺少目录：' + folder); continue }
+    const different = Array.from(new Set([...files(source), ...files(copy)])).filter(file => {
+      const first = path.join(source, file)
+      const second = path.join(copy, file)
+      return !fs.existsSync(first) || !fs.existsSync(second) || !fs.readFileSync(first).equals(fs.readFileSync(second))
+    })
+    if (different.length) issues.push(`${folder} 两版不一致，请手动核对：${different.join('、')}`)
+    else console.log(`通过 · ${folder} 两版源码一致（排除本地环境配置和依赖）`)
+  }
   check('主开发版页面、图标和跳转', ['tools/check-miniprogram.js', 'aimatch'])
   check('双机联调版页面、图标和跳转', ['tools/check-miniprogram.js', path.join(pilot, 'aimatch')])
   const tests = fs.readdirSync(path.join(project, 'tools')).filter(name => /^test-.*\.js$/.test(name))

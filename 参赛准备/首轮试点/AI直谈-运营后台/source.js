@@ -94,6 +94,7 @@ function cloudSource (database, actor) {
         const ref = doc(transaction)
         const room = await get(ref)
         if (room.deskVersion !== 2) throw new OperationError('请先部署配套云函数，并在小程序完成一次写入后再操作')
+        if (input?.revision !== room.revision) throw new OperationError('数据已更新，请刷新后重新确认')
         const row = (room.verifications || []).find(item => item.id === input?.id)
         const proofRef = row?.proofRef
         const inspected = input?.action === 'approved' ? await inspect(transaction, room, input.id) : null
@@ -102,7 +103,7 @@ function cloudSource (database, actor) {
         if (result.updated !== 1) throw new OperationError('本次更新未完成，请刷新重试')
         if (field === 'verifications' && trust.proofPattern.test(proofRef || '') && !row.proofRef) {
           const removed = await transaction.collection('aimatch_rooms').doc(proofRef).remove()
-          if (removed.code || (input.action === 'approved' && removed.deleted !== 1)) throw new OperationError('凭证清理失败，操作已取消')
+          if (removed.code || removed.deleted !== 1) throw new OperationError('凭证清理失败，操作已取消')
         }
         const saved = await transaction.collection('aimatch_rooms').doc('ops_v1_' + room.revision).create(log)
         if (saved.inserted !== 1) throw new OperationError('日志未保存，操作已取消')

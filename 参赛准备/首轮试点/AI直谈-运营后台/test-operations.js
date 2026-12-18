@@ -206,6 +206,52 @@ test('模拟 CloudBase：只读不发起事务，拒绝旧版本，单事务仅�
   assert.equal(logs[0].action, 'hide')
 })
 
+test('B2 模拟事务：过期审核不取图，凭证删除或日志保存失败时不提交，退回与账号操作可追溯', async () => {
+  let room = examples()
+  room.deskVersion = 2
+  const proofId = room.verifications[0].proofRef
+  let proofReads = 0
+  let failure = 'remove'
+  const audit = []
+  const database = { runTransaction: async work => {
+    const draft = structuredClone(room)
+    let pendingLog
+    const result = await work({ collection: () => ({ doc: id => ({
+      get: async () => {
+        if (id !== 'pilot_v1') proofReads++
+        return { data: { room: draft } }
+      },
+      update: async () => ({ updated: 1 }),
+      remove: async () => { assert.equal(id, proofId); return { deleted: failure === 'remove' ? 0 : 1 } },
+      create: async log => { pendingLog = log; return { inserted: failure === 'log' ? 0 : 1 } }
+    }) }) })
+    room = draft
+    audit.push(pendingLog)
+    return result
+  } }
+  const writer = cloudSource(database, agent)
+  const action = (name, id) => writer.write(command(room, name, id))
+  await assert.rejects(writer.write({ ...command(room, 'approved', 'vr_0'), revision: room.revision - 1 }), /刷新/)
+  assert.equal(proofReads, 0)
+  await assert.rejects(action('rejected', 'vr_0'), /凭证清理失败/)
+  assert.equal(room.verifications[0].status, 'pending')
+  failure = 'log'
+  await assert.rejects(action('handling', 'rp_a'), /日志未保存/)
+  assert.equal(room.reports[0].status, 'pending')
+  assert.deepEqual(audit, [])
+  failure = ''
+  await action('rejected', 'vr_0')
+  assert.equal(room.verifications[0].proofRef, undefined)
+  await action('handling', 'rp_a')
+  await action('resolved', 'rp_a')
+  await action('restrict', 'p1')
+  assert.deepEqual(room.restrictedUsers, ['p1'])
+  await action('release', 'p1')
+  assert.deepEqual(room.restrictedUsers, [])
+  assert.deepEqual(audit.map(log => log.action), ['rejected', 'handling', 'resolved', 'restrict', 'release'])
+  assert.doesNotMatch(JSON.stringify(audit), /vrp_|proofRef/)
+})
+
 test('B1 只查询测试主文档的看板字段，刷新重读，不取聊天正文、联系人、附件或凭证', async () => {
   const { cliReader } = require('./read-only.js')
   const room = examples()

@@ -15,6 +15,8 @@
 
 在 PowerShell 中自检：
 
+也可用 `AI直谈-运营后台/双击离线自检.cmd`。双机核对、推荐设置和公开发布前的待办见[内测验收与上线检查](参赛准备/首轮试点/06-内测验收与上线检查.md)。
+
 ```powershell
 Set-Location '参赛准备/首轮试点/小程序试点版'
 node tools/check-miniprogram.js aimatch
