@@ -1,5 +1,8 @@
 const { project, moderate, OperationError } = require('./operations.js')
 const { fresh } = require('../小程序试点版/aimatch/utils/room.js')
+const trust = require('../小程序试点版/aimatch/utils/trust.js')
+const proof = require('../小程序试点版/cloudfunctions/aimatch/utils/proof.js')
+const crypto = require('node:crypto')
 
 function examples (now = Date.now()) {
   const room = fresh(false)
@@ -29,7 +32,8 @@ function examples (now = Date.now()) {
     ['co5', 'company', '苏州恒驰精密', '已复核公开登记信息及代表权限。']
   ].map(([owner, type, subject, evidence], index) => ({ id: 'vr_' + index, owner, type, subject,
     skill: type === 'skill' ? '机器视觉' : '', createdAt: ago([0.4, 2, 5, 24][index]),
-    ...(index === 3 ? { status: 'approved', note: evidence } : { status: 'pending', evidence }) }))
+    proofVersion: 2, ...(index === 3 ? { status: 'approved', note: evidence, reviewer: 'demo-desk', checked: true }
+      : { status: 'pending', evidence, proofRef: 'vrp_' + crypto.randomBytes(12).toString('hex') }) }))
   room.reports = [
     { id: 'rp_a', subject: 'co1', reporter: 'p3', kind: 'need', target: 'demo0', needId: 'demo0', title: tasks[0][1],
       category: '虚假信息', detail: '对方描述的交付范围与实际要求不同，希望平台核实。', status: 'pending', createdAt: ago(1) },
@@ -43,11 +47,17 @@ function examples (now = Date.now()) {
 function demoSource (initial = examples()) {
   let room = initial
   const actor = { id: 'demo-desk', name: '演示管理员', writable: true }
+  const inspect = id => {
+    const row = proof.pending(room, id, actor.id)
+    return { application: id, demo: true, type: row.type, receipt: row.proofRef, binding: trust.binding(row.owner),
+      labels: trust.proofLabels[row.type], creditCode: row.type === 'company' ? '演示占位 · 非真实信用代码' : '' }
+  }
   return { mode: 'demo', actor,
     async read () { return project(room) },
+    async inspect (id) { return inspect(id) },
     async write (input) {
       const next = structuredClone(room)
-      moderate(next, input, actor)
+      moderate(next, input, actor, Date.now(), input?.action === 'approved' && input.revision === room.revision ? inspect(input.id) : null)
       room = next
       return project(room)
     } }
@@ -63,17 +73,34 @@ function cloudSource (database, actor) {
     }
     return room
   }
+  async function inspect (connection, room, id) {
+    if (!actor.writable || room.deskVersion !== 2) throw new OperationError('当前工作台不可查看凭证')
+    try {
+      const row = proof.pending(room, id, actor.id)
+      const { data } = await connection.collection('aimatch_rooms').doc(row.proofRef).get()
+      const file = Array.isArray(data) ? data[0] : data
+      return { ...proof.inspect(row, file, actor.id), application: id, labels: trust.proofLabels[row.type] }
+    } catch { throw new OperationError('凭证不可用或无查看权限，请刷新后重试') }
+  }
   return { mode: 'test', actor,
     async read () { return project(await get(doc(database))) },
+    async inspect (id) { return inspect(database, await get(doc(database)), id) },
     async write (input) {
       if (!actor.writable) throw new OperationError('当前工作台只读')
       return database.runTransaction(async transaction => {
         const ref = doc(transaction)
         const room = await get(ref)
-        if (room.deskVersion !== 1) throw new OperationError('请先部署配套云函数，并在小程序完成一次写入后再操作')
-        const { field, log } = moderate(room, input, actor)
+        if (room.deskVersion !== 2) throw new OperationError('请先部署配套云函数，并在小程序完成一次写入后再操作')
+        const row = (room.verifications || []).find(item => item.id === input?.id)
+        const proofRef = row?.proofRef
+        const inspected = input?.action === 'approved' ? await inspect(transaction, room, input.id) : null
+        const { field, log } = moderate(room, input, actor, Date.now(), inspected)
         const result = await ref.update({ ['room.' + field]: room[field], 'room.revision': room.revision, 'room.opsLog': room.opsLog })
         if (result.updated !== 1) throw new OperationError('本次更新未完成，请刷新重试')
+        if (field === 'verifications' && trust.proofPattern.test(proofRef || '') && !row.proofRef) {
+          const removed = await transaction.collection('aimatch_rooms').doc(proofRef).remove()
+          if (removed.code || (input.action === 'approved' && removed.deleted !== 1)) throw new OperationError('凭证清理失败，操作已取消')
+        }
         const saved = await transaction.collection('aimatch_rooms').doc('ops_v1_' + room.revision).create(log)
         if (saved.inserted !== 1) throw new OperationError('日志未保存，操作已取消')
         return project(room)

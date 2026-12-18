@@ -31,6 +31,7 @@ function fresh (online, previous) {
     Object.assign(data.companies[0], { name: '演示印刷厂', city: '南昌', intro: '包装印刷与标签质检', active: '联调中', reply: '可直接沟通', location: null, locationVisible: false, onsiteMeeting: false })
     Object.assign(data.providers[0], { location: null, locationVisible: false })
   }
+  if (!online && !previous) data.needs.forEach(need => { need.demoListing = true })
   const threads = []
   for (const c of data.convs) {
     const provider = c.provider_id || data.me.provider_id
@@ -127,6 +128,8 @@ function snapshot (room, role, currentLocation) {
   me.resumePrivate = !client && profile.resumePrivate === true
   me.resumeGrants = !client ? profile.resumeGrants || [] : []
   const reputation = trust.summary(room, owner, me)
+  me.canPostEnterprise = client && trust.companyApproved(room, company)
+  me.proofVersion = 2
   me.restricted = (room.restrictedUsers || []).includes(owner)
   me.reports = (room.reports || []).filter(item => item.reporter === owner).map(item => ({
     id: item.id, title: item.title, category: item.category, status: item.status, note: item.note || ''
@@ -157,7 +160,9 @@ function snapshot (room, role, currentLocation) {
     if (need.moderated && !mine) return { id: need.id, company_id: need.company_id, company: need.company,
       title: '该需求已被平台下架', desc: '', status: 'closed', moderated: true, is_mine: false,
       category: C.categoryOf(need), created_at: need.created_at, publisher: need.publisher, scenes: [], techs: [], provisions: [], provides: [] }
-    return { ...need, is_mine: mine, moderated: !!need.moderated, status: need.moderated ? 'closed' : need.status }
+    const verificationPaused = trust.paused(room, need)
+    return { ...need, is_mine: mine, moderated: !!need.moderated, verificationPaused,
+      status: need.moderated || verificationPaused ? 'closed' : need.status }
   })
   return { revision: room.revision, me, needs, convs, counts, favorites: room.favorites[role],
     companies: room.companies.map(item => {
@@ -322,12 +327,15 @@ function apply (room, role, action, input, now = Date.now()) {
     check(client, '请用企业身份编辑')
     const financing = input.financing === undefined ? company.financing || '' : input.financing
     check(financing === '' || C.FINANCING.includes(financing), '请选择融资阶段')
-    const name = text(input.name, 24, 1)
-    if (name !== company.name) trust.invalidate(room, company.id)
+    const name = text(input.name, 64, 1)
+    const renamed = name !== company.name
+    if (renamed) trust.invalidate(room, company.id)
     Object.assign(company, { name, industry: C.labelOf(C.INDUSTRIES, input.industry) ? input.industry : company.industry || '',
       city: text(input.city, 24), size: text(input.size, 20), financing, intro: text(input.intro, 200), shared: true, verified: false })
     for (const n of room.needs) {
-      if (n.company_id === company.id) Object.assign(n, { company: company.name, city: company.city, company_size: company.size })
+      if (n.company_id !== company.id) continue
+      if (renamed) delete n.demoListing
+      Object.assign(n, { company: company.name, city: company.city, company_size: company.size })
     }
     return { ok: true }
   }
@@ -363,6 +371,8 @@ function apply (room, role, action, input, now = Date.now()) {
     const industry = input.industry || ''
     const scenes = tags(input.scenes || [], C.SCENES)
     const legacy = input.category === undefined
+    const category = legacy ? C.categoryOf({ scenes }) : input.category
+    if (category === 'enterprise') check(trust.companyApproved(room, company), '企业 AI 定制须先通过企业认证')
     const budget = legacy ? input.budget : C.budgetLabel(input)
     if (legacy) {
       check(C.labelOf(C.INDUSTRIES, industry) && C.BUDGETS.includes(budget) && C.STARTS.includes(input.start) && scenes.length, '请更新小程序后重新发布')
@@ -377,7 +387,7 @@ function apply (room, role, action, input, now = Date.now()) {
       company_id: company.id, company: company.name, company_size: company.size, city: company.city,
       budget, duration: '待评估', provides: [], status: 'open', shared: true, created_at: now,
       publisher: Object.assign({}, company.publisher, { reply: company.reply, active: company.active }) }
-    if (legacy) Object.assign(record, { industry, start: input.start })
+    if (legacy) Object.assign(record, { category, industry, start: input.start })
     else {
       record.category = input.category
       if (input.negotiable !== true) Object.assign(record, { budgetMin: Number(input.budgetMin), budgetMax: Number(input.budgetMax) })
@@ -394,8 +404,12 @@ function apply (room, role, action, input, now = Date.now()) {
     check(client && need && need.company_id === company.id, '只能管理自己发布的需求')
     check(!need.moderated || input.status === 'closed', '平台已下架，需先申请复核')
     check(['open', 'closed'].includes(input.status), '请检查需求状态')
+    if (input.status === 'open' && C.categoryOf(need) === 'enterprise') check(trust.companyApproved(room, company), '重新发布前请先通过企业认证')
     need.status = input.status
-    if (input.status === 'open') need.shared = true
+    if (input.status === 'open') {
+      need.shared = true
+      delete need.demoListing
+    }
     return { ok: true }
   }
   if (action === 'addCase') {
@@ -420,6 +434,7 @@ function apply (room, role, action, input, now = Date.now()) {
     const providerId = client ? input.providerId : profile.id
     check(room.providers.some(p => p.id === providerId), '服务方不存在')
     thread = room.convs.find(c => c.need_id === need.id && c.provider_id === providerId)
+    if (!thread || !thread.messages.length || action === 'inviteProvider') check(!trust.paused(room, need), '企业认证失效，已暂停招募')
     if (!thread) {
       check(need.status === 'open', '该需求已撤销')
       thread = { id: 'chat' + id, need_id: need.id, provider_id: providerId, creator: role,
@@ -433,6 +448,7 @@ function apply (room, role, action, input, now = Date.now()) {
   check(client ? pair.need.company_id === company.id : pair.provider.id === profile.id, '会话不可访问')
   const other = client ? 'provider' : 'client'
   const previous = thread.messages.length
+  if (!previous && action !== 'markRead') check(!trust.paused(room, pair.need), '企业认证失效，已暂停招募')
   const push = (kind, content, payload = {}) => {
     thread.messages.push({ id: previous + 1, kind, mine: client, readBy: '', ts: now, text: content, payload })
     thread.updated_at = now

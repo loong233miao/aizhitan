@@ -28,16 +28,16 @@ const names = { home: '运营概览', users: '用户管理', needs: '需求管�
 const labels = { client: '企业', provider: '人才', enterprise: '企业 AI 定制', small: '小型 AI 定制',
   normal: '正常', restricted: '已限制', open: '招募中', closed: '已撤销', moderated: '已下架',
   pending: '待审核', approved: '已通过', rejected: '已退回', revoked: '已撤销', handling: '核实中', resolved: '已处理', dismissed: '未采纳',
-  registered: '注册账号', legacy: '联调档案' }
+  registered: '注册账号', legacy: '联调档案', paused: '待认证 · 暂停', outdated: '需补交凭证' }
 const actions = { approved: '通过认证', rejected: '退回申请', revoked: '撤销认证', handling: '开始核实', resolved: '确认处理',
   dismissed: '不予采纳', restrict: '限制账号', release: '解除限制', hide: '下架需求', restore: '解除下架' }
-const choices = { users: ['normal', 'restricted'], needs: ['open', 'closed', 'moderated'],
-  reviews: ['pending', 'approved', 'rejected', 'revoked'], reports: ['unsettled', 'pending', 'handling', 'resolved', 'dismissed'] }
+const choices = { users: ['normal', 'restricted'], needs: ['open', 'closed', 'moderated', 'paused'],
+  reviews: ['pending', 'approved', 'rejected', 'revoked', 'outdated'], reports: ['unsettled', 'pending', 'handling', 'resolved', 'dismissed'] }
 const columns = { users: ['用户名称', '身份', '认证情况', '注册时间', '账号状态'],
   needs: ['需求名称', '发布企业', '定制类型', '预算', '发布时间', '状态'], reviews: ['申请主体', '认证类型', '提交时间', '状态'],
   reports: ['关联需求', '举报对象', '问题类型', '提交时间', '状态'], audit: ['处理对象', '操作', '操作员', '操作时间', '处理结果'] }
 const descriptions = { users: '联调档案可管理，但不计入注册用户数。', needs: '已下架的需求不再公开招募，企业不能自行重新发布。',
-  reviews: '请先独立核实材料。审核后删除申请说明，仅保留结果与意见。', reports: '仅显示用户主动提交的说明。结案不会自动限制账号或下架需求。',
+  reviews: '请独立核实凭证和申请人权限。旧文字认证需补交材料；审核后删除凭证和申请说明。', reports: '仅显示用户主动提交的说明。结案不会自动限制账号或下架需求。',
   audit: '最近 50 条电脑端操作，按时间倒序排列。' }
 const metrics = { users: '注册用户', needs: '发布需求', chats: '有效会话', accepted: '试做验收' }
 const colors = ['blue', 'teal', 'purple', 'orange']
@@ -53,8 +53,8 @@ let data, focusRecord, toastTimer
 let page = 'home', filter = '', kind = '', keyword = '', offset = 0, period = 7, busy = false
 const pageSize = 10
 
-async function request (input) {
-  const response = await fetch(input ? '/api/moderate' : '/api/overview', {
+async function request (input, endpoint) {
+  const response = await fetch(endpoint || (input ? '/api/moderate' : '/api/overview'), {
     method: input ? 'POST' : 'GET', headers: { 'X-Desk-Key': key, 'Content-Type': 'application/json' },
     body: input ? JSON.stringify(input) : undefined, signal: AbortSignal.timeout(20000)
   })
@@ -206,7 +206,7 @@ function overview () {
 
 function available (section, row) {
   if (section === 'users') return [row.status === 'restricted' ? 'release' : 'restrict']
-  if (section === 'needs') return row.status === 'moderated' ? ['restore'] : row.status === 'open' ? ['hide'] : []
+  if (section === 'needs') return row.status === 'moderated' ? ['restore'] : ['open', 'paused'].includes(row.status) ? ['hide'] : []
   if (section === 'reviews') return row.status === 'pending' ? ['approved', 'rejected'] : row.status === 'approved' ? ['revoked'] : []
   if (section === 'reports') return row.status === 'pending' ? ['handling', 'resolved', 'dismissed'] : row.status === 'handling' ? ['resolved', 'dismissed'] : []
   return []
@@ -220,26 +220,59 @@ function detail (section, id) {
   const entries = {
     users: [['身份', labels[row.role]], ['来源', labels[row.source]], ['档案编号', row.id], ['已有认证', row.badges?.join('、') || '未认证']],
     needs: [['发布企业', row.company], ['需求编号', row.code], ['定制类型', labels[row.category]], ['预算', row.budget], ['需求描述', row.description]],
-    reviews: [['认证类型', row.category], ['核验说明', row.evidence || '审核后已删除'], ['审核意见', row.note || '尚无意见']],
+    reviews: [['认证类型', row.category], ['核验说明', row.evidence || (row.status === 'pending' ? '未补充说明' : '审核后已删除')], ['审核意见', row.note || '尚无意见']],
     reports: [['举报对象', row.name], ['举报来源', row.kind === 'chat' ? '会话' : '需求'], ['问题类型', row.category], ['举报说明', row.detail], ['平台回复', row.note || '尚未回复']],
     audit: [['操作', actions[row.action]], ['操作员', row.operator], ['变更', `${label(row.before, ['handling', 'resolved', 'dismissed'].includes(row.action) ? 'reports' : '')} → ${labels[row.after]}`], ['理由', row.note]]
   }[section]
   const related = (type, target, caption) => `<button class="link" data-open="${type}" data-id="${escapeText(target)}">${caption}${icon('right')}</button>`
   const links = section === 'reports' ? related('users', row.subject, '查看被举报账号') + related('needs', row.needId, '查看关联需求') : ''
   const options = available(section, row)
-  const buttons = options.map(action => `<button data-action="${action}" class="${['restrict', 'hide', 'revoked'].includes(action) ? 'danger' : action === options[0] ? 'primary' : ''}">${actions[action]}</button>`).join('')
+  const buttons = options.map(action => `<button data-action="${action}" ${action === 'approved' ? 'disabled' : ''} class="${['restrict', 'hide', 'revoked'].includes(action) ? 'danger' : action === options[0] ? 'primary' : ''}">${actions[action]}</button>`).join('')
   drawer.innerHTML = `<div class="split"><h2 id="drawer-title">${names[section]} · 详情</h2><button class="close" aria-label="关闭" data-close>${icon('close')}</button></div>
     <h2 class="subject">${escapeText(title)}</h2><div class="row">${badge(row.status || row.after, section)}<small>${stamp(row.createdAt)}</small></div>
     <dl>${entries.map(([key, value]) => `<dt>${key}</dt><dd>${escapeText(value || '—')}</dd>`).join('')}</dl>
+    ${options.includes('approved') && data.writable ? '<div id="proof"><button id="inspect">查看脱敏凭证</button><p role="alert" id="proof-error"></p></div>' : ''}
     <div class="row">${links}</div><p class="hint">${descriptions[section]}</p>
     ${options.length && data.writable ? `<div class="actionbar"><label for="note">${section === 'reports' ? '回复举报人' : section === 'reviews' ? '给申请人的审核意见' : '内部操作理由'}</label>
       <textarea id="note" maxlength="100" placeholder="请填写 4–100 字，不包含私人信息"></textarea><div class="row">${buttons}</div></div>` : ''}`
   if (!drawer.open) drawer.showModal()
+  if (element('inspect')) element('inspect').onclick = () => inspect(focusRecord)
   drawer.scrollTop = 0
+}
+
+drawer.onclose = () => {
+  if (drawer.open) return
+  drawer.replaceChildren()
+  focusRecord = null
+}
+
+async function inspect (record) {
+  element('inspect').disabled = true
+  try {
+    const proof = await request({ id: record.row.id }, '/api/proof')
+    if (record !== focusRecord || !drawer.open) return
+    const company = proof.type === 'company'
+    const checks = company ? ['已在公示系统核对企业全称、信用代码及经营状态', '已核对授权书公章、日期、账号标识，并通过独立公开渠道确认发布权限'] : ['已独立核对证明来源和有效性', '已核对材料归属及申请人身份或实际贡献']
+    const documents = proof.labels.map((name, index) => `<div class="document"><b>${escapeText(name)}</b>${proof.demo ? '<p>模拟材料 · 仅演示流程，不可用于真实认证</p>' : `<img alt="${escapeText(name)}" src="data:image/jpeg;base64,${escapeText(proof.images[index])}">`}</div>`).join('')
+    element('proof').innerHTML = `${company ? `<p>统一社会信用代码<br><strong>${escapeText(proof.creditCode)}</strong></p><p>授权书应注明：${escapeText(proof.binding)}</p><a href="https://www.gsxt.gov.cn/" target="_blank" rel="noopener noreferrer">打开国家企业信用信息公示系统 ↗</a>` : ''}
+      ${documents}<div id="proof-error" role="alert"></div><div class="checks">${checks.map((text, index) => `<label><input type="checkbox" id="check${index}">${text}</label>`).join('')}</div>`
+    const images = [...element('proof').querySelectorAll('img')]
+    await Promise.all(images.map(image => image.decode()))
+    if (record !== focusRecord || !drawer.open) return
+    record.receipt = proof.receipt
+    const validate = () => { drawer.querySelector('[data-action="approved"]').disabled = !element('check0').checked || !element('check1').checked }
+    element('proof').onchange = validate
+    validate()
+  } catch (error) {
+    if (record !== focusRecord || !drawer.open) return
+    element('proof-error').textContent = '材料不可用或图片加载失败，请重新打开，或退回补交。'
+    if (element('inspect')) element('inspect').disabled = false
+  }
 }
 
 function confirmAction (action) {
   const { row, section, revision } = focusRecord
+  const checks = action === 'approved' ? { receipt: focusRecord.receipt, sourceChecked: element('check0').checked, ownerChecked: element('check1').checked } : {}
   const note = element('note').value.trim()
   if (note.length < 4) {
     element('note').setCustomValidity('请填写至少 4 个字的理由')
@@ -248,11 +281,11 @@ function confirmAction (action) {
     return
   }
   const effects = { users: action === 'restrict' ? '将限制该账号发布、发信和修改资料，历史记录保留。' : '将恢复该账号的操作权限。',
-    needs: action === 'hide' ? '停止公开招募，不删除历史会话。' : row.original === 'closed' ? '原发布者已撤销，解除后仍不公开。' : '将恢复原有招募状态。',
-    reviews: '意见将向申请人展示，待审核说明将被删除。', reports: '回复将向举报人展示，不自动处罚被举报对象。' }
+    needs: action === 'hide' ? '停止公开招募，不删除历史会话。' : row.original === 'paused' ? '企业认证失效，解除后仍暂停招募。' : row.original === 'closed' ? '原发布者已撤销，解除后仍不公开。' : '将恢复原有招募状态。',
+    reviews: action === 'revoked' && row.type === 'company' ? '企业需求将暂停招募，小型需求不受影响。' : '意见将向申请人展示，凭证和待审核说明将被删除。', reports: '回复将向举报人展示，不自动处罚被举报对象。' }
   confirmBox.innerHTML = `<h2 id="confirm-title">确认${actions[action]}？</h2><p>${escapeText(row.title || row.name)}</p><p>${effects[section]}</p><blockquote>${escapeText(note)}</blockquote>
     <small>${data.mode === 'demo' ? '只修改本机演示数据' : '将写入双机联调测试环境'}</small><p id="invalid" role="alert" hidden></p><div class="row"><button data-close>取消</button><button class="primary" id="submit">确认${actions[action]}</button></div>`
-  element('submit').onclick = () => load({ action, id: row.id, note, revision, confirmed: true })
+  element('submit').onclick = () => load({ action, id: row.id, note, revision, confirmed: true, ...checks })
   confirmBox.showModal()
 }
 

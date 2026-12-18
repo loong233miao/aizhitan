@@ -25,18 +25,19 @@ function project (room, now = Date.now()) {
     return { id: profile.id, name: mask(profile.name), role: company ? 'client' : 'provider',
       source: account ? 'registered' : 'legacy', createdAt: account?.createdAt || 0,
       status: restricted.has(profile.id) ? 'restricted' : 'normal',
-      badges: checks.filter(item => item.owner === profile.id && item.status === 'approved').map(item => mask(item.skill || trust.labels[item.type])) }
+      badges: checks.filter(item => item.owner === profile.id && trust.approved(item)).map(item => mask(item.skill || trust.labels[item.type])) }
   })
   const profiles = new Map(users.map(user => [user.id, user]))
   const name = id => profiles.get(id)?.name || '档案不可用'
   const needs = room.needs.map(need => ({ id: need.id, title: mask(need.title), company: name(need.company_id), owner: need.company_id,
     code: mask(need.code), category: constants.categoryOf(need), description: mask(need.desc), budget: mask(need.budget),
-    status: need.moderated ? 'moderated' : need.status, original: need.status, createdAt: need.created_at || 0 }))
+    status: need.moderated ? 'moderated' : trust.paused(room, need) ? 'paused' : need.status,
+    original: trust.paused(room, need) ? 'paused' : need.status, createdAt: need.created_at || 0 }))
   const reports = (room.reports || []).map(item => ({ id: item.id, subject: item.subject, name: name(item.subject),
     kind: item.kind, category: mask(item.category), detail: mask(item.detail), title: mask(item.title), needId: item.needId,
     createdAt: item.createdAt, status: item.status, note: mask(item.note) }))
   const reviews = checks.map(item => ({ id: item.id, owner: item.owner, type: item.type, category: trust.labels[item.type],
-    name: mask(item.subject), evidence: mask(item.evidence), status: item.status, createdAt: item.createdAt, note: mask(item.note) }))
+    name: mask(item.subject), evidence: mask(item.evidence), status: trust.statusOf(item), createdAt: item.createdAt, note: mask(item.note) }))
   const audit = (room.opsLog || []).map(item => ({ id: item.id, action: item.action, target: mask(item.target),
     operator: mask(item.operator), note: mask(item.note), createdAt: item.createdAt, before: item.before, after: item.after }))
   const accounts = [...registrations.values()]
@@ -57,11 +58,11 @@ function project (room, now = Date.now()) {
     return { date, users: count(accounts), needs: count(recorded) }
   })
   const recent = (first, second) => second.createdAt - first.createdAt
-  return { revision: room.revision, deskReady: room.deskVersion === 1, updated: now, totals, trend, users: users.sort(recent), needs: needs.sort(recent),
+  return { revision: room.revision, deskReady: room.deskVersion === 2, updated: now, totals, trend, users: users.sort(recent), needs: needs.sort(recent),
     reviews: reviews.sort(recent), reports: reports.sort(recent), audit }
 }
 
-function moderate (room, input, actor, now = Date.now()) {
+function moderate (room, input, actor, now = Date.now(), inspected = null) {
   requireState(actor?.writable && actor.id && actor.name, '当前工作台只读')
   requireState(input?.revision === room.revision && Number.isSafeInteger(room.revision), '数据已更新，请刷新后重新确认')
   const { action, id, confirmed } = input
@@ -83,7 +84,9 @@ function moderate (room, input, actor, now = Date.now()) {
     before = row.status
     after = action
     try {
-      trust.change({ verifications: room.verifications, me: { reviewer: true } }, actor, '', 'reviewVerification', { id, status: action, note }, '', now)
+      const proofVerified = !!inspected && inspected.receipt === input.receipt && inspected.application === id
+      trust.change({ verifications: room.verifications, me: { reviewer: true } }, actor, '', 'reviewVerification',
+        { id, status: action, note, proofVerified, sourceChecked: input.sourceChecked, ownerChecked: input.ownerChecked }, '', now)
     } catch (error) { throw new OperationError(error.message) }
   } else if (['handling', 'resolved', 'dismissed'].includes(action)) {
     const row = find(room.reports || [])
@@ -106,7 +109,7 @@ function moderate (room, input, actor, now = Date.now()) {
   } else if (['hide', 'restore'].includes(action)) {
     const row = find(view.needs)
     requireState(row.owner !== actor.id, '不可管理自己发布的需求')
-    requireState(action === 'hide' ? row.status === 'open' : row.status === 'moderated', '需求状态已变化')
+    requireState(action === 'hide' ? ['open', 'paused'].includes(row.status) : row.status === 'moderated', '需求状态已变化')
     field = 'needs'
     target = row.title
     before = row.status

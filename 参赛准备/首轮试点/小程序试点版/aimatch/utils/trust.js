@@ -2,6 +2,41 @@ const C = require('../config/constants.js')
 
 const labels = { company: '企业认证', student: '学生认证', skill: '技能认证' }
 const statuses = { pending: '待审核', approved: '已通过', rejected: '未通过', revoked: '已撤销' }
+const proofLabels = { company: ['脱敏营业执照', '企业发布授权书'], student: ['脱敏在读证明'], skill: ['脱敏作品或证书证明'] }
+const proofPattern = /^vrp_[a-f0-9]{24}$/
+
+function validCreditCode (code) {
+  const alphabet = '0123456789ABCDEFGHJKLMNPQRTUWXY'
+  if (typeof code !== 'string' || !/^[0-9A-Z]{2}\d{6}[0-9A-Z]{10}$/.test(code) || /^0+$/.test(code)) return false
+  let sum = 0
+  for (let index = 0; index < 17; index++) {
+    const value = alphabet.indexOf(code[index])
+    if (value < 0) return false
+    sum += value * (Math.pow(3, index) % 31)
+  }
+  return alphabet[(31 - sum % 31) % 31] === code[17]
+}
+
+function binding (owner) {
+  return 'AI直谈-' + owner.slice(-8).toUpperCase()
+}
+
+function approved (row) {
+  return row.status === 'approved' && row.proofVersion === 2 && row.checked === true && !!row.reviewer && row.reviewer !== row.owner
+}
+
+function companyApproved (room, company) {
+  return !!company && (room.verifications || []).some(row => row.owner === company.id && row.type === 'company' && row.subject === company.name && approved(row))
+}
+
+function paused (room, need) {
+  return need.status === 'open' && !need.demoListing && C.categoryOf(need) === 'enterprise' &&
+    !companyApproved(room, room.companies.find(company => company.id === need.company_id))
+}
+
+function statusOf (row) {
+  return ['pending', 'approved'].includes(row.status) && (row.proofVersion !== 2 || (row.status === 'approved' && !approved(row))) ? 'outdated' : row.status
+}
 
 function invalidate (room, owner, type) {
   const entries = room.verifications || []
@@ -26,15 +61,17 @@ function change (room, profile, role, action, input, id, now) {
     const allowed = role === 'client' ? ['company'] : ['student', 'skill']
     if (!allowed.includes(type) || input.consent !== true) throw new Error('请确认申请类型和材料授权')
     const previous = records.find(row => row.owner === profile.id && row.type === type)
-    if (previous && ['pending', 'approved'].includes(previous.status)) throw new Error('请先撤回已有申请')
+    if (previous && ['pending', 'approved'].includes(statusOf(previous))) throw new Error('请先撤回已有申请')
     if (type === 'student' && (!profile.school || profile.years !== '在校生')) throw new Error('请先在简历填写学校并选择在校生')
     if (type === 'company' && (!profile.intro || profile.name === '演示印刷厂')) throw new Error('请先完善企业名称和简介')
     const skill = type === 'skill' ? C.labelOf(C.TECHS, input.skill) : ''
     if (type === 'skill' && (!skill || !(profile.techs || []).includes(input.skill))) throw new Error('请先在简历中添加这项技能')
-    const evidence = clean(input.evidence, 10, 300)
+    if (!proofPattern.test(input.proofRef || '')) throw new Error('请提供完整的脱敏证明材料')
+    const evidence = clean(input.evidence || '', 0, 300)
     const subject = [profile.name, type === 'student' ? profile.school : skill].filter(Boolean).join(' · ')
     invalidate(room, profile.id, type)
-    records.push({ id: 'vr_' + id, owner: profile.id, type, subject, skill, evidence, status: 'pending', createdAt: now })
+    records.push({ id: 'vr_' + id, owner: profile.id, type, subject, skill, evidence, proofRef: input.proofRef,
+      proofVersion: 2, status: 'pending', createdAt: now })
   } else {
     const entry = records.find(row => row.id === input.id)
     if (action === 'withdrawVerification') {
@@ -44,11 +81,17 @@ function change (room, profile, role, action, input, id, now) {
       if (!room.me.reviewer || !entry || entry.owner === profile.id) throw new Error('无审核权限')
       const allowed = entry.status === 'pending' ? ['approved', 'rejected'] : entry.status === 'approved' ? ['revoked'] : []
       if (!allowed.includes(input.status)) throw new Error('审核状态已变化')
+      if (input.status === 'approved') {
+        if (entry.proofVersion !== 2 || !proofPattern.test(entry.proofRef || '') || input.proofVerified !== true) throw new Error('缺少有效凭证，请退回补交')
+        if (input.sourceChecked !== true || input.ownerChecked !== true) throw new Error('请分别核实材料来源和本人权限')
+      }
       entry.note = clean(input.note, 4, 100)
+      entry.checked = input.status === 'approved'
       entry.status = input.status
       entry.reviewedAt = now
       entry.reviewer = profile.id
       delete entry.evidence
+      delete entry.proofRef
     }
   }
   return { ok: true }
@@ -70,16 +113,17 @@ function summary (room, owner, me) {
   me.verifications = []
   me.reviewQueue = []
   for (const row of records) {
-    if (row.status === 'approved') {
+    if (approved(row)) {
       if (!publicLabels[row.owner]) publicLabels[row.owner] = []
       publicLabels[row.owner].push(row.type === 'skill' ? row.skill + '已核验' : labels[row.type] + '通过')
     }
-    const card = { id: row.id, type: row.type, label: labels[row.type], subject: row.subject, status: row.status,
-      statusText: statuses[row.status], note: row.note || '' }
+    const status = statusOf(row)
+    const card = { id: row.id, type: row.type, label: labels[row.type], subject: row.subject, status,
+      statusText: status === 'outdated' ? '需补交凭证' : statuses[status], note: row.note || '' }
     if (row.owner === owner) me.verifications.push(card)
-    else if (me.reviewer && ['pending', 'approved'].includes(row.status)) me.reviewQueue.push({ ...card, evidence: row.evidence || '' })
+    else if (me.reviewer && ['pending', 'approved'].includes(status)) me.reviewQueue.push({ ...card, evidence: row.evidence || '' })
   }
   return id => ({ badges: publicLabels[id] || [], verified: !!(publicLabels[id] || []).includes('企业认证通过'), completed: completed[id] || 0 })
 }
 
-module.exports = { change, summary, invalidate, labels }
+module.exports = { change, summary, invalidate, labels, approved, companyApproved, paused, validCreditCode, binding, proofLabels, proofPattern, statusOf }

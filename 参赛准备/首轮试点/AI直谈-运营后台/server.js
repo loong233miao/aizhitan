@@ -34,7 +34,7 @@ function createDesk (source) {
     const send = (status, data, type = 'application/json; charset=utf-8') => {
       response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin',
-        'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'" })
+        'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'" })
       response.end(Buffer.isBuffer(data) ? data : JSON.stringify(data))
     }
     const origin = 'http://' + host
@@ -50,6 +50,11 @@ function createDesk (source) {
         return send(403, { error: '请使用启动窗口中的授权链接重新进入工作台' })
       }
       let view
+      if (method === 'POST' && url === '/api/proof') {
+        if (!source.actor.writable) return send(403, { error: '无权查看凭证' })
+        const input = await body(request)
+        return send(200, await source.inspect(input?.id))
+      }
       if (method === 'GET' && url === '/api/overview') view = await source.read()
       else if (method === 'POST' && url === '/api/moderate') view = await source.write(await body(request))
       else return send(404, { error: '未找到此接口' })
