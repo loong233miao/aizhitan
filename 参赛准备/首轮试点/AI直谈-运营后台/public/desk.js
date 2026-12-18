@@ -1,0 +1,294 @@
+const element = id => document.getElementById(id)
+const key = location.hash.slice(1) || sessionStorage.getItem('desk') || 'demo'
+if (location.hash) {
+  sessionStorage.setItem('desk', key)
+  history.replaceState(null, '', '/')
+}
+const paths = {
+  home: 'M3 3h7v9H3zM14 3h7v5h-7zM3 16h7v5H3zM14 12h7v9h-7z',
+  users: 'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12.5 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 3a4 4 0 0 1 0 8M17 14a6 6 0 0 1 5 6v1',
+  needs: 'M5 6h14q3 0 3 3v9q0 3-3 3H5q-3 0-3-3V9q0-3 3-3M8 6V4q0-2 2-2h4q2 0 2 2v2M2 11q10 5 20 0M12 12v3',
+  reviews: 'M12 2Q8 5 3.5 5v6q0 7 8.5 11 8.5-4 8.5-11V5Q16 5 12 2M8 11l3 3 5-5',
+  reports: 'M4 22V4Q8 1 13 4t8 0v11q-4 3-8 0t-9 0',
+  audit: 'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2',
+  chats: 'M21 11a9 8.5 0 0 1-12 8l-6 2 1.5-5A9 8.5 0 1 1 21 11M8 11h.2M12 11h.2M16 11h.2',
+  accepted: 'M21 12A9 9 0 1 1 3 12a9 9 0 1 1 18 0M8 12l3 3 5-6',
+  export: 'M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4',
+  refresh: 'M20 10a8 8 0 0 0-14-4L4 9M4 4v5h5M4 14a8 8 0 0 0 14 4l2-3m0 5v-5h-5',
+  right: 'M9 5l7 7-7 7', close: 'M6 6l12 12M6 18 18 6', search: 'M17 10A7 7 0 1 1 3 10a7 7 0 1 1 14 0M15 15l6 6',
+  info: 'M21 12A9 9 0 1 1 3 12a9 9 0 1 1 18 0M12 11v5M12 7.5v.5',
+  company: 'M4 21V4q0-2 2-2h8v19m0-13h6v13M2 21h20M8 7h2m-2 4h2m-2 4h2',
+  person: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2q0-5 8-5t8 5v2',
+  video: 'M4 5h16v14H4zM10 9v6l5-3z'
+}
+function icon (name) {
+  return `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`
+}
+const names = { home: '运营概览', users: '用户管理', needs: '需求管理', reviews: '认证审核', reports: '举报处理', audit: '操作日志' }
+const labels = { client: '企业', provider: '人才', enterprise: '企业 AI 定制', small: '小型 AI 定制',
+  normal: '正常', restricted: '已限制', open: '招募中', closed: '已撤销', moderated: '已下架',
+  pending: '待审核', approved: '已通过', rejected: '已退回', revoked: '已撤销', handling: '核实中', resolved: '已处理', dismissed: '未采纳',
+  registered: '注册账号', legacy: '联调档案' }
+const actions = { approved: '通过认证', rejected: '退回申请', revoked: '撤销认证', handling: '开始核实', resolved: '确认处理',
+  dismissed: '不予采纳', restrict: '限制账号', release: '解除限制', hide: '下架需求', restore: '解除下架' }
+const choices = { users: ['normal', 'restricted'], needs: ['open', 'closed', 'moderated'],
+  reviews: ['pending', 'approved', 'rejected', 'revoked'], reports: ['unsettled', 'pending', 'handling', 'resolved', 'dismissed'] }
+const columns = { users: ['用户名称', '身份', '认证情况', '注册时间', '账号状态'],
+  needs: ['需求名称', '发布企业', '定制类型', '预算', '发布时间', '状态'], reviews: ['申请主体', '认证类型', '提交时间', '状态'],
+  reports: ['关联需求', '举报对象', '问题类型', '提交时间', '状态'], audit: ['处理对象', '操作', '操作员', '操作时间', '处理结果'] }
+const descriptions = { users: '联调档案可管理，但不计入注册用户数。', needs: '已下架的需求不再公开招募，企业不能自行重新发布。',
+  reviews: '请先独立核实材料。审核后删除申请说明，仅保留结果与意见。', reports: '仅显示用户主动提交的说明。结案不会自动限制账号或下架需求。',
+  audit: '最近 50 条电脑端操作，按时间倒序排列。' }
+const metrics = { users: '注册用户', needs: '发布需求', chats: '有效会话', accepted: '试做验收' }
+const colors = ['blue', 'teal', 'purple', 'orange']
+const dateFormat = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+const stamp = timestamp => timestamp ? dateFormat.format(timestamp) : '—'
+const escapeText = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
+const label = (state, section) => state === 'pending' && section === 'reports' ? '待处理' : state === 'unsettled' ? '未结案' : labels[state]
+const badge = (state, section) => `<span class="status ${escapeText(state)}">${escapeText(label(state, section))}</span>`
+const rowIcon = (symbol, color) => `<span class="disc ${color}">${icon(symbol)}</span>`
+const drawer = element('drawer')
+const confirmBox = element('confirm')
+let data, focusRecord, toastTimer
+let page = 'home', filter = '', kind = '', keyword = '', offset = 0, period = 7, busy = false
+const pageSize = 10
+
+async function request (input) {
+  const response = await fetch(input ? '/api/moderate' : '/api/overview', {
+    method: input ? 'POST' : 'GET', headers: { 'X-Desk-Key': key, 'Content-Type': 'application/json' },
+    body: input ? JSON.stringify(input) : undefined, signal: AbortSignal.timeout(20000)
+  })
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error)
+  return result
+}
+
+function notify (text) {
+  clearTimeout(toastTimer)
+  element('toast').textContent = text
+  element('toast').hidden = false
+  toastTimer = setTimeout(() => { element('toast').hidden = true }, 2500)
+}
+
+async function load (input) {
+  if (busy) return
+  busy = true
+  element('refresh').disabled = true
+  const submit = element('submit')
+  if (submit) submit.disabled = true
+  try {
+    data = await request(input)
+    confirmBox.close()
+    drawer.close()
+    element('alert').hidden = true
+    element('export').disabled = false
+    render()
+    if (input) notify(actions[input.action] + '成功，已记录操作日志')
+  } catch (error) {
+    const region = input ? element('invalid') : element('alert')
+    region.textContent = error.message.includes('Failed to fetch') || error.name === 'TimeoutError' ? '连接失败，请检查本机服务并刷新核实结果。' : error.message
+    region.hidden = false
+    if (!input) {
+      data = null
+      for (const id of ['content', 'nav', 'profile', 'clock']) element(id).replaceChildren()
+      element('mode').textContent = '未连接'
+      element('export').disabled = true
+    }
+  } finally {
+    busy = false
+    element('refresh').disabled = false
+    if (submit) submit.disabled = false
+  }
+}
+
+function navigate (next, preset = '') {
+  page = next
+  filter = preset
+  keyword = kind = ''
+  offset = 0
+  render()
+  window.scrollTo(0, 0)
+}
+
+function render () {
+  const demo = data.mode === 'demo'
+  const nav = section => `<button data-page="${section}" ${page === section ? 'aria-current="page"' : ''}>${icon(section)}${names[section]}${['reports', 'reviews'].includes(section) && data.totals[section] ? `<em>${data.totals[section]}</em>` : ''}</button>`
+  element('nav').innerHTML = `<small>工作台</small>${nav('home')}${nav('users')}${nav('needs')}<small>审核与安全</small>${nav('reviews')}${nav('reports')}${nav('audit')}`
+  element('title').textContent = names[page]
+  document.title = `${names[page]} · AI直谈运营后台`
+  element('mode').textContent = demo ? '本机演示 · 模拟数据' : '测试云 · ' + (data.writable ? '可写入' : '只读')
+  element('mode').className = demo ? 'sample' : 'cloud'
+  if (!demo && !data.deskReady) {
+    element('alert').textContent = '只读预览：请先部署配套云函数，并在小程序完成一次写入后再操作。'
+    element('alert').hidden = false
+  }
+  element('clock').textContent = stamp(data.updated) + ' 更新'
+  element('profile').innerHTML = `<div class="avatar">${escapeText(data.operator.slice(0, 1))}</div><div><strong>${escapeText(data.operator)}</strong><small>${demo ? '重启后还原演示数据' : '测试环境 · ' + (data.writable ? '允许修改' : '仅可查看')}</small></div>`
+  if (page === 'home') return overview()
+  const options = (keys, current) => keys.map(value => `<option value="${value}" ${current === value ? 'selected' : ''}>${escapeText(label(value, page))}</option>`).join('')
+  const kinds = page === 'users' ? ['client', 'provider'] : page === 'needs' ? ['enterprise', 'small'] : []
+  element('content').innerHTML = `<div class="panel list"><div class="toolbar"><label class="search">${icon('search')}<input id="keyword" type="search" placeholder="搜索${page === 'audit' ? '对象、操作或理由' : '名称或关键词'}" aria-label="搜索" value="${escapeText(keyword)}"></label>
+    ${kinds.length ? `<select id="kind" aria-label="分类"><option value="">全部${page === 'users' ? '身份' : '类型'}</option>${options(kinds, kind)}</select>` : ''}
+    ${choices[page] ? `<select id="filter" aria-label="状态"><option value="">全部状态</option>${options(choices[page], filter)}</select>` : ''}
+    <button id="reset">重置</button></div><p class="hint">${icon('info')}${descriptions[page]}</p><div id="results"></div></div>`
+  element('keyword').oninput = event => { keyword = event.target.value; offset = 0; results() }
+  if (element('filter')) element('filter').onchange = event => { filter = event.target.value; offset = 0; results() }
+  if (element('kind')) element('kind').onchange = event => { kind = event.target.value; offset = 0; results() }
+  element('reset').onclick = () => navigate(page)
+  results()
+}
+
+function results () {
+  const rows = data[page].filter(row => {
+    if (kind && (row.role || row.category) !== kind) return false
+    if (filter === 'unsettled' ? !['pending', 'handling'].includes(row.status) : filter && row.status !== filter) return false
+    const fields = [row.title, row.name, row.company, row.category, row.code, row.target, row.note, row.operator, actions[row.action], row.badges, labels[row.source], row.detail]
+    return fields.join(' ').toLowerCase().includes(keyword.trim().toLowerCase())
+  })
+  if (offset >= rows.length) offset = Math.max(0, Math.ceil(rows.length / pageSize) - 1) * pageSize
+  element('results').innerHTML = table(page, rows.slice(offset, offset + pageSize)) + `<div class="foot"><small>共 ${rows.length} 条</small><div class="row"><button id="prev" ${offset ? '' : 'disabled'}>上一页</button><span>${1 + offset / pageSize} / ${Math.max(1, Math.ceil(rows.length / pageSize))}</span><button id="next" ${offset + pageSize >= rows.length ? 'disabled' : ''}>下一页</button></div></div>`
+  element('prev').onclick = () => { offset -= pageSize; results() }
+  element('next').onclick = () => { offset += pageSize; results() }
+}
+
+function table (section, rows) {
+  const text = value => `<span class="clip" title="${escapeText(value)}">${escapeText(value || '—')}</span>`
+  const renderRow = row => {
+    const time = stamp(row.createdAt)
+    let fields
+    if (section === 'needs') fields = [`<div class="row">${row.category === 'small' ? rowIcon('video', 'purple') : rowIcon('company', 'blue')}${text(row.title)}</div>`, text(row.company), labels[row.category], text(row.budget), time]
+    if (section === 'users') fields = [`<div class="row">${row.role === 'client' ? rowIcon('company', 'blue') : rowIcon('person', 'teal')}${text(row.name)}${row.source === 'legacy' ? '<small>联调</small>' : ''}</div>`, labels[row.role], text(row.badges.join('、')), time]
+    if (section === 'reviews') fields = [text(row.name), text(row.category), time]
+    if (section === 'reports') fields = [text(row.title), text(row.name), text(row.category), time]
+    if (section === 'audit') fields = [text(row.target), text(actions[row.action]), text(row.operator), time]
+    const status = section === 'audit' ? row.after : row.status
+    fields.push(badge(status, section))
+    const todo = ['reviews', 'reports'].includes(section) && ['pending', 'handling'].includes(status) && data.writable
+    return `<tr>${fields.map(field => `<td>${field}</td>`).join('')}<td><button class="link" data-open="${section}" data-id="${escapeText(row.id)}">${todo ? '处理' : '详情'}</button></td></tr>`
+  }
+  return `<div class="scroll"><table><thead><tr>${[...columns[section], '操作'].map(name => `<th>${name}</th>`).join('')}</tr></thead><tbody>${rows.map(renderRow).join('')}</tbody></table></div>` + (rows.length ? '' : `<div class="empty">${icon(section)}${keyword || filter || kind ? '没有符合筛选条件的记录' : '暂无记录'}</div>`)
+}
+
+function chart () {
+  const series = data.trend.slice(-period)
+  const maximum = Math.max(3, ...series.flatMap(point => [point.users, point.needs]))
+  const step = Math.ceil(maximum / 3)
+  const xPos = index => 35 + 575 * index / (period - 1)
+  const yPos = count => 194 - count * 56 / step
+  const lines = [0, 1, 2, 3].map(index => `<path d="M35 ${yPos(index * step)}h575" stroke="#e6eaf1" stroke-dasharray="${index ? '4 4' : '0'}"/><text x="15" y="${yPos(index * step) + 5}">${index * step}</text>`).join('')
+  function plot (metric, color) {
+    const points = series.map((point, index) => `${xPos(index)} ${yPos(point[metric])}`).join(' L')
+    return `<defs><linearGradient id="${metric}" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".17"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+      <path d="M${points} L610 194 H35Z" fill="url(#${metric})"/><path d="M${points}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round"/>
+      ${series.map((point, index) => `<circle cx="${xPos(index)}" cy="${yPos(point[metric])}" r="4" fill="white" stroke="${color}" stroke-width="2.5"/>`).join('')}`
+  }
+  const labels = series.map((point, index) => `<g>${period === 7 || index % 2 === 1 ? `<text x="${xPos(index)}" y="222">${point.date.slice(5).replace('-', '/')}</text>` : ''}
+    <rect class="hit" x="${xPos(index) - 18}" width="36" height="208"><title>${point.date} · 注册 ${point.users} 人 · 发布 ${point.needs} 条</title></rect></g>`).join('')
+  return `<svg class="plot" viewBox="0 0 642 236" role="img" aria-label="最近 ${period} 天注册用户及发布需求趋势">${lines}${plot('users', '#265ff5')}${plot('needs', '#10ac97')}${labels}</svg>`
+}
+
+function overview () {
+  const totals = data.totals
+  const notes = [`企业 ${totals.companies}　人才 ${totals.providers}`, `招募中 ${totals.open}　未招募 ${totals.needs - totals.open}`, `涉及 ${totals.projects} 条需求`, '按通过验收的试做计次']
+  const cards = Object.entries(metrics).map(([key, title], index) => `<div class="panel metric"><div class="split"><span>${title}</span>${rowIcon(key, colors[index])}</div><b>${totals[key]}</b><small>${notes[index]}</small></div>`).join('')
+  const tasks = [['reviews', '待审核认证', 'pending', 'teal'], ['reports', '待处理举报', 'unsettled', 'orange']].map(([section, title, status, color]) =>
+    `<button class="task" data-page="${section}" data-filter="${status}">${rowIcon(section, color)}${title}<strong>${totals[section]}</strong>${icon('right')}</button>`).join('')
+  const smallWidth = totals.needs ? totals.small / totals.needs * 100 : 0
+  element('content').innerHTML = `<div class="metrics">${cards}</div>
+    <div class="middle"><div class="panel trend"><div class="split"><h2>新增趋势</h2><div class="segments">${[7, 14].map(days => `<button data-days="${days}" aria-pressed="${period === days}">近 ${days} 天</button>`).join('')}</div></div>
+    <div class="legend"><span>注册用户</span><span>发布需求</span></div>${chart()}</div>
+    <div class="panel tasks"><div class="split"><h2>待办事项</h2><small>共 ${totals.reviews + totals.reports} 项</small></div>${tasks}
+    <div class="ratio"><h3>需求构成</h3><svg viewBox="0 0 100 2.5" preserveAspectRatio="none" aria-label="定制类型分布"><rect width="100" height="3" fill="${totals.needs ? '#265ff5' : '#e8ecf3'}"/><rect x="${100 - smallWidth}" width="${smallWidth}" height="3" fill="#10ac97"/></svg>
+    <div class="split legend"><span>企业定制 ${totals.needs - totals.small}</span><span>小型定制 ${totals.small}</span></div></div></div></div>
+    <div class="panel latest"><div class="split"><h2>最新发布</h2><button class="link" data-page="needs">全部需求 ${icon('right')}</button></div>${table('needs', data.needs.filter(need => data.users.some(user => user.id === need.owner && user.source === 'registered')).slice(0, 5))}</div>
+    <p class="hint">${icon('info')}统计仅含注册账号及其需求，双方已注册且有消息的会话才计入。验收不代表付款。待办包含联调档案。</p>`
+}
+
+function available (section, row) {
+  if (section === 'users') return [row.status === 'restricted' ? 'release' : 'restrict']
+  if (section === 'needs') return row.status === 'moderated' ? ['restore'] : row.status === 'open' ? ['hide'] : []
+  if (section === 'reviews') return row.status === 'pending' ? ['approved', 'rejected'] : row.status === 'approved' ? ['revoked'] : []
+  if (section === 'reports') return row.status === 'pending' ? ['handling', 'resolved', 'dismissed'] : row.status === 'handling' ? ['resolved', 'dismissed'] : []
+  return []
+}
+
+function detail (section, id) {
+  const row = data[section].find(item => item.id === id)
+  if (!row) return notify('记录不可用，请刷新')
+  focusRecord = { section, row, revision: data.revision }
+  const title = row.title || row.name || row.target
+  const entries = {
+    users: [['身份', labels[row.role]], ['来源', labels[row.source]], ['档案编号', row.id], ['已有认证', row.badges?.join('、') || '未认证']],
+    needs: [['发布企业', row.company], ['需求编号', row.code], ['定制类型', labels[row.category]], ['预算', row.budget], ['需求描述', row.description]],
+    reviews: [['认证类型', row.category], ['核验说明', row.evidence || '审核后已删除'], ['审核意见', row.note || '尚无意见']],
+    reports: [['举报对象', row.name], ['举报来源', row.kind === 'chat' ? '会话' : '需求'], ['问题类型', row.category], ['举报说明', row.detail], ['平台回复', row.note || '尚未回复']],
+    audit: [['操作', actions[row.action]], ['操作员', row.operator], ['变更', `${label(row.before, ['handling', 'resolved', 'dismissed'].includes(row.action) ? 'reports' : '')} → ${labels[row.after]}`], ['理由', row.note]]
+  }[section]
+  const related = (type, target, caption) => `<button class="link" data-open="${type}" data-id="${escapeText(target)}">${caption}${icon('right')}</button>`
+  const links = section === 'reports' ? related('users', row.subject, '查看被举报账号') + related('needs', row.needId, '查看关联需求') : ''
+  const options = available(section, row)
+  const buttons = options.map(action => `<button data-action="${action}" class="${['restrict', 'hide', 'revoked'].includes(action) ? 'danger' : action === options[0] ? 'primary' : ''}">${actions[action]}</button>`).join('')
+  drawer.innerHTML = `<div class="split"><h2 id="drawer-title">${names[section]} · 详情</h2><button class="close" aria-label="关闭" data-close>${icon('close')}</button></div>
+    <h2 class="subject">${escapeText(title)}</h2><div class="row">${badge(row.status || row.after, section)}<small>${stamp(row.createdAt)}</small></div>
+    <dl>${entries.map(([key, value]) => `<dt>${key}</dt><dd>${escapeText(value || '—')}</dd>`).join('')}</dl>
+    <div class="row">${links}</div><p class="hint">${descriptions[section]}</p>
+    ${options.length && data.writable ? `<div class="actionbar"><label for="note">${section === 'reports' ? '回复举报人' : section === 'reviews' ? '给申请人的审核意见' : '内部操作理由'}</label>
+      <textarea id="note" maxlength="100" placeholder="请填写 4–100 字，不包含私人信息"></textarea><div class="row">${buttons}</div></div>` : ''}`
+  if (!drawer.open) drawer.showModal()
+  drawer.scrollTop = 0
+}
+
+function confirmAction (action) {
+  const { row, section, revision } = focusRecord
+  const note = element('note').value.trim()
+  if (note.length < 4) {
+    element('note').setCustomValidity('请填写至少 4 个字的理由')
+    element('note').reportValidity()
+    element('note').oninput = event => event.target.setCustomValidity('')
+    return
+  }
+  const effects = { users: action === 'restrict' ? '将限制该账号发布、发信和修改资料，历史记录保留。' : '将恢复该账号的操作权限。',
+    needs: action === 'hide' ? '停止公开招募，不删除历史会话。' : row.original === 'closed' ? '原发布者已撤销，解除后仍不公开。' : '将恢复原有招募状态。',
+    reviews: '意见将向申请人展示，待审核说明将被删除。', reports: '回复将向举报人展示，不自动处罚被举报对象。' }
+  confirmBox.innerHTML = `<h2 id="confirm-title">确认${actions[action]}？</h2><p>${escapeText(row.title || row.name)}</p><p>${effects[section]}</p><blockquote>${escapeText(note)}</blockquote>
+    <small>${data.mode === 'demo' ? '只修改本机演示数据' : '将写入双机联调测试环境'}</small><p id="invalid" role="alert" hidden></p><div class="row"><button data-close>取消</button><button class="primary" id="submit">确认${actions[action]}</button></div>`
+  element('submit').onclick = () => load({ action, id: row.id, note, revision, confirmed: true })
+  confirmBox.showModal()
+}
+
+function exportStats () {
+  const source = data.mode === 'demo' ? '模拟数据-非真实业绩' : '测试云-非正式运营'
+  const summary = { ...metrics, companies: '企业', providers: '人才', open: '招募中', small: '小型定制', reviews: '待审核认证', reports: '未结案举报' }
+  const lines = [['数据来源', source], ['北京时间', new Date(data.updated + 28800000).toISOString().slice(0, 19).replace('T', ' ')],
+    ['统计口径', '不含联调档案及其需求与会话；待办包含联调档案；验收不代表付款'],
+    ...Object.entries(summary).map(([key, title]) => [title, data.totals[key]]), [], ['日期', '新增注册', '新增需求'],
+    ...data.trend.map(item => [item.date, item.users, item.needs])]
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.map(row => row.join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
+  link.download = `AI直谈-${source}-${data.trend.at(-1).date}.csv`
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('button')
+  if (!button || busy || !data) return
+  const { page, filter, days, open, id, action, close } = button.dataset
+  if (page) navigate(page, filter)
+  if (days) { period = Number(days); overview() }
+  if (open) detail(open, id)
+  if (action) confirmAction(action)
+  if (close !== undefined) button.closest('dialog').close()
+})
+for (const dialog of [drawer, confirmBox]) {
+  dialog.oncancel = event => { if (busy) event.preventDefault() }
+  dialog.onclick = event => {
+    const box = dialog.getBoundingClientRect()
+    if (!busy && event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) dialog.close()
+  }
+}
+element('refresh').innerHTML = icon('refresh') + '刷新'
+element('refresh').onclick = () => load()
+element('export').innerHTML = icon('export') + '导出统计'
+element('export').onclick = exportStats
+load()

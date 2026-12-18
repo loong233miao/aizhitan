@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AI直谈 · 运营后台</title>
+  <link rel="icon" href="/brand.png">
+  <link rel="stylesheet" href="/desk.css">
+  <script src="/desk.js" defer></script>
+</head>
+<body>
+  <aside>
+    <div class="brand"><img width="42" height="42" src="/brand.png" alt=""><div><b>AI直谈</b><small>运营管理后台</small></div></div>
+    <nav aria-label="主要功能" id="nav"></nav>
+    <div id="profile"></div>
+  </aside>
+  <main>
+    <header>
+      <div class="row"><h1 id="title">运营概览</h1><span id="mode">正在连接</span></div>
+      <div class="row"><small id="clock"></small><button id="refresh">刷新</button><button id="export" class="primary" disabled>导出统计</button></div>
+    </header>
+    <div id="alert" role="alert" hidden></div>
+    <section id="content" aria-live="polite"></section>
+  </main>
+  <dialog id="drawer" aria-labelledby="drawer-title"></dialog>
+  <dialog id="confirm" aria-labelledby="confirm-title"></dialog>
+  <div role="status" id="toast" hidden></div>
+</body>
+</html>

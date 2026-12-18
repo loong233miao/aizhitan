@@ -2,6 +2,8 @@
 const seed = require('./seed.js')
 const C = require('../config/constants.js')
 const { distanceKm } = require('./geo.js')
+const { resumeFields, contactValue, maskedContacts } = require('./resume.js')
+const trust = require('./trust.js')
 
 function check (condition, reason) {
   if (!condition) throw new Error(reason)
@@ -56,14 +58,82 @@ function participants (room, thread) {
   return { need, provider }
 }
 
+function expireExchanges (room, owner, key, client) {
+  for (const thread of room.convs) {
+    const { need, provider } = participants(room, thread)
+    if (!need || !provider || (client ? need.company_id : provider.id) !== owner) continue
+    for (const message of thread.messages) {
+      if (message.kind !== 'contact' || message.payload.key !== key) continue
+      if (message.payload.status === 'accepted' || (message.payload.status === 'pending' && message.mine === client)) {
+        message.payload.status = 'expired'
+      }
+    }
+  }
+}
+
+function exchange (room, thread, pair, client, action, input, push) {
+  const { key, msgId, decision } = input
+  check(key === 'phone' || key === 'wechat', '请选择手机号或微信号')
+  const label = key === 'phone' ? '手机号' : '微信号'
+  const contacts = room.privateContacts || {}
+  const own = contacts[client ? pair.need.company_id : pair.provider.id] || {}
+  const verify = () => {
+    check(own[key], '请先填写' + label)
+    check(input.version === (own[key + 'Version'] || 0), '联系方式已变更，请刷新确认')
+  }
+  const cards = thread.messages.filter(message => message.kind === 'contact' && message.payload.key === key)
+  if (action === 'requestContact') {
+    verify()
+    check(!cards.some(card => ['pending', 'accepted'].includes(card.payload.status)), '请查看已有的交换申请')
+    push('contact', '申请交换' + label, { key, status: 'pending' })
+    return { id: thread.id }
+  }
+  const card = cards.find(message => message.id === msgId)
+  check(card, '找不到交换申请')
+  const status = card.payload.status
+  if (action === 'revealContact') {
+    const peer = contacts[client ? pair.provider.id : pair.need.company_id]
+    check(status === 'accepted' && own[key] && peer && peer[key], '双方未同意或授权已失效')
+    return { contact: peer[key] }
+  }
+  if (decision === 'revoke') {
+    check(status === 'accepted', '授权已失效')
+    card.payload.status = 'revoked'
+    push('text', '已停止共享' + label)
+  } else if (decision === 'cancel') {
+    check(status === 'pending' && card.mine === client, '只能撤回自己的待处理申请')
+    card.payload.status = 'cancelled'
+    push('text', '已撤回交换' + label + '的申请')
+  } else {
+    check(status === 'pending' && card.mine !== client, '申请已处理或不可操作')
+    check(decision === 'accept' || decision === 'decline', '请选择同意或婉拒')
+    if (decision === 'accept') verify()
+    card.payload.status = decision === 'accept' ? 'accepted' : 'declined'
+    push('text', (decision === 'accept' ? '已同意交换' : '已婉拒交换') + label)
+  }
+  return { id: thread.id }
+}
+
 function snapshot (room, role, currentLocation) {
   const client = role === 'client'
   const company = room.companies.find(co => co.id === room.me.company_id)
   const profile = room.providers.find(p => p.id === room.me.provider_id)
   const origin = currentLocation || (client ? company.location : profile.location)
   const identity = client ? company.publisher : profile
-  const me = Object.assign({}, room.me, { role, company: company.name, name: identity.name,
+  const me = Object.assign({}, room.me, { role, company: company ? company.name : '', name: identity.name,
     initial: identity.initial, color: identity.color, title: identity.title || identity.role })
+  const owner = client ? company.id : profile.id
+  me.savedTalents = client && room.shortlists ? room.shortlists[owner] || [] : []
+  me.resumePrivate = !client && profile.resumePrivate === true
+  me.resumeGrants = !client ? profile.resumeGrants || [] : []
+  const reputation = trust.summary(room, owner, me)
+  me.restricted = (room.restrictedUsers || []).includes(owner)
+  me.reports = (room.reports || []).filter(item => item.reporter === owner).map(item => ({
+    id: item.id, title: item.title, category: item.category, status: item.status, note: item.note || ''
+  }))
+  const contacts = (room.privateContacts && room.privateContacts[owner]) || {}
+  me.contactSummary = maskedContacts(contacts)
+  me.contactVersions = { phone: contacts.phoneVersion || 0, wechat: contacts.wechatVersion || 0 }
   const counts = {}
   const convs = []
   for (const thread of room.convs) {
@@ -82,10 +152,17 @@ function snapshot (room, role, currentLocation) {
       }))
     }))
   }
-  const needs = room.needs.map(n => Object.assign({}, n, { is_mine: client && n.company_id === company.id }))
+  const needs = room.needs.map(need => {
+    const mine = client && need.company_id === company.id
+    if (need.moderated && !mine) return { id: need.id, company_id: need.company_id, company: need.company,
+      title: '该需求已被平台下架', desc: '', status: 'closed', moderated: true, is_mine: false,
+      category: C.categoryOf(need), created_at: need.created_at, publisher: need.publisher, scenes: [], techs: [], provisions: [], provides: [] }
+    return { ...need, is_mine: mine, moderated: !!need.moderated, status: need.moderated ? 'closed' : need.status }
+  })
   return { revision: room.revision, me, needs, convs, counts, favorites: room.favorites[role],
     companies: room.companies.map(item => {
       const copy = Object.assign({}, item, {
+        ...reputation(item.id),
         locationVisible: !!item.locationVisible,
         distanceKm: item.locationVisible && origin ? distanceKm(origin, item.location) : null
       })
@@ -94,11 +171,18 @@ function snapshot (room, role, currentLocation) {
     }),
     providers: room.providers.map(item => {
       const copy = Object.assign({}, item, {
+        ...reputation(item.id),
         locationVisible: !!item.locationVisible,
         canVisit: (item.provisions || []).indexOf('onsite') >= 0,
         distanceKm: item.locationVisible && origin ? distanceKm(origin, item.location) : null
       })
       if (client || item.id !== profile.id) delete copy.location
+      const restricted = item.resumePrivate === true && (client || item.id !== profile.id)
+      copy.detailsHidden = restricted && !(client && (item.resumeGrants || []).includes(company.id))
+      delete copy.resumeGrants
+      if (copy.detailsHidden) {
+        for (const field of ['school', 'major', 'graduation', 'work', 'honors', 'certificates']) delete copy[field]
+      }
       return copy
     }), cases: room.cases }
 }
@@ -112,6 +196,17 @@ function text (value, max, min = 0) {
 function tags (values, options) {
   check(Array.isArray(values) && values.length <= options.length, '请检查标签')
   return options.filter(o => values.includes(o.value)).map(o => o.value)
+}
+
+function collaborationTerms (input = {}) {
+  check(input && typeof input === 'object' && !Array.isArray(input), '请检查合作标签')
+  const terms = {}
+  for (const key of Object.keys(input)) {
+    const group = C.TERM_GROUPS.find(item => item.key === key)
+    check(group && C.labelOf(group.list, input[key]), '请检查合作标签')
+    terms[key] = input[key]
+  }
+  return terms
 }
 
 const steps = {
@@ -132,6 +227,74 @@ function apply (room, role, action, input, now = Date.now()) {
   const profile = room.providers.find(p => p.id === room.me.provider_id)
   const need = room.needs.find(n => n.id === input.needId)
   const id = String(room.revision + 1) + '_' + now
+  const actor = client ? company.id : profile.id
+  if ((room.restrictedUsers || []).includes(actor)) {
+    const safe = ['markRead', 'report', 'withdrawVerification', 'toggleFav', 'toggleTalent'].includes(action) ||
+      (action === 'resumePrivacy' && input.restricted === true) ||
+      (action === 'respondContact' && ['cancel', 'revoke', 'decline'].includes(input.decision)) ||
+      (action === 'setNeedStatus' && input.status === 'closed') || (action === 'shareResume' && input.allow === false) ||
+      (action === 'setContact' && input.value === '') || (action === 'setAvatar' && input.avatar === '') ||
+      (action === 'setLocation' && !input.visible && !input.location)
+    check(safe, '账号已限制操作，请联系平台复核')
+  }
+  if (action === 'report') {
+    const view = snapshot(room, role)
+    const thread = input.kind === 'chat' && view.convs.find(item => item.id === input.target)
+    const project = view.needs.find(item => item.id === (thread ? thread.need_id : input.target))
+    check(project && (thread || (input.kind === 'need' && !client && project.status === 'open')), '无法举报此对象')
+    const category = input.category
+    check(['虚假信息', '诱导转账', '骚扰或广告', '侵犯隐私', '其他问题'].includes(category), '请选择问题类型')
+    const detail = text(input.detail, 200, 4)
+    check(!/\d{11,}|1[3-9]\d[ -]?\d{4}[ -]?\d{4}|\S+@\S+|(?:微信号?|vx|wx|qq)\s*[:：]?\s*[\w-]{5,}/i.test(detail), '请移除私人联系方式')
+    if (!room.reports) room.reports = []
+    const own = room.reports.filter(item => item.reporter === actor && ['pending', 'handling'].includes(item.status))
+    check(own.length < 8 && !own.some(item => item.target === input.target), '已有待处理举报，请勿重复提交')
+    room.reports.unshift({ id: 'rp_' + id, reporter: actor, subject: client ? thread.provider_id : project.company_id,
+      kind: input.kind, target: input.target, needId: project.id, title: project.title, category, detail, status: 'pending', createdAt: now })
+    return { ok: true }
+  }
+  if (action === 'toggleTalent') {
+    check(client && room.providers.some(item => item.id === input.providerId), '仅企业可收藏可见人才')
+    if (!room.shortlists) room.shortlists = {}
+    const list = room.shortlists[company.id] || []
+    const index = list.indexOf(input.providerId)
+    if (index >= 0) list.splice(index, 1)
+    else list.unshift(input.providerId)
+    room.shortlists[company.id] = list
+    return { saved: index < 0 }
+  }
+  if (action === 'resumePrivacy') {
+    check(!client && typeof input.restricted === 'boolean', '请用求职者身份设置简历')
+    profile.resumePrivate = input.restricted
+    profile.resumeGrants = []
+    return { ok: true }
+  }
+  if (['applyVerification', 'withdrawVerification', 'reviewVerification'].includes(action)) {
+    return trust.change(room, client ? company : profile, role, action, input, id, now)
+  }
+  if (action === 'setContact') {
+    const owner = client ? company.id : profile.id
+    const value = contactValue(input.key, input.value)
+    if (!room.privateContacts) room.privateContacts = {}
+    const contacts = room.privateContacts[owner] || {}
+    if ((contacts[input.key] || '') === value) return { ok: true }
+    if (input.key !== 'email') {
+      expireExchanges(room, owner, input.key, client)
+      if (value) contacts[input.key + 'Version'] = room.revision + 1
+      else delete contacts[input.key + 'Version']
+    }
+    if (value) contacts[input.key] = value
+    else delete contacts[input.key]
+    if (Object.keys(contacts).length) room.privateContacts[owner] = contacts
+    else delete room.privateContacts[owner]
+    return { ok: true }
+  }
+  if (action === 'setAvatar') {
+    const target = client ? company : profile
+    check(target && typeof input.avatar === 'string' && (input.avatar === '' || /^av_[a-f0-9]{24}$/.test(input.avatar)), '头像上传失败')
+    target.avatar = input.avatar
+    return { ok: true }
+  }
   if (action === 'toggleFav') {
     check(need, '需求不存在')
     const list = room.favorites[role]
@@ -140,11 +303,29 @@ function apply (room, role, action, input, now = Date.now()) {
     else list.splice(index, 1)
     return { fav: index < 0 }
   }
+  if (action === 'updateResume') {
+    check(role === 'provider' && profile, '请用求职者身份编辑简历')
+    const fields = resumeFields(input, profile)
+    if (profile.name !== fields.name) trust.invalidate(room, profile.id)
+    else {
+      if (profile.school !== fields.school || profile.graduation !== fields.graduation || profile.years !== fields.years) trust.invalidate(room, profile.id, 'student')
+      if ((profile.techs || []).some(key => !fields.techs.includes(key))) trust.invalidate(room, profile.id, 'skill')
+    }
+    const projects = room.cases.filter(item => item.provider_id === profile.id)
+    const provisions = input.remote === true ? ['remote'] : []
+    if ((profile.location || profile.meetingConfigured) && (profile.provisions || []).includes('onsite')) provisions.push('onsite')
+    const scenes = Array.from(new Set(projects.reduce((list, item) => list.concat(item.scenes || []), [])))
+    Object.assign(profile, fields, { scenes, provisions, tags: [], shared: true })
+    return { ok: true }
+  }
   if (action === 'updateCompany') {
     check(client, '请用企业身份编辑')
-    check(C.labelOf(C.INDUSTRIES, input.industry), '请选择所属行业')
-    Object.assign(company, { name: text(input.name, 24, 1), industry: input.industry,
-      city: text(input.city, 10), size: text(input.size, 20), intro: text(input.intro, 200), verified: false })
+    const financing = input.financing === undefined ? company.financing || '' : input.financing
+    check(financing === '' || C.FINANCING.includes(financing), '请选择融资阶段')
+    const name = text(input.name, 24, 1)
+    if (name !== company.name) trust.invalidate(room, company.id)
+    Object.assign(company, { name, industry: C.labelOf(C.INDUSTRIES, input.industry) ? input.industry : company.industry || '',
+      city: text(input.city, 24), size: text(input.size, 20), financing, intro: text(input.intro, 200), shared: true, verified: false })
     for (const n of room.needs) {
       if (n.company_id === company.id) Object.assign(n, { company: company.name, city: company.city, company_size: company.size })
     }
@@ -154,19 +335,21 @@ function apply (room, role, action, input, now = Date.now()) {
     const target = client ? company : profile
     const latitude = Number(input.location && input.location.latitude)
     const longitude = Number(input.location && input.location.longitude)
-    check(target && (!client || C.labelOf(C.INDUSTRIES, target.industry)), '请先补全所属行业')
-    check(Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180, '请先读取当前位置')
+    check(target, '请先补全资料')
+    check(!input.visible || input.location, '开启附近展示前，请先读取位置')
+    if (input.location) check(Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180, '请先读取当前位置')
+    const travelKm = Number(input.travelKm)
+    if (!client) check(Number.isFinite(travelKm) && travelKm >= 0 && travelKm <= 500, '请选择有效的上门范围')
     target.city = text(input.city, 24, 1)
-    target.location = { latitude, longitude, source: 'wx' }
+    target.location = input.location ? { latitude, longitude, source: 'wx' } : null
     target.locationVisible = Boolean(input.visible)
+    target.meetingConfigured = true
     if (client) {
       target.onsiteMeeting = Boolean(input.onsiteMeeting)
       for (const n of room.needs) {
         if (n.company_id === company.id) n.city = target.city
       }
     } else {
-      const travelKm = Number(input.travelKm)
-      check(Number.isFinite(travelKm) && travelKm >= 0 && travelKm <= 500, '请选择有效的上门范围')
       target.travelKm = travelKm
       target.provisions = target.provisions || []
       const index = target.provisions.indexOf('onsite')
@@ -177,29 +360,48 @@ function apply (room, role, action, input, now = Date.now()) {
   }
   if (action === 'addNeed') {
     check(client, '请用企业身份发布')
-    check(C.labelOf(C.INDUSTRIES, input.industry) && C.BUDGETS.includes(input.budget) && C.STARTS.includes(input.start), '请检查行业、预算和时间')
-    const scenes = tags(input.scenes, C.SCENES)
-    check(scenes.length, '请选择业务场景')
+    const industry = input.industry || ''
+    const scenes = tags(input.scenes || [], C.SCENES)
+    const legacy = input.category === undefined
+    const budget = legacy ? input.budget : C.budgetLabel(input)
+    if (legacy) {
+      check(C.labelOf(C.INDUSTRIES, industry) && C.BUDGETS.includes(budget) && C.STARTS.includes(input.start) && scenes.length, '请更新小程序后重新发布')
+    } else {
+      check(C.labelOf(C.CATEGORIES, input.category), '请选择定制类型')
+      check(budget, '请填写有效的预算范围')
+    }
     const prefix = { print: 'JC', elec: 'DZ', food: 'SP', textile: 'FZ', precision: 'JM', auto: 'QC', logistics: 'WL' }
-    const code = (prefix[input.industry] || 'AI') + '-' + new Date(now).toISOString().slice(2, 7).replace('-', '') + '-' + String(room.needs.length + 1).padStart(2, '0')
-    const record = { id: 'n' + id, code, title: text(input.title, 30, 6), desc: text(input.desc, 500, 20),
-      industry: input.industry, scenes, techs: tags(input.techs, C.TECHS), provisions: tags(input.provisions, C.PROVISIONS),
+    const code = (legacy && prefix[industry] || 'AI') + '-' + new Date(now).toISOString().slice(2, 7).replace('-', '') + '-' + String(room.needs.length + 1).padStart(2, '0')
+    const record = { id: 'n' + id, code, title: text(input.title, 30, 6), desc: text(input.desc, C.DESCRIPTION_LIMIT, 20),
+      scenes, terms: collaborationTerms(input.terms), techs: tags(input.techs || [], C.TECHS), provisions: tags(input.provisions || [], C.PROVISIONS),
       company_id: company.id, company: company.name, company_size: company.size, city: company.city,
-      budget: input.budget, start: input.start, duration: '待评估', provides: [], status: 'open', created_at: now,
+      budget, duration: '待评估', provides: [], status: 'open', shared: true, created_at: now,
       publisher: Object.assign({}, company.publisher, { reply: company.reply, active: company.active }) }
+    if (legacy) Object.assign(record, { industry, start: input.start })
+    else {
+      record.category = input.category
+      if (input.negotiable !== true) Object.assign(record, { budgetMin: Number(input.budgetMin), budgetMax: Number(input.budgetMax) })
+    }
     room.needs.unshift(record)
     return { id: record.id }
   }
+  if (action === 'updateNeedTags') {
+    check(client && need && need.company_id === company.id, '只能修改自己发布的需求')
+    Object.assign(need, { terms: collaborationTerms(input.terms), techs: tags(input.techs, C.TECHS), provisions: tags(input.provisions, C.PROVISIONS) })
+    return { id: need.id }
+  }
   if (action === 'setNeedStatus') {
     check(client && need && need.company_id === company.id, '只能管理自己发布的需求')
+    check(!need.moderated || input.status === 'closed', '平台已下架，需先申请复核')
     check(['open', 'closed'].includes(input.status), '请检查需求状态')
     need.status = input.status
+    if (input.status === 'open') need.shared = true
     return { ok: true }
   }
   if (action === 'addCase') {
     check(!client, '请用服务方身份添加案例')
-    check(C.labelOf(C.RESULTS, input.result) && C.labelOf(C.INDUSTRIES, input.industry), '请选择项目行业和阶段')
-    const record = { id: 'ca' + id, provider_id: profile.id, industry: input.industry, result: input.result,
+    check(C.labelOf(C.RESULTS, input.result), '请选择项目阶段')
+    const record = { id: 'ca' + id, provider_id: profile.id, industry: C.labelOf(C.INDUSTRIES, input.industry) ? input.industry : '', result: input.result,
       scenes: tags(input.scenes, C.SCENES), techs: tags(input.techs, C.TECHS), title: text(input.title, 40, 2),
       what: text(input.what, 200, 2), mine: text(input.mine, 100, 2), metric: text(input.metric, 100), proof: text(input.proof, 80) }
     room.cases.unshift(record)
@@ -212,13 +414,14 @@ function apply (room, role, action, input, now = Date.now()) {
   const opening = ['direct', 'withCase', 'inviteProvider'].includes(action)
   if (opening) {
     check(need, '需求不存在')
+    check(!need.moderated, '该需求已被平台下架')
     check(client === (action === 'inviteProvider'), '请检查当前身份')
     if (client) check(need.company_id === company.id, '请先选择自己的需求')
     const providerId = client ? input.providerId : profile.id
     check(room.providers.some(p => p.id === providerId), '服务方不存在')
     thread = room.convs.find(c => c.need_id === need.id && c.provider_id === providerId)
     if (!thread) {
-      check(need.status === 'open', '该需求已结束')
+      check(need.status === 'open', '该需求已撤销')
       thread = { id: 'chat' + id, need_id: need.id, provider_id: providerId, creator: role,
         messages: [], unread: { client: 0, provider: 0 }, updated_at: now, stage: 'new' }
       room.convs.push(thread)
@@ -237,6 +440,37 @@ function apply (room, role, action, input, now = Date.now()) {
     if (thread.stage === 'new') thread.stage = 'talking'
   }
   switch (action) {
+    case 'shareResume': {
+      check(!client && profile.resumePrivate && typeof input.allow === 'boolean', '仅求职者本人可以授权')
+      const companyId = pair.need.company_id
+      const grants = profile.resumeGrants || []
+      check(grants.includes(companyId) !== input.allow, '授权状态已变化，请刷新')
+      profile.resumeGrants = input.allow ? grants.concat(companyId) : grants.filter(item => item !== companyId)
+      push('text', input.allow ? '已授权这家企业查看详细简历' : '已撤销这家企业的详细简历授权')
+      break
+    }
+    case 'sendAttachment': {
+      check(['image', 'file', 'voice'].includes(input.type) && /^att_[a-f0-9]{24}$/.test(input.ref), '附件无效')
+      const labels = { image: '[图片]', file: '[文件]', voice: '[语音]' }
+      const name = text(input.name, 80, 1)
+      check(Number.isInteger(input.bytes) && input.bytes > 0 && input.bytes <= 524288, '附件最大 512 KB')
+      const duration = input.type === 'voice' ? Number(input.duration) : 0
+      if (input.type === 'voice') check(Number.isInteger(duration) && duration >= 1 && duration <= 60, '语音时长应为 1 至 60 秒')
+      push('attachment', labels[input.type] + (input.type === 'file' ? ' ' + name : ''),
+        { type: input.type, name, ref: input.ref, bytes: input.bytes, duration })
+      break
+    }
+    case 'sendPlace': {
+      const { latitude, longitude } = input
+      check(Number.isFinite(latitude) && Math.abs(latitude) <= 90 && Number.isFinite(longitude) && Math.abs(longitude) <= 180, '请重新选择地点')
+      const name = text(input.name, 80, 1)
+      push('place', '[位置]', { name, address: text(input.address, 150), latitude, longitude })
+      break
+    }
+    case 'requestContact':
+    case 'respondContact':
+    case 'revealContact':
+      return exchange(room, thread, pair, client, action, input, push)
     case 'direct': break
     case 'inviteProvider':
       if (!previous) {
