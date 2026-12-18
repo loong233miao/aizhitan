@@ -2,5 +2,10 @@
   "name": "aimatch",
   "version": "0.3.0",
   "main": "index.js",
-  "dependencies": { "wx-server-sdk": "4.0.2", "tencentcloud-sdk-nodejs-asr": "4.1.365" }
+  "dependencies": {
+    "wx-server-sdk": "4.0.2",
+    "tencentcloud-sdk-nodejs-asr": "4.1.365",
+    "sax": "1.8.1"
+  },
+  "overrides": { "xml2js": { "sax": "1.8.1" } }
 }
