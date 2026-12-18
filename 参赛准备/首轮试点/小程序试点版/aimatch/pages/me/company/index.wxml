@@ -10,10 +10,24 @@
     <input class="input" value="{{city}}" maxlength="24" placeholder="比如：长沙" placeholder-class="ph" bindinput="onCity" />
   </view>
 
+  <view class="sec">
+    <view class="sec__t">公开企业地址（选填）</view>
+    <view wx:if="{{publicSite}}" class="site-name">{{publicSite.name}}</view>
+    <view class="contact-copy">{{publicSite ? publicSite.address : '未公开地址时，企业主页不显示精确位置。'}}</view>
+    <view class="site-actions">
+      <view class="opt opt--on" bindtap="onChooseSite" aria-role="button">{{publicSite ? '重新选址' : '在地图上选址'}}</view>
+      <view wx:if="{{publicSite}}" class="opt" bindtap="onRemoveSite" aria-role="button">移除地址</view>
+    </view>
+    <view class="site-note">选址或移除后需点保存。此地址与「附近」定位分开设置。</view>
+  </view>
   <view class="sec contact-link" bindtap="onContact" aria-role="button">
     <view><view class="sec__t">联系方式 · 默认仅自己可见</view><view class="contact-copy">{{contactCount ? '已填写 ' + contactCount + ' 项，点击管理' : '填写手机号、微信号和邮箱'}}</view></view><view class="arw"></view>
   </view>
 
+  <view class="sec">
+    <view class="sec__t">所属行业（选填）</view>
+    <view class="opts"><view wx:for="{{industries}}" wx:key="value" class="opt {{industry === item.value ? 'opt--on' : ''}}" data-value="{{item.value}}" bindtap="onIndustry">{{item.label}}</view></view>
+  </view>
   <view class="sec">
     <view class="sec__t">规模</view>
     <view class="opts">
@@ -42,13 +56,13 @@
 
   <view class="sec">
     <view class="sec__t">认证状态</view>
-    <view class="authline">
+    <view class="authline" bindtap="onTrust" aria-role="button">
       <text class="{{verified ? 'authline__ok' : 'authline__no'}}">{{verified ? '已认证' : '未认证'}}</text>
-      <text class="authline__d">在「我的 → 认证与信用」管理申请</text>
+      <text class="authline__d">管理企业认证 ›</text>
     </view>
   </view>
 </view>
 
 <view class="cta">
-  <view class="cta__btn" bindtap="onSave">保存</view>
+  <view class="cta__btn" bindtap="onSave">{{saving ? '保存中…' : '保存'}}</view>
 </view>

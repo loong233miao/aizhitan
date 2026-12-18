@@ -84,4 +84,7 @@
 }
 .contact-link { display: flex; justify-content: space-between; align-items: center; }
 .contact-copy { font-size: 29rpx; color: #47656b; }
+.site-name { font-size: 31rpx; font-weight: 600; margin-bottom: 10rpx; overflow-wrap: anywhere; }
+.site-actions { display: flex; gap: 16rpx; margin-top: 22rpx; }
+.site-note { font-size: 26rpx; line-height: 1.6; margin-top: 16rpx; color: var(--t2); }
 .cta .cta__btn { height: 98rpx; font-size: 33rpx; border-radius: 22rpx; }

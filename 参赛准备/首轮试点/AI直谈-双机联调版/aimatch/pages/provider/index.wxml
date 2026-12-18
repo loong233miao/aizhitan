@@ -15,8 +15,8 @@
   </view>
   <view class="strip">
     <view class="strip__i">
-      <text class="strip__n">{{p.caseCount}}</text>
-      <text class="strip__l">案例</text>
+      <text class="strip__n">{{p.team ? p.caseCount : p.degree || '未填写'}}</text>
+      <text class="strip__l">{{p.team ? '案例' : '学历'}}</text>
     </view>
     <view class="strip__i">
       <text class="strip__n">{{p.availability}}</text>
@@ -28,10 +28,16 @@
     </view>
   </view>
 
-  <view class="blk" wx:if="{{p.detailsHidden}}"><view class="blk__t">详细简历已保护</view><view class="blk__p">学校、实习等经历需本人授权。可在沟通时请对方点击「授权详细简历」。</view></view>
-  <view class="blk" wx:if="{{p.education}}">
-    <view class="blk__t">教育经历</view>
-    <view class="blk__p">{{p.education}}</view>
+  <view class="blk" wx:if="{{!p.team}}">
+    <view class="blk__t">教育经历<text class="edit-link" wx:if="{{own}}" bindtap="onEducation" aria-role="button">完善教育经历 ›</text></view>
+    <view class="edu-line" wx:for="{{p.educationRows}}" wx:key="label">
+      <text class="edu-key">{{item.label}}</text>
+      <text class="edu-value {{item.protected || !item.value ? 'edu-muted' : ''}}">{{item.protected ? '需本人授权' : item.value || '未填写'}}</text>
+    </view>
+    <view class="edu-tip" wx:if="{{p.detailsHidden}}">详细简历已保护。可在聊天中请对方点「授权详细简历」，查看学校、专业、毕业年份、实习、荣誉和证书。</view>
+    <view class="edu-tip" wx:elif="{{own && p.resumePrivate}}">这是你的完整资料。未授权的企业只能看到学历，不能看到学校、专业、毕业年份、实习、荣誉和证书。</view>
+    <view class="edu-tip" wx:elif="{{p.education}}">教育经历由本人填写，学生认证不等于学历认证。</view>
+    <view class="edu-tip" wx:else>{{own ? '补充教育经历，让企业了解你的专业背景。' : '对方尚未填写教育经历。'}}</view>
   </view>
 
   <view class="blk" wx:if="{{p.exp}}"><view class="blk__t">{{p.team ? '团队优势' : '个人优势'}}</view><view class="blk__p">{{p.exp}}</view></view>
@@ -52,9 +58,12 @@
     <view wx:if="{{p.canVisit && p.travelKm}}" class="blk__p">可线下见面 · {{p.travelKm}} km 内可上门</view>
   </view>
 
-  <view class="blk" wx:if="{{p.work}}"><view class="blk__t">工作与实习经历</view><view class="blk__p">{{p.work}}</view></view>
-  <view class="blk" wx:if="{{p.honors}}"><view class="blk__t">所获荣誉</view><view class="blk__p">{{p.honors}}</view></view>
-  <view class="blk" wx:if="{{p.certificates}}"><view class="blk__t">资格证书</view><view class="blk__p">{{p.certificates}}</view></view>
+  <view class="blk" wx:if="{{!p.team && !p.detailsHidden}}">
+    <view class="blk__t">经历与资质</view>
+    <view class="resume-entry"><view class="entry-name">工作与实习</view><view class="entry-value {{!p.work ? 'edu-muted' : ''}}">{{p.work || '未填写'}}</view></view>
+    <view class="resume-entry"><view class="entry-name">所获荣誉</view><view class="entry-value {{!p.honors ? 'edu-muted' : ''}}">{{p.honors || '未填写'}}</view></view>
+    <view class="resume-entry"><view class="entry-name">资格证书</view><view class="entry-value {{!p.certificates ? 'edu-muted' : ''}}">{{p.certificates || '未填写'}}</view></view>
+  </view>
 
   <view class="blk">
     <view class="blk__t">项目经历 · {{p.caseCount}}</view>

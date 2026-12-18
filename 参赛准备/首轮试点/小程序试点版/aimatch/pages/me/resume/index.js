@@ -21,7 +21,7 @@ function overview (form, profile) {
     intent: [form.role, form.quote ? form.quote + ' 元起' : '面议'].filter(Boolean).join(' · '),
     meeting: profile.canVisit ? '可线下见面' + (profile.travelKm ? ' · ' + profile.travelKm + ' km 内可上门' : '') : '暂不约线下见面',
     skills: profile.techLabels.join('、'),
-    work: form.work, education: profile.education, honors: form.honors, certificates: form.certificates
+    work: form.work, honors: form.honors, certificates: form.certificates
   }
   return Object.keys(titles).map(key => ({ key, title: key === 'meeting' ? '线下见面与上门' : sections[key].title, text: titles[key] }))
 }
@@ -75,7 +75,7 @@ Page(live({
     const graduationYears = ['暂不填写']
     for (let year = new Date().getFullYear() + 12; year >= 1950; year--) graduationYears.push(String(year))
     const tasks = [['basic', '个人信息', form.name && form.city], ['intent', '求职意向', form.role], ['exp', '个人优势', form.exp],
-      ['skills', '专业技能', form.techs.length], ['education', '教育经历', form.school || form.degree], ['projects', '项目经历', profile.caseCount]]
+      ['skills', '专业技能', form.techs.length], ['education', '教育经历', form.school && form.degree], ['projects', '项目经历', profile.caseCount]]
     const missing = tasks.filter(task => !task[2])
     this.setData({ form, skills: skills(form.techs), degreeIndex: degrees.indexOf(form.degree), yearsIndex: experience.indexOf(form.years),
       summary: [form.years, form.degree, form.graduation && form.graduation + ' 届', form.city].filter(Boolean).join(' · '),
@@ -99,7 +99,7 @@ Page(live({
     const restricted = !this.data.me.resumePrivate
     this.privacyBusy = true
     wx.showModal({ title: restricted ? '仅向授权企业展示详情？' : '向所有可见企业公开详情？',
-      content: restricted ? '学校、专业、毕业年份、实习、荣誉和证书将隐藏。可在聊天中单独授权企业。基本资料、个人优势、技能和项目案例仍展示。' : '这些详细信息会重新向企业展示，单独授权名单将清空。联系方式仍需双方同意交换。',
+      content: restricted ? '学校、专业、毕业年份、实习、荣誉和证书将隐藏。可在聊天中单独授权企业。学历、个人优势、技能和项目案例仍展示。' : '这些详细信息会重新向企业展示，单独授权名单将清空。联系方式仍需双方同意交换。',
       confirmText: restricted ? '开启保护' : '确认公开', confirmColor: '#007c74',
       success: async choice => {
         if (!choice.confirm) return

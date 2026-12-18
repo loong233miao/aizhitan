@@ -396,6 +396,36 @@ test('未发送的分段可清理，不能跨会话提交，限制账号不能�
   assert.equal(record.room.convs[0].messages.length, 0)
 })
 
+test('企业公开选址独立于附近定位，仅企业本人可选址、公开和撤下', async () => {
+  const { company, talent, record } = await exchangeRoom()
+  const form = { name: '测试包装厂', city: '南昌', industry: 'print', verified: true }
+  const site = { name: '模拟厂区东门', address: '测试园区一号', latitude: 28.6, longitude: 115.7 }
+  const view = async () => (await talent('sync')).view.companies.find(item => item.id === 'co1')
+  await company('setLocation', { city: form.city, location: { latitude: 28.1234, longitude: 115.4321 }, visible: true, onsiteMeeting: true })
+  assert.equal((await view()).location, undefined)
+  assert.equal((await view()).publicSite, undefined)
+  assert.ok((await talent('updateCompany', { ...form, publicSite: site, publishSite: true })).error)
+  assert.ok((await company('updateCompany', { ...form, publicSite: site })).error)
+  assert.ok((await company('updateCompany', { ...form, publishSite: true, publicSite: { ...site, latitude: 91 } })).error)
+  assert.ok((await company('updateCompany', { ...form, publishSite: true, publicSite: { ...site, extra: '不保存' } })).value)
+  const published = await view()
+  assert.deepEqual(published.publicSite, site)
+  assert.equal(published.location, undefined)
+  assert.equal(published.industry, 'print')
+  assert.equal(published.onsiteMeeting, true)
+  assert.equal(published.verified, false)
+  verified(record.room, 'co1')
+  assert.equal((await view()).verified, true)
+  record.room.verifications[0].subject = '旧企业名称'
+  assert.equal((await view()).verified, false)
+  assert.ok((await company('updateCompany', { ...form, publicSite: null })).value)
+  assert.equal((await view()).publicSite, undefined)
+  assert.equal(record.room.companies[0].location.latitude, 28.1234)
+  await company('updateCompany', { ...form, publishSite: true, publicSite: site })
+  await company('updateCompany', { ...form, name: '测试新企业' })
+  assert.equal((await view()).publicSite, undefined)
+})
+
 test('收藏人才按企业隔离，详细简历授权仅覆盖指定企业且可撤回', async () => {
   const { device } = mockCloud()
   const company = device('first-company')
@@ -405,7 +435,7 @@ test('收藏人才按企业隔离，详细简历授权仅覆盖指定企业且�
   await other('register', { name: '企业乙', role: 'client', accepted: true })
   const registration = await maker('register', { name: '测试人才', role: 'provider', accepted: true, direction: '开发' })
   const providerId = registration.view.me.id
-  const fields = { name: '测试人才', role: '开发', techs: ['ocr'], school: '非公开学校', major: '非公开专业', honors: '非公开奖项', work: '非公开实习', certificates: '非公开证书' }
+  const fields = { name: '测试人才', role: '开发', techs: ['ocr'], degree: '本科', graduation: '2029', school: '非公开学校', major: '非公开专业', honors: '非公开奖项', work: '非公开实习', certificates: '非公开证书' }
   await maker('updateResume', fields)
   await maker('resumePrivacy', { restricted: true })
   const saved = await company('toggleTalent', { providerId })
@@ -416,11 +446,15 @@ test('收藏人才按企业隔离，详细简历授权仅覆盖指定企业且�
   assert.ok((await other('toggleTalent', { providerId: 'p1' })).error)
   assert.ok((await company('resumePrivacy', { restricted: false })).error)
   assert.doesNotMatch(JSON.stringify(saved.view), /非公开/)
+  assert.equal(saved.view.providers[0].degree, '本科')
+  assert.equal(saved.view.providers[0].detailsHidden, true)
+  assert.equal(saved.view.providers[0].graduation, undefined)
   const need = await company('addNeed', { title: '开发企业产品主页', desc: '制作支持桌面和移动设备访问的企业产品网站，交付完整源码。', category: 'small', negotiable: true })
   const cid = (await company('inviteProvider', { providerId, needId: need.value.id })).value.id
   assert.ok((await company('shareResume', { cid, allow: true })).error)
   assert.ok((await maker('shareResume', { cid, allow: true, companyId: 'other-company' })).value)
-  assert.equal((await company('sync')).view.providers[0].school, fields.school)
+  const authorized = (await company('sync')).view.providers[0]
+  for (const key of ['school', 'major', 'degree', 'graduation', 'work', 'honors', 'certificates']) assert.equal(authorized[key], fields[key])
   assert.doesNotMatch(JSON.stringify((await other('sync')).view), /非公开/)
   assert.ok((await maker('shareResume', { cid, allow: false })).value)
   assert.doesNotMatch(JSON.stringify((await company('sync')).view), /非公开/)
@@ -616,7 +650,7 @@ test('线下面谈不强制定位，更新简历不丢上门、毕业年份、�
   const employer = await company('setLocation', { ...visit, onsiteMeeting: true })
   assert.equal(employer.view.companies[0].onsiteMeeting, true)
   const basic = { name: '联调测试', role: '网页开发', city: '南昌', remote: true, years: '在校生' }
-  const extra = { graduation: '2029', work: '实习项目', honors: '示例荣誉', certificates: '示例证书' }
+  const extra = { school: '示例理工大学', major: '物联网工程', degree: '本科', graduation: '2029', work: '实习项目', honors: '示例荣誉', certificates: '示例证书' }
   assert.ok((await maker('updateResume', { ...basic, ...extra })).value.ok)
   assert.ok((await maker('updateResume', basic)).value.ok)
   const profile = (await company('sync')).view.providers[0]
@@ -628,6 +662,7 @@ test('线下面谈不强制定位，更新简历不丢上门、毕业年份、�
   assert.ok((await maker('updateResume', { ...basic, graduation: '9999' })).error)
   assert.ok((await maker('updateResume', { ...basic, honors: '奖'.repeat(601) })).error)
   assert.equal((await maker('updateResume', { ...basic, honors: '' })).view.providers[0].honors, '')
+  assert.equal((await maker('updateResume', { ...basic, degree: '' })).view.providers[0].degree, '')
 })
 
 test('头像只由当前账号上传、更新和移除，资料和列表读回一致', async () => {

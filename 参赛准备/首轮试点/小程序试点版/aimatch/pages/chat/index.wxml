@@ -8,7 +8,7 @@
   <view class="contact-tools">
     <view class="tool" bindtap="onProfile" aria-role="button" hover-class="tool--pressed">
       <image src="{{isClient ? '/assets/me/file.svg' : '/assets/me/building.svg'}}"/>
-      <text>{{isClient ? '查看简历' : '企业主页'}}</text>
+      <text>{{isClient ? '查看简历' : '企业资质'}}</text>
     </view>
     <view wx:for="{{exchanges}}" wx:key="key" class="tool {{item.active ? 'tool--active' : ''}}" bindtap="onContact" data-source="toolbar" data-key="{{item.key}}" data-id="{{item.id}}" aria-role="button" hover-class="tool--pressed">
       <image src="/assets/me/{{item.icon}}.svg"/><text>{{item.title}}</text>

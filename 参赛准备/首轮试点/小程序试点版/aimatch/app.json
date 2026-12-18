@@ -24,7 +24,7 @@
   "requiredPrivateInfos": ["getLocation", "chooseLocation"],
   "permission": {
     "scope.userLocation": {
-      "desc": "用于计算附近距离，或在聊天中由你选择并确认发送地点"
+      "desc": "用于计算附近距离、聊天选点或由企业选择并确认公开地址"
     }
   },
   "window": {

@@ -18,6 +18,7 @@ Page(live({
   onShow () {
     const p = store.getProvider(this.pid)
     if (!p) {
+      this.setData({ p: null })
       wx.showToast({ title: '暂时无法查看这份资料', icon: 'none' })
       setTimeout(() => wx.navigateBack(), 800)
       return
@@ -28,7 +29,7 @@ Page(live({
       own: !this.data.isClient && store.getMe().provider_id === p.id,
       myNeeds: store.myNeeds().filter(n => n.status !== 'closed')
     })
-    wx.setNavigationBarTitle({ title: p.team ? '团队主页' : '项目简历' })
+    wx.setNavigationBarTitle({ title: p.team ? '团队主页' : '个人简历' })
     if (this.invite && this.data.isClient) {
       this.invite = false
       this.onContact()
@@ -37,6 +38,10 @@ Page(live({
 
   onEditResume () {
     if (this.data.own) wx.navigateTo({ url: '/pages/me/resume/index' })
+  },
+
+  onEducation () {
+    if (this.data.own) wx.navigateTo({ url: '/pages/me/resume/index?section=education' })
   },
 
   async onSaveTalent () {

@@ -36,6 +36,10 @@
       </view>
     </view>
     <view class="paper">
+      <view class="resume-row" data-section="education" bindtap="onOpen" hover-class="pressed" aria-role="button">
+        <view class="row-heading"><text>教育经历</text><image wx:if="{{form.degree || form.school}}" class="edit" src="/assets/me/edit.svg"/><view wx:else class="add">＋</view></view>
+        <view class="description">{{form.degree || '学历未填写'}} · {{form.school || '学校未填写'}}<text wx:if="{{form.major}}"> · {{form.major}}</text><text wx:if="{{form.graduation}}"> · {{form.graduation}} 届</text></view>
+      </view>
       <view class="resume-row">
         <view class="row-heading" data-section="projects" bindtap="onOpen" hover-class="pressed" aria-role="button"><text>项目经历</text><view class="add">＋</view></view>
         <view wx:if="{{!projects.length}}" class="description empty-line" data-section="projects" bindtap="onOpen">添加案例，说明你负责的工作与成果</view>
@@ -49,7 +53,7 @@
     <view class="cta dock"><view class="preview" bindtap="onPreview" hover-class="pressed" aria-role="button"><image src="/assets/me/preview.svg"/>预览简历</view><view class="cta__btn primary" data-section="projects" bindtap="onOpen" aria-role="button">添加项目经历</view></view>
   </block>
   <block wx:else>
-    <view class="note">{{section === 'basic' ? '姓名或昵称会展示给企业，联系方式不会出现在公开简历上。' : '学校、实习、荣誉和证书遵循简历隐私设置。请勿填写私人联系方式。'}}</view>
+    <view class="note">{{section === 'basic' ? '姓名或昵称会展示给企业，联系方式不会出现在公开简历上。' : section === 'education' ? '学历对可查看简历的企业展示。学校、专业和毕业年份遵循简历隐私设置。' : '学校、实习、荣誉和证书遵循简历隐私设置。请勿填写私人联系方式。'}}</view>
     <view class="paper" wx:if="{{section === 'basic' || section === 'intent' || firstResume}}" id="intent">
       <button wx:if="{{section === 'basic' && online}}" class="avatar-line" open-type="chooseAvatar" bindchooseavatar="onAvatar" binderror="onAvatar" disabled="{{uploading || saving}}">
         <view class="grow"><view class="field-name">头像</view><view class="change">{{uploading ? '保存中…' : '点击更换，立即生效'}}</view></view>
@@ -70,7 +74,8 @@
     <view wx:if="{{section === 'basic'}}" class="paper">
       <view class="private-row" data-section="contact" bindtap="onOpen" hover-class="pressed"><image class="shield" src="/assets/me/shield.svg"/><view class="grow"><view class="private-title">联系方式<text>单独保存</text></view><view class="private-line">{{contactLine || '手机号、微信号、邮箱'}}</view></view><view class="arw"></view></view>
     </view>
-    <view wx:if="{{section === 'education'}}" class="paper">
+    <view wx:if="{{section === 'education' || section === 'basic'}}" class="paper">
+      <view class="note" wx:if="{{section === 'basic'}}">学历对企业展示，学校、专业和毕业年份遵循简历隐私设置。</view>
       <view class="field"><view class="field-name">学校</view><input value="{{form.school}}" data-key="school" bindinput="onField" maxlength="40" placeholder="填写学校名称"/></view>
       <view class="field"><view class="field-name">专业</view><input value="{{form.major}}" data-key="major" bindinput="onField" maxlength="40" placeholder="填写所学专业"/></view>
       <picker range="{{degrees}}" value="{{degreeIndex}}" bindchange="onChoice" data-key="degree"><view class="field"><view class="field-name">学历</view><view class="choice">{{form.degree || '请选择'}}<view class="arw"></view></view></view></picker>

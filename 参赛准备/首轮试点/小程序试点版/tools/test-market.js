@@ -543,6 +543,76 @@ test('发布人可从管理列表撤销、详情恢复，取消不改状态，�
   assert.ok(store.getNeeds().some(item => item.id === need.id))
 })
 
+test('企业选址需确认并保存，求职者从企业资质打开公开地图，撤下后不可再导航', async context => {
+  await store.execute('reset')
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  const site = { name: '测试厂东门', address: '模拟园区东侧', latitude: 28.68, longitude: 115.86 }
+  const opened = []
+  wx.chooseLocation = options => options.success(site)
+  wx.openLocation = options => opened.push(options)
+  wx.navigateBack = () => {}
+  context.after(async () => {
+    delete wx.chooseLocation
+    delete wx.openLocation
+    delete wx.navigateBack
+    await store.execute('reset')
+  })
+  const editor = page('me/company')
+  await editor.onShow()
+  editor.onName({ detail: { value: '模拟测试工厂' } })
+  editor.onChooseSite()
+  assert.equal(editor.data.publicSite, null)
+  context.mock.method(wx, 'showModal', options => options.success({ confirm: true }))
+  editor.onChooseSite()
+  assert.equal(store.getCompany('co1').publicSite, undefined)
+  await editor.onSave()
+  await store.execute('switchRole', { role: 'provider' })
+  const profile = page('company')
+  profile.onLoad({ id: 'co1' })
+  await profile.onShow()
+  assert.equal(profile.data.own, false)
+  assert.equal(profile.data.co.verificationLabel, '暂未认证')
+  assert.deepEqual(profile.data.co.publicSite, site)
+  assert.equal(profile.data.co.location, undefined)
+  profile.onMap()
+  assert.equal(opened[0].latitude, site.latitude)
+  assert.equal(opened[0].address, site.address)
+  await store.execute('switchRole', { role: 'client' })
+  const edit = page('me/company')
+  await edit.onShow()
+  edit.onRemoveSite()
+  await edit.onSave()
+  await store.execute('switchRole', { role: 'provider' })
+  await profile.onShow()
+  profile.onMap()
+  assert.equal(opened.length, 1)
+  assert.equal(profile.data.co.publicSite, undefined)
+})
+
+test('企业查看简历展示四项教育资料和本人全部项目，受保护的字段与未填写分开', async context => {
+  await store.execute('reset')
+  context.after(() => store.execute('reset'))
+  const profile = page('provider')
+  profile.onLoad({ id: 'p1' })
+  await profile.onShow()
+  assert.equal(profile.data.p.educationRows.length, 4)
+  assert.ok(profile.data.p.educationRows.every(row => !row.protected && !row.value))
+  await store.execute('switchRole', { role: 'provider' })
+  await store.execute('updateResume', { name: '测试人才', role: '应用开发', degree: '本科', school: '示例学院', major: '软件工程', graduation: '2029' })
+  await store.execute('switchRole', { role: 'client' })
+  await profile.onShow()
+  assert.deepEqual(profile.data.p.educationRows.map(row => row.value), ['本科', '示例学院', '软件工程', '2029 年'])
+  assert.ok(profile.data.p.caseCount >= 2)
+  assert.ok(profile.data.p.cases.every(item => item.provider_id === 'p1'))
+  await store.execute('switchRole', { role: 'provider' })
+  await store.execute('resumePrivacy', { restricted: true })
+  await store.execute('switchRole', { role: 'client' })
+  await profile.onShow()
+  assert.equal(profile.data.p.educationRows[0].value, '本科')
+  assert.ok(profile.data.p.educationRows.slice(1).every(row => row.protected && !row.value))
+  assert.doesNotMatch(JSON.stringify(profile.data.p), /示例学院|软件工程/)
+})
+
 test('企业从指定项目找人只续聊该项目；求职者可从聊天查看企业', async context => {
   await store.execute('switchRole', { role: 'client' })
   const create = async title => store.execute('addNeed', { category: 'small', title, negotiable: true,

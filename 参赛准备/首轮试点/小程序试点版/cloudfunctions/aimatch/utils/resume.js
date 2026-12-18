@@ -41,7 +41,7 @@ function resumeFields (input, previous = {}) {
   const quote = field(input.quote, '起步报价', 7)
   if (quote && !/^[1-9]\d{0,6}$/.test(quote)) throw new Error('报价请填正整数，或留空面议')
   const years = field(input.years, '工作经验', 8)
-  const degree = field(input.degree, '学历', 8)
+  const degree = field(input.degree === undefined ? previous.degree : input.degree, '学历', 8)
   const graduation = field(input.graduation === undefined ? previous.graduation : input.graduation, '毕业年份', 4)
   if (graduation && (!/^\d{4}$/.test(graduation) || Number(graduation) < 1950 || Number(graduation) > new Date().getFullYear() + 12)) throw new Error('请检查毕业年份')
   if (!experience.includes(years) || !degrees.includes(degree)) throw new Error('请重新选择经验和学历')
@@ -51,7 +51,8 @@ function resumeFields (input, previous = {}) {
   }
   return {
     name, initial: Array.from(name)[0], role, years, degree, org: '个人',
-    school: field(input.school, '学校', 40), major: field(input.major, '专业', 40), graduation,
+    school: field(input.school === undefined ? previous.school : input.school, '学校', 40),
+    major: field(input.major === undefined ? previous.major : input.major, '专业', 40), graduation,
     work: field(input.work === undefined ? previous.work : input.work, '工作与实习经历', 1000),
     honors: field(input.honors === undefined ? previous.honors : input.honors, '所获荣誉', 600),
     certificates: field(input.certificates === undefined ? previous.certificates : input.certificates, '资格证书', 400),

@@ -3,19 +3,36 @@
     <view class="chd__logo"><profile-photo photo="{{co.avatar}}" initial="{{co.publisher.initial}}"/></view>
     <view class="chd__main">
       <view class="chd__name">{{co.name}}</view>
-      <view class="chd__meta">{{co.city}}<text wx:if="{{co.financing}}"> {{co.financing}}</text><text wx:if="{{co.size}}"> {{co.size}}</text></view>
+      <view class="chd__meta">{{co.industryLabel || '行业未填写'}}<text wx:if="{{co.size}}"> · {{co.size}}</text><text wx:if="{{co.financing}}"> · {{co.financing}}</text></view>
     </view>
-    <view wx:if="{{co.example}}" class="tag">示例</view>
-    <view wx:elif="{{co.verified}}" class="vbadge">已认证</view>
   </view>
   <view class="trust-line">
-    <text wx:if="{{co.onsiteMeeting}}" class="trust-badge">可预约到厂面谈</text>
+    <text class="vbadge {{co.verified ? '' : 'vbadge--neutral'}}">{{co.verificationLabel}}</text>
     <text>{{co.completed ? '试做验收 ' + co.completed + ' 次' : '暂无试做验收记录'}}</text>
   </view>
 
   <view class="blk">
+    <view class="blk__t">企业资质<view class="action" wx:if="{{own}}" bindtap="onTrust" aria-role="button">管理认证 ›</view></view>
+    <view class="check-row"><image src="/assets/me/shield.svg"/><text>营业执照</text><text class="check-result {{co.verified ? 'checked' : ''}}">{{co.example ? '示例资料' : co.verified ? '已核验' : '暂无有效认证'}}</text></view>
+    <view class="check-row"><image src="/assets/me/file.svg"/><text>企业发布授权</text><text class="check-result {{co.verified ? 'checked' : ''}}">{{co.example ? '示例资料' : co.verified ? '已核验' : '暂无有效认证'}}</text></view>
+    <view class="notice">{{co.example ? '仅供演示，不代表真实企业或认证结果。' : co.verified ? '平台已审核企业主体和发布授权。地址由企业自行提供，认证不担保履约或付款。' : '该企业暂无有效的平台认证。合作前请核对签约主体和付款方式。'}}</view>
+  </view>
+
+  <view class="blk">
+    <view class="blk__t">企业位置<view class="action" wx:if="{{own}}" bindtap="onEdit" aria-role="button">编辑地址 ›</view></view>
+    <view class="address" wx:if="{{co.publicSite}}" bindtap="onMap" aria-role="button" hover-class="address--pressed">
+      <image src="/assets/me/pin.svg"/>
+      <view class="address-body"><view class="address-title">{{co.publicSite.name}}</view><view class="address-copy">{{co.publicSite.address}}</view></view>
+      <text class="map-link">打开地图 ›</text>
+    </view>
+    <view wx:else class="blk__p">{{co.city || '城市未填写'}} · 暂未公开详细地址</view>
+    <view class="visit"><text>{{co.onsiteMeeting ? '可预约到厂面谈' : '暂未开放到厂面谈'}}</text><text wx:if="{{!own && co.distanceLabel}}">附近定位：{{co.distanceLabel}}</text></view>
+    <view class="notice" wx:if="{{co.onsiteMeeting && !own}}">到访前，请在聊天中确认时间、厂区入口和接待安排。</view>
+  </view>
+
+  <view class="blk">
     <view class="blk__t">企业简介</view>
-    <view class="blk__p">{{co.intro}}</view>
+    <view class="blk__p">{{co.intro || '企业暂未填写简介'}}</view>
   </view>
 
   <view wx:if="{{co.reply || co.active}}" class="blk">

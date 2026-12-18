@@ -117,7 +117,12 @@ async function toggleNeed (page, needId) {
 
 function decorateCompany (co) {
   const needs = read().needs.filter(n => n.company_id === co.id && n.status !== 'closed')
+  const verified = !co.example && co.verified === true
+  const distance = co.locationVisible && Number.isFinite(co.distanceKm) && !co.example ? co.distanceKm : null
   return Object.assign({}, co, {
+    verified,
+    verificationLabel: co.example ? '示例企业' : verified ? '企业认证通过' : '暂未认证',
+    distanceLabel: distance === null ? '' : distance < 1 ? '距离不足 1 公里' : '距你约 ' + Math.round(distance) + ' 公里',
     industryLabel: C.labelOf(C.INDUSTRIES, co.industry),
     pubBg: C.avaColor(co.publisher.color),
     locationVisible: !!co.locationVisible,
@@ -155,6 +160,7 @@ function decorateCase (c) {
   return Object.assign({}, c, {
     industryLabel: C.labelOf(C.INDUSTRIES, c.industry),
     sceneLabels: C.labelsOf(C.SCENES, c.scenes),
+    techLabels: C.labelsOf(C.TECHS, c.techs),
     resultLabel: C.labelOf(C.RESULTS, c.result),
     // 类名在这里拼好，wxml 里不做字符串拼接
     resultClass: 'badge--' + c.result,
@@ -166,9 +172,17 @@ function decorateCase (c) {
 function decorateProvider (p) {
   const years = /^\d+\s*年$/.test(p.years) ? p.years.replace(/\s/g, '') + '经验' : p.resumeSaved ? p.years : ''
   const org = p.team ? p.org.split(' · ').pop() : '个人'
+  const cases = getCasesByProvider(p.id)
+  const educationRows = [
+    { label: '学历', value: p.degree },
+    { label: '学校', value: p.school },
+    { label: '专业', value: p.major },
+    { label: '毕业年份', value: p.graduation && p.graduation + ' 年' }
+  ].map(row => ({ label: row.label, value: row.value || '', protected: !!p.detailsHidden && row.label !== '学历' }))
   return Object.assign({}, p, {
     headline: [p.city, years, p.degree || org].filter(Boolean).join(' · '),
     education: [p.school, p.major, p.degree, p.graduation && p.graduation + ' 届'].filter(Boolean).join(' · '),
+    educationRows,
     availability: p.pilot ? '待沟通' : p.visible ? '本周可接单' : '需确认排期',
     avaBg: C.avaColor(p.color),
     techLabels: C.labelsOf(C.TECHS, p.techs),
@@ -176,11 +190,8 @@ function decorateProvider (p) {
     provisionLabels: C.labelsOf(C.PROVISIONS, p.provisions).map(label => label === '需到厂' ? '可上门' : label),
     locationVisible: !!p.locationVisible,
     canVisit: (p.provisions || []).indexOf('onsite') >= 0,
-    caseCount: (p.cases || []).length,
-    cases: (p.cases || []).map(id => {
-      const c = read().cases.find(i => i.id === id)
-      return c ? decorateCase(c) : null
-    }).filter(Boolean)
+    caseCount: cases.length,
+    cases
   })
 }
 

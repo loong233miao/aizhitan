@@ -19,7 +19,7 @@ function companyIdentity (company) {
 function talentIdentity (provider, cases) {
   const pilot = provider.id === 'p1' && provider.years === '演示账号'
   const name = pilot ? '联调开发者' : provider.id === 'p2' && provider.name === '陈工' ? '恒曦智能' : provider.name
-  const team = provider.org !== '个人' && provider.org !== '模拟服务方'
+  const team = !!provider.org && !pilot && provider.org !== '个人' && provider.org !== '模拟服务方'
   const identity = { ...provider, name, initial: Array.from(name)[0], team }
   if (!pilot) return identity
   const projects = cases.filter(item => item.provider_id === provider.id)

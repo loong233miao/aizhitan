@@ -48,7 +48,7 @@
         <image src="/assets/me/board.svg"/><text>需求管理</text><text class="hint">标签与状态</text>
       </view>
       <view class="action" hover-class="pressed" aria-role="button" bindtap="onCompany">
-        <image src="/assets/me/building.svg"/><text>企业资料</text><text class="hint">编辑简介</text>
+        <image src="/assets/me/building.svg"/><text>企业资料</text><text class="hint">简介与地址</text>
       </view>
       <view class="action" hover-class="pressed" aria-role="button" bindtap="onHome">
         <image src="/assets/me/discover.svg"/><text>推荐人才</text><text class="hint">查看简历</text>

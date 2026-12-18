@@ -109,3 +109,13 @@ page {
 .resume-actions { display: flex; gap: 16rpx; }
 .resume-actions .cta__btn { flex: 1; }
 .resume-actions .resume-secondary { background: var(--brand-weak); color: var(--brand); }
+.edit-link { margin-left: auto; padding: 6rpx 0 6rpx 20rpx; font-size: 27rpx; color: #00756b; }
+.edu-line { display: flex; align-items: baseline; padding: 12rpx 0; font-size: 30rpx; line-height: 1.55; }
+.edu-key { width: 168rpx; flex: none; color: #54636b; }
+.edu-value { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+.edu-muted { font-weight: 400; color: #67747b; }
+.edu-tip { margin-top: 18rpx; background: #eff8f6; color: #385c5a; padding: 18rpx 22rpx; font-size: 26rpx; line-height: 1.6; border-radius: 16rpx; }
+.resume-entry { padding: 16rpx 0; font-size: 29rpx; line-height: 1.6; }
+.resume-entry + .resume-entry { border-top: 1rpx solid var(--line); }
+.entry-name { color: #36464c; font-weight: 600; }
+.entry-value { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6rpx; }

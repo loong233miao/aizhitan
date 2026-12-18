@@ -113,7 +113,7 @@ function summary (room, owner, me) {
   me.verifications = []
   me.reviewQueue = []
   for (const row of records) {
-    if (approved(row)) {
+    if (approved(row) && (row.type !== 'company' || room.companies.some(item => item.id === row.owner && item.name === row.subject))) {
       if (!publicLabels[row.owner]) publicLabels[row.owner] = []
       publicLabels[row.owner].push(row.type === 'skill' ? row.skill + '已核验' : labels[row.type] + '通过')
     }

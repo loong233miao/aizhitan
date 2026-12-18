@@ -40,12 +40,26 @@ page {
 }
 .vbadge {
   flex-shrink: 0;
-  font-size: 21rpx;
+  font-size: 26rpx;
   color: #12855B;
   background: #E8F7EE;
   padding: 6rpx 14rpx;
   border-radius: 6rpx;
 }
+.vbadge--neutral { color: #556368; background: #eef2f3; }
+.action { margin-left: auto; color: #00756b; font-size: 28rpx; padding: 6rpx 0 6rpx 18rpx; }
+.check-row, .address, .visit { display: flex; align-items: center; gap: 16rpx; }
+.check-row { font-size: 30rpx; padding: 14rpx 0; }
+.check-row image, .address image { width: 46rpx; height: 46rpx; flex: none; }
+.check-result { margin-left: auto; font-size: 27rpx; color: #65727a; }
+.checked, .map-link { font-weight: 600; color: #00756b; }
+.notice, .address-copy { color: #56676c; font-size: 27rpx; line-height: 1.6; margin-top: 12rpx; }
+.address { background: #edf8f6; padding: 22rpx 18rpx; border-radius: 18rpx; }
+.address--pressed { background: #d7f0ec; }
+.address-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.address-title { font-size: 31rpx; font-weight: 600; }
+.map-link { font-size: 27rpx; flex: none; }
+.visit { flex-wrap: wrap; justify-content: space-between; color: #35545a; font-size: 27rpx; margin-top: 18rpx; }
 
 /* 区块 */
 .blk {
@@ -73,6 +87,8 @@ page {
   margin-right: 12rpx;
 }
 .blk__p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: 26rpx;
   color: #4B5563;
   line-height: 1.75;

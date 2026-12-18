@@ -330,9 +330,23 @@ function apply (room, role, action, input, now = Date.now()) {
     check(financing === '' || C.FINANCING.includes(financing), '请选择融资阶段')
     const name = text(input.name, 64, 1)
     const renamed = name !== company.name
+    const city = text(input.city, 24)
+    const industry = input.industry === undefined ? company.industry || '' : input.industry
+    check(industry === '' || C.labelOf(C.INDUSTRIES, industry), '请选择所属行业')
+    let publicSite = renamed || city !== company.city ? null : company.publicSite
+    if (input.publicSite === null) publicSite = null
+    else if (input.publicSite !== undefined) {
+      check(input.publishSite === true && input.publicSite, '请确认公开企业地址')
+      const { latitude, longitude } = input.publicSite
+      check(Number.isFinite(latitude) && Math.abs(latitude) <= 90 && Number.isFinite(longitude) && Math.abs(longitude) <= 180, '请重新选择企业地址')
+      publicSite = { name: text(input.publicSite.name, 80, 1), address: text(input.publicSite.address, 160, 1), latitude, longitude }
+    }
+    const size = text(input.size, 20)
+    const intro = text(input.intro, 200)
     if (renamed) trust.invalidate(room, company.id)
-    Object.assign(company, { name, industry: C.labelOf(C.INDUSTRIES, input.industry) ? input.industry : company.industry || '',
-      city: text(input.city, 24), size: text(input.size, 20), financing, intro: text(input.intro, 200), shared: true, verified: false })
+    Object.assign(company, { name, industry, city, size, financing, intro, shared: true, verified: false })
+    if (publicSite) company.publicSite = publicSite
+    else delete company.publicSite
     for (const n of room.needs) {
       if (n.company_id !== company.id) continue
       if (renamed) delete n.demoListing
