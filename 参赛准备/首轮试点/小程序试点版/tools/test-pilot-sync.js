@@ -38,7 +38,7 @@ function mockCloud (storage = {}) {
       init () {}, database: () => db, getWXContext: () => ({ OPENID: identity })
     }
     const sandbox = {
-      Buffer, console, exports: {}, process: { env: { CLIENT_OPENID: 'mock-A', PROVIDER_OPENID: 'mock-B', AIMATCH_REVIEWERS: storage.reviewers, AIMATCH_DESK_REVIEW: storage.deskReview } },
+      Buffer, console, exports: {}, process: { env: { CLIENT_OPENID: 'mock-A', PROVIDER_OPENID: 'mock-B', AIMATCH_REVIEWERS: storage.reviewers, AIMATCH_DESK_REVIEW: storage.deskReview, ...storage.asrEnv } },
       require: moduleName => moduleName === 'wx-server-sdk' ? sdk : moduleName === 'crypto' ? require('crypto')
         : require('../cloudfunctions/aimatch/' + moduleName)
     }
@@ -289,8 +289,8 @@ test('联系方式仅本人收到打码摘要，企业、求职者和旧账号�
   assert.equal((await device('outsider')('setContact', { key: 'phone', value: contact.phone })).registrationRequired, true)
 })
 
-async function exchangeRoom () {
-  const { device, record, uploads } = mockCloud()
+async function exchangeRoom (storage) {
+  const { device, record, uploads } = mockCloud(storage)
   const company = device('mock-A')
   const talent = device('new-talent')
   await talent('register', { role: 'provider', name: '林晓', accepted: true, direction: '网页设计' })
@@ -300,6 +300,36 @@ async function exchangeRoom () {
   const save = async (user, key, value) => (await user('setContact', { key, value })).view.me.contactVersions[key]
   return { company, talent, cid, save, record, uploads, outsider: device('mock-B') }
 }
+
+test('转文字默认关闭，开启后仅双方能读取已发送的语音，不接受客户端替换音频', async context => {
+  const asr = require('../cloudfunctions/aimatch/utils/asr')
+  const disabled = await exchangeRoom()
+  assert.match((await disabled.company('transcribeVoice', {})).error, /未启用/)
+  const asrEnv = { AIMATCH_ASR: '1', TENCENTCLOUD_SECRETID: 'test', TENCENTCLOUD_SECRETKEY: 'test', TENCENTCLOUD_SESSIONTOKEN: 'test' }
+  const { company, talent, outsider, cid, record } = await exchangeRoom({ asrEnv })
+  const content = Buffer.concat([Buffer.from('fff360', 'hex'), Buffer.alloc(4096)]).toString('base64')
+  const sent = await talent('sendAttachment', { cid, name: '语音.mp3', type: 'voice', content, duration: 2 })
+  const msgId = sent.view.convs[0].messages.at(-1).id
+  const data = { cid, msgId, content: '不可用的客户端音频' }
+  const recognize = context.mock.method(asr, 'recognize', async () => '只在当前页面展示')
+  assert.ok((await outsider('transcribeVoice', data)).error)
+  assert.ok((await company('transcribeVoice', { ...data, cid: 'other' })).error)
+  assert.equal(recognize.mock.callCount(), 0)
+  const revision = record.room.revision
+  for (const user of [company, talent]) {
+    assert.equal((await user('transcribeVoice', data)).text, '只在当前页面展示')
+    assert.match((await user('transcribeVoice', data)).error, /稍后/)
+  }
+  assert.equal(recognize.mock.callCount(), 2)
+  assert.deepEqual(recognize.mock.calls[0].arguments.slice(1), [content, 4099])
+  assert.equal(record.room.revision, revision)
+  assert.equal(record.room.convs[0].messages.length, 1)
+  assert.doesNotMatch(JSON.stringify(record.room), /只在当前页面展示/)
+  assert.doesNotMatch(JSON.stringify((await talent('sync')).view), /asrUsage/)
+  record.room.asrUsage.total = 50
+  assert.match((await company('transcribeVoice', data)).error, /次数已用完/)
+  assert.equal(recognize.mock.callCount(), 2)
+})
 
 test('10 MB PDF：分段不生成消息，全部到齐后只发一次，收件方按段读回且字节一致', async () => {
   const { company, talent, outsider, cid, record, uploads } = await exchangeRoom()

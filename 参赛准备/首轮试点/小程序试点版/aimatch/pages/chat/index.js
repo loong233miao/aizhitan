@@ -43,7 +43,8 @@ Page(live({
   onReport () { require('../../utils/report.js')('chat', this.cid) },
   data: {
     moreOpen: false, mediaBusy: false, recording: false, playing: 0,
-    voiceStatus: '', voicePreview: '', focusDraft: false, draftCursor: -1,
+    voiceMode: false, voiceCancel: false, voiceStatus: '', transcribing: 0, transcripts: {},
+    focusDraft: false, draftCursor: -1,
     emojiOpen: false, emojiGroups, emojiIndex: 0, canSend: false, transfer: '',
     conv: null,
     preview: null,
@@ -171,7 +172,7 @@ Page(live({
   toggleEmoji () {
     if (this.data.recording || this.data.mediaBusy) return
     if (wx.hideKeyboard) wx.hideKeyboard()
-    this.setData({ emojiOpen: !this.data.emojiOpen, moreOpen: false })
+    this.setData({ emojiOpen: !this.data.emojiOpen, moreOpen: false, voiceMode: false })
   },
 
   changeEmojiGroup (event) {
@@ -209,7 +210,7 @@ Page(live({
 
   onQuick (e) {
     if (this.data.recording) return
-    this.setData({ moreOpen: false, emojiOpen: false })
+    this.setData({ moreOpen: false, emojiOpen: false, voiceMode: false })
     this.setDraft(e.currentTarget.dataset.t)
   },
 

@@ -1,5 +1,5 @@
 const store = require('./store.js')
-const dictation = require('./dictation.js')
+const voice = require('./chat-voice.js')
 const { attachment, pdfInfo, formatSize, validatePart, partBytes, inlineLimit } = require('./attachment.js')
 const { pickerUrl } = require('../config/pdf.js')
 
@@ -132,7 +132,7 @@ function cleanup (page, unload) {
     page.disposed = true
     page.pendingPdf = null
   }
-  dictation.cancel(page)
+  voice.cancel(page)
   if (page.player) {
     page.player.destroy()
     page.player = null
@@ -144,12 +144,25 @@ function cleanup (page, unload) {
 }
 
 const methods = {
-  cancelVoice () {
-    dictation.cancel(this)
+  toggleVoice () {
+    if (this.data.recording || this.data.mediaBusy) return
+    const voiceMode = !this.data.voiceMode
+    if (voiceMode && wx.hideKeyboard) wx.hideKeyboard()
+    this.setData({ voiceMode, focusDraft: !voiceMode, moreOpen: false, emojiOpen: false })
   },
 
+  startVoice (event) {
+    if (this.player) cleanup(this, false)
+    voice.start(this, event)
+  },
+
+  moveVoice (event) { voice.move(this, event) },
+  endVoice (event) { return voice.end(this, event) },
+  cancelVoice () { voice.cancel(this) },
+  transcribeVoice (event) { return voice.transcribe(this, Number(event.currentTarget.dataset.id)) },
+
   toggleMore () {
-    if (this.data.recording || this.data.canSend || this.data.mediaBusy) return
+    if (this.data.recording || (this.data.canSend && !this.data.voiceMode) || this.data.mediaBusy) return
     if (wx.hideKeyboard) wx.hideKeyboard()
     this.setData({ moreOpen: !this.data.moreOpen, emojiOpen: false })
   },
@@ -165,13 +178,10 @@ const methods = {
 
   async onMedia (event) {
     const type = event.currentTarget.dataset.type
-    if (this.picking || this.openingMedia || this.data.mediaBusy || (this.data.recording && type !== 'voice')) return
+    if (this.picking || this.openingMedia || this.data.mediaBusy || this.data.recording) return
     this.picking = true
     try {
-      if (type === 'voice') {
-        if (this.player) cleanup(this, false)
-        dictation.toggle(this)
-      } else if (type === 'place') {
+      if (type === 'place') {
         const { name, address, latitude, longitude } = await invoke(wx.chooseLocation, {})
         await send(this, 'sendPlace', { name: name || '地图选点', address, latitude, longitude }, '发送所选地点及精确坐标：' + (name || address || '地图选点'))
       } else if (type === 'image') {

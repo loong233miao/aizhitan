@@ -41,11 +41,19 @@
 
         <!-- 普通文字 -->
         <view wx:if="{{item.kind === 'text'}}" class="bubble">{{item.text}}</view>
-        <view wx:if="{{item.media}}" class="attachment" aria-role="button" bindtap="openMedia" data-id="{{item.id}}">
-          <image src="/assets/me/{{item.kind === 'place' ? 'pin' : item.media.type === 'image' ? 'preview' : item.media.type === 'voice' ? 'audio' : 'file'}}.svg"/>
+        <block wx:if="{{item.media && item.media.type === 'voice'}}">
+          <view class="voice-message" aria-role="button" bindtap="openMedia" data-id="{{item.id}}" hover-class="pressed">
+            <image src="/assets/me/audio.svg"/>
+            <text>{{playing === item.id ? '停止播放' : '播放语音'}} · {{item.media.duration}} 秒</text>
+          </view>
+          <view class="voice-convert" bindtap="transcribeVoice" data-id="{{item.id}}" aria-role="button" hover-class="pressed">{{transcribing === item.id ? '正在转文字…' : transcripts[item.media.ref] && !transcripts[item.media.ref].hidden ? '收起文字' : '转文字'}}</view>
+          <view wx:if="{{transcripts[item.media.ref] && !transcripts[item.media.ref].hidden}}" class="voice-text" user-select="true">{{transcripts[item.media.ref].text}}</view>
+        </block>
+        <view wx:elif="{{item.media}}" class="attachment" aria-role="button" bindtap="openMedia" data-id="{{item.id}}">
+          <image src="/assets/me/{{item.kind === 'place' ? 'pin' : item.media.type === 'image' ? 'preview' : 'file'}}.svg"/>
           <view class="attachment-info">
-            <view>{{item.media.type === 'voice' ? (playing === item.id ? '停止播放' : '播放语音') + ' · ' + item.media.duration + ' 秒' : item.media.name}}</view>
-            <view class="attachment-note">{{item.kind === 'place' ? item.media.address || '查看地图' : item.media.size + ' · ' + (item.media.type === 'voice' ? '语音' : '点击查看')}}</view>
+            <view>{{item.media.name}}</view>
+            <view class="attachment-note">{{item.kind === 'place' ? item.media.address || '查看地图' : item.media.size + ' · 点击查看'}}</view>
           </view>
         </view>
 
@@ -150,17 +158,17 @@
   </view>
 
   <view wx:if="{{transfer}}" class="transfer">{{transfer}}</view>
+  <view wx:if="{{recording}}" class="voice-overlay {{voiceCancel ? 'voice-overlay--cancel' : ''}}">
+    <view class="voice-status">{{voiceStatus}}</view>
+    <view class="voice-hint">{{voiceCancel ? '松开取消' : '↑ 上滑取消'}}</view>
+    <view class="voice-note">{{voiceCancel ? '滑回按钮可继续说话' : '松开发送'}}</view>
+  </view>
   <view class="composer {{moreOpen || emojiOpen ? 'composer--panel' : ''}}">
-    <view class="composer-icon {{recording ? 'is-open' : ''}}" bindtap="onMedia" data-type="voice" aria-role="button" aria-label="{{recording ? '完成听写' : '语音转文字'}}" hover-class="pressed"><image src="/assets/me/chat-mic.svg"/></view>
-    <block wx:if="{{recording}}">
-      <view class="record-prompt" bindtap="onMedia" data-type="voice" aria-role="button">
-        <view wx:if="{{voicePreview}}" class="voice-preview">{{voicePreview}}</view>
-        <view>{{voiceStatus}}</view>
-      </view>
-      <view class="record-cancel" bindtap="cancelVoice" aria-role="button">取消</view>
-    </block>
-    <block wx:else>
-    <input
+    <view class="composer-icon" bindtap="toggleVoice" aria-role="button" aria-label="{{voiceMode ? '切换到键盘' : '切换到按住说话'}}" hover-class="pressed"><image src="/assets/me/{{voiceMode ? 'chat-keyboard' : 'chat-mic'}}.svg"/></view>
+    <view wx:if="{{voiceMode}}" class="voice-hold {{recording ? 'voice-hold--active' : ''}} {{voiceCancel ? 'voice-hold--cancel' : ''}}"
+      catchtouchstart="startVoice" catchtouchmove="moveVoice" catchtouchend="endVoice" catchtouchcancel="cancelVoice"
+      aria-role="button" aria-label="按住说话，松开发送，上滑取消">{{voiceCancel ? '松开取消' : recording ? '松开发送' : '按住说话'}}</view>
+    <input wx:else
       class="composer__input" maxlength="500"
       value="{{draft}}"
       focus="{{focusDraft}}"
@@ -175,9 +183,8 @@
       bindfocus="onFocus"
     />
     <view class="composer-icon {{emojiOpen ? 'is-open' : ''}}" bindtap="toggleEmoji" aria-role="button" aria-label="表情" hover-class="pressed"><image src="/assets/me/chat-smile.svg"/></view>
-    <view wx:if="{{canSend}}" class="composer__send" bindtap="onSend" aria-role="button" hover-class="pressed">发送</view>
+    <view wx:if="{{canSend && !voiceMode}}" class="composer__send" bindtap="onSend" aria-role="button" hover-class="pressed">发送</view>
     <view wx:else class="composer-icon {{moreOpen ? 'is-open' : ''}}" bindtap="toggleMore" aria-role="button" aria-label="更多消息类型" hover-class="pressed"><image src="/assets/me/chat-plus.svg"/></view>
-    </block>
   </view>
   <view wx:if="{{emojiOpen}}" class="emoji-panel">
     <view class="emoji-tabs">

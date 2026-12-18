@@ -6,6 +6,7 @@ const media = require('./utils/attachment.js')
 const pdf = require('./utils/pdf.js')
 const proof = require('./utils/proof.js')
 const trust = require('./utils/trust.js')
+const asr = require('./utils/asr.js')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const avatarId = /^av_[a-f0-9]{24}$/
@@ -23,6 +24,9 @@ exports.main = async event => {
   const authorize = account => account && { ...account, reviewer: reviewers.includes(OPENID), reviewEnabled }
   const { action, revision } = event
   const data = event.data || {}
+  if (action === 'transcribeVoice') {
+    return asr.handle(db, process.env, key, legacyRole, data)
+  }
   const doc = database => database.collection('aimatch_rooms').doc('pilot_v1')
   let avatar = ''
   let mime = ''

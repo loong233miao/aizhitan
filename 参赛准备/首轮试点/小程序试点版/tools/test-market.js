@@ -831,109 +831,134 @@ async function voiceChat (context) {
   await chat.onShow()
   const messages = () => store.getConv(thread.id).messages
   const manager = {
-    stops: 0,
-    start (options) { this.options = options; this.onStart() },
-    stop () { this.stops++ }
+    stops: 0, reads: 0,
+    onStart (callback) { this.started = callback },
+    onStop (callback) { this.stopped = callback },
+    onError (callback) { this.error = callback },
+    onInterruptionBegin (callback) { this.interrupt = callback },
+    start (options) { this.options = options },
+    stop () { this.stops++ },
+    finish (duration = 1800) { return this.stopped({ duration, tempFilePath: 'test.mp3', fileSize: 2000 }) }
   }
-  global.requirePlugin = name => {
-    assert.equal(name, 'WechatSI')
-    return { getRecordRecognitionManager: () => manager }
-  }
+  wx.getRecorderManager = () => manager
+  wx.getFileSystemManager = () => ({ readFile (options) {
+    manager.reads++
+    options.success({ data: Buffer.concat([Buffer.from('fff360', 'hex'), Buffer.alloc(1997)]).toString('base64') })
+  } })
+  const online = store.online
   context.after(() => {
     chat.onUnload()
-    if (manager.onStop) manager.onStop({ result: '' })
-    delete global.requirePlugin
+    if (manager.stopped) manager.stopped()
+    delete wx.getRecorderManager
+    delete wx.getFileSystemManager
+    delete wx.cloud
+    store.online = online
   })
-  const tap = () => chat.onMedia({ currentTarget: { dataset: { type: 'voice' } } })
-  return { chat, tap, manager, messages, count: messages().length }
+  chat.toggleVoice()
+  const touch = (clientY, identifier = 1) => ({ identifier, clientY })
+  const press = () => chat.startVoice({ touches: [touch(600)] })
+  const move = clientY => chat.moveVoice({ touches: [touch(clientY)] })
+  const release = (clientY = 600, identifier) => chat.endVoice({ changedTouches: [touch(clientY, identifier)] })
+  return { chat, press, move, release, manager, messages, count: messages().length }
 }
 
-test('点按听写只在光标位置写入最后的识别文字，编辑后主动发送普通文本', async context => {
-  const { chat, tap, manager, messages, count } = await voiceChat(context)
+test('按下即显示上滑取消，滑回后松手只发一条语音，保留文字草稿', async context => {
+  const { chat, press, move, release, manager, messages, count } = await voiceChat(context)
+  const template = require('node:fs').readFileSync(require.resolve('../aimatch/pages/chat/index.wxml'), 'utf8')
+  assert.match(template, /wx:if="{{recording}}" class="voice-overlay[\s\S]*?voiceCancel \? '松开取消' : '↑ 上滑取消'/)
+  assert.match(template, /catchtouchstart="startVoice" catchtouchmove="moveVoice" catchtouchend="endVoice" catchtouchcancel="cancelVoice"/)
   chat.setDraft('请确认', 1)
-  chat.toggleEmoji()
-  await tap()
-  assert.equal(chat.data.emojiOpen, false)
+  press()
   assert.equal(chat.data.recording, true)
-  assert.deepEqual(manager.options, { duration: 60000, lang: 'zh_CN' })
-  manager.onRecognize({ result: '明' })
-  assert.equal(chat.data.voicePreview, '明')
-  assert.equal(chat.data.draft, '请确认')
+  assert.equal(chat.data.voiceCancel, false)
+  assert.equal(manager.options.format, 'mp3')
+  manager.started()
+  move(545)
+  assert.equal(chat.data.voiceCancel, true)
+  move(594)
+  assert.equal(chat.data.voiceCancel, false)
   await chat.onSend()
-  await tap()
-  await tap()
+  release(600, 2)
+  assert.equal(manager.stops, 0)
+  assert.equal(messages().length, count)
+  release()
+  release()
   assert.equal(manager.stops, 1)
-  manager.onStop({ result: '明天', tempFilePath: 'ignored.mp3' })
+  await manager.finish()
   assert.equal(chat.data.recording, false)
-  assert.equal(chat.data.voicePreview, '')
-  assert.equal(chat.data.draft, '请明天确认')
-  assert.equal(chat.data.canSend, true)
-  assert.equal(chat.data.draftCursor, 3)
-  assert.equal(messages().length, count)
-  chat.setDraft('请明天上午确认')
-  await chat.onSend()
+  assert.equal(chat.data.draft, '请确认')
   assert.equal(messages().length, count + 1)
-  assert.equal(messages().at(-1).text, '请明天上午确认')
-  assert.notEqual(messages().at(-1).kind, 'attachment')
+  assert.equal(messages().at(-1).payload.type, 'voice')
+  assert.equal(messages().at(-1).payload.duration, 2)
+  assert.equal(manager.reads, 1)
+  chat.toggleVoice()
+  assert.equal(chat.data.focusDraft, true)
 })
 
-test('取消、隐藏和退出会话不写入迟到的识别结果，也不发送附件', async context => {
-  const { chat, tap, manager, messages, count } = await voiceChat(context)
-  chat.setDraft('保留这段文字')
-  await tap()
-  const previous = manager.onStop
-  chat.cancelVoice()
-  assert.equal(chat.data.recording, false)
-  previous({ result: '已取消' })
-  await tap()
-  previous({ result: '过时结果' })
-  assert.equal(chat.data.recording, true)
-  chat.onHide()
-  assert.equal(chat.data.recording, false)
-  manager.onStop({ result: '切到后台' })
-  await chat.onShow()
-  await tap()
-  chat.onUnload()
-  manager.onStop({ result: '退出后返回' })
-  assert.equal(manager.stops, 3)
-  assert.equal(chat.data.draft, '保留这段文字')
+test('上滑、触摸取消、来电和切后台均丢弃语音，文件不读取不上传', async context => {
+  const { chat, press, move, release, manager, messages, count } = await voiceChat(context)
+  for (const cancel of [() => { move(530); release(530) }, () => release(530), () => chat.cancelVoice(),
+    () => manager.interrupt(), () => chat.onHide(), () => chat.onUnload()]) {
+    press()
+    manager.started()
+    cancel()
+    await manager.finish()
+  }
+  assert.equal(manager.stops, 6)
+  assert.equal(manager.reads, 0)
   assert.equal(messages().length, count)
 })
 
-test('插件不可用时打开键盘；识别失败、空白和超长结果均保留原文', async context => {
-  const { chat, tap, manager, messages, count } = await voiceChat(context)
+test('权限弹窗期间松手、录音太短、拒绝权限和到达时长上限均不自动发出', async context => {
+  const { chat, press, release, move, manager, messages, count } = await voiceChat(context)
   const notices = []
   context.mock.method(wx, 'showToast', options => notices.push(options.title))
-  chat.setDraft('原稿')
-  await tap()
-  manager.onError({ retcode: -30001 })
+  press()
+  release()
+  manager.started()
+  await manager.finish()
+  press()
+  manager.started()
+  release()
+  await manager.finish(100)
+  assert.match(notices.at(-1), /太短/)
+  press()
+  manager.error()
   assert.match(notices.at(-1), /权限/)
-  await tap()
-  manager.onStop({ result: '   ' })
-  assert.match(notices.at(-1), /没听清/)
-  await tap()
-  manager.onStop({ result: '说'.repeat(499) })
-  assert.match(notices.at(-1), /500/)
-  delete global.requirePlugin
-  await tap()
-  assert.match(notices.at(-1), /键盘/)
-  assert.equal(chat.data.focusDraft, true)
-  assert.equal(chat.data.recording, false)
-  assert.equal(chat.data.draft, '原稿')
+  press()
+  manager.started()
+  await manager.finish(55000)
+  assert.equal(chat.data.recording, true)
+  move(520)
+  await release(520)
+  assert.equal(manager.reads, 0)
   assert.equal(messages().length, count)
 })
 
-test('听写停止未回调时允许恢复输入，迟到内容不会覆盖新草稿', async context => {
-  const { chat, tap, manager, messages, count } = await voiceChat(context)
-  context.mock.timers.enable({ apis: ['setTimeout'] })
-  await tap()
-  await tap()
-  context.mock.timers.tick(10001)
-  assert.equal(chat.data.recording, false)
-  chat.setDraft('手写消息')
-  manager.onStop({ result: '迟到结果' })
-  assert.equal(chat.data.draft, '手写消息')
-  assert.equal(messages().length, count)
+test('转文字只提交已有消息编号；拒绝不转，收起重开不重复计费，结果不发到会话', async context => {
+  const { chat, press, release, manager, messages, count } = await voiceChat(context)
+  press()
+  manager.started()
+  release()
+  await manager.finish()
+  const { id, payload } = messages().at(-1)
+  const convert = () => chat.transcribeVoice({ currentTarget: { dataset: { id } } })
+  const calls = []
+  wx.cloud = { callFunction: async request => { calls.push(request); return { result: { text: '测试语音' } } } }
+  store.online = true
+  await convert()
+  assert.equal(calls.length, 0)
+  context.mock.method(wx, 'showModal', options => options.success({ confirm: true }))
+  await convert()
+  assert.deepEqual(calls[0].data, { action: 'transcribeVoice', data: { cid: chat.cid, msgId: id } })
+  assert.equal(chat.data.transcripts[payload.ref].text, '测试语音')
+  await convert()
+  assert.equal(chat.data.transcripts[payload.ref].hidden, true)
+  await convert()
+  assert.equal(chat.data.transcripts[payload.ref].hidden, false)
+  assert.equal(calls.length, 1)
+  assert.equal(messages().length, count + 1)
+  assert.equal(chat.data.draft, '')
 })
 
 test('一句话需求区分交付物和行业，保留预算范围，不猜测报价和现场条件', () => {

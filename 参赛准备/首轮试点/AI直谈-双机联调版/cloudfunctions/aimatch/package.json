@@ -2,5 +2,5 @@
   "name": "aimatch",
   "version": "0.3.0",
   "main": "index.js",
-  "dependencies": { "wx-server-sdk": "4.0.2" }
+  "dependencies": { "wx-server-sdk": "4.0.2", "tencentcloud-sdk-nodejs-asr": "4.1.365" }
 }
