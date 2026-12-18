@@ -193,7 +193,8 @@ function decorateConv (c) {
       const cs = read().cases.find(i => i.id === last.payload.case_id)
       lastText = '[案例] ' + (cs ? cs.title : '')
     } else if (last.kind === 'trial') {
-      lastText = '[试测邀请] ' + last.payload.samples
+      const preview = C.previewFor(need)
+      lastText = (preview ? '[' + preview.label + '邀请] ' : '[试测邀请] ') + last.payload.samples
     } else {
       lastText = last.text
     }

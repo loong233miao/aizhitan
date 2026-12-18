@@ -2,9 +2,8 @@
 // 关键约定：需求、服务方、案例共用同一套标签（industry / scenes / techs / provisions），
 // 双方才能按同一套词互找——企业按「做过药品标签错漏检」找人，服务方按同一套词找单。
 
-/* ---------------- 37 个标签，四组 ---------------- */
-
 const INDUSTRIES = [
+  { value: 'business', label: '商贸与服务' },
   { value: 'print', label: '印刷包装' },
   { value: 'elec', label: '电子装配' },
   { value: 'food', label: '食品加工' },
@@ -16,6 +15,8 @@ const INDUSTRIES = [
 
 // 业务场景：企业发需求时选，服务方按这个找单
 const SCENES = [
+  { value: 'video', label: 'AI 视频制作' },
+  { value: 'web', label: 'AI 网页制作' },
   { value: 'label_qc', label: '药品标签错漏检' },
   { value: 'print_qc', label: '印刷瑕疵检测' },
   { value: 'pcb_qc', label: 'PCB 焊点检测' },
@@ -32,6 +33,8 @@ const SCENES = [
 
 // 技术与系统
 const TECHS = [
+  { value: 'aigc_video', label: '视频生成与剪辑' },
+  { value: 'web_dev', label: '网页开发' },
   { value: 'vision', label: '机器视觉' },
   { value: 'ocr', label: 'OCR' },
   { value: 'defect', label: '缺陷检测' },
@@ -66,12 +69,14 @@ const TAG_GROUPS = [
 
 /* ---------------- 其他枚举 ---------------- */
 
-const BUDGETS = ['3-8K', '8-15K', '15-30K', '20-50K', '面议']
+const BUDGETS = ['500 元以下', '500–999 元', '1000–2999 元', '3-8K', '8-15K', '15-30K', '20-50K', '面议']
 
 const STARTS = ['本月启动', '2 周内启动', '1 个月内启动', '时间待定']
 
 // 案例做到哪一步。只写「做过」不够，工厂要看有没有真的跑过样
 const RESULTS = [
+  { value: 'preview', label: '样稿预览' },
+  { value: 'delivered', label: '已交付' },
   { value: 'algo', label: '算法验证' },
   { value: 'sample', label: '样品验证' },
   { value: 'online', label: '已上机' }
@@ -95,7 +100,16 @@ const NEED_FILTERS = [{ key: 'all', label: '全部' }].concat(
 // 服务方顶部按技术筛，对应「我需要什么技术才接得了」
 const PROVIDER_FILTERS = [{ key: 'all', label: '推荐' }]
   .concat([{ key: 'visible', label: '本周可接单' }])
-  .concat(TECHS.slice(0, 6).map(t => ({ key: t.value, label: t.label })))
+  .concat(TECHS.slice(0, 8).map(t => ({ key: t.value, label: t.label })))
+
+const PREVIEWS = {
+  video: { label: '样片', scope: '15 秒竖屏样片', criteria: '产品信息准确，字幕同步，素材经过授权' },
+  web: { label: '网页预览', scope: '产品首页预览链接', criteria: '手机和电脑均可浏览，咨询按钮可点击' }
+}
+
+function previewFor (need) {
+  return need && need.scenes && PREVIEWS[need.scenes[0]] || null
+}
 
 const AVA_COLORS = {
   blue: 'linear-gradient(135deg,#8FA6FF,#2E5BFF)',
@@ -124,6 +138,7 @@ function avaColor (key) {
 }
 
 module.exports = {
+  previewFor,
   INDUSTRIES,
   SCENES,
   TECHS,

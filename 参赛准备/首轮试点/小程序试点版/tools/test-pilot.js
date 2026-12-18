@@ -30,6 +30,52 @@ test('短句仍给出五个标签', () => {
   assert.equal(search.describe('药盒批号漏印').length, 5)
   assert.ok(list('providers/list', { kw: '药盒批号漏印' }).includes('p1'))
 })
+
+for (const [scene, keyword, label, other] of [['video', 'AI 视频制作', '样片', '网页制作'], ['web', '帮我做一个企业官网', '网页预览', '短视频']]) {
+  test(label + '：模板、双向检索、案例和试做邀约', async () => {
+    await switchTo('client')
+    assert.ok(list('providers/list', { kw: keyword }).includes('demo_' + scene))
+    let form
+    global.Page = options => { form = options }
+    const source = require.resolve('../aimatch/pages/needs/publish/index.js')
+    delete require.cache[source]
+    require(source)
+    form.setData = patch => Object.assign(form.data, patch)
+    form.applyTemplate({ currentTarget: { dataset: { scene } } })
+    assert.equal(form.data.descLen, form.data.desc.length)
+    assert.equal(form.data.scene, scene)
+    assert.ok(form.data.provList.find(item => item.value === 'remote').on)
+    const original = structuredClone(form.data)
+    wx.showModal = options => options.success({ confirm: false })
+    form.applyTemplate({ currentTarget: { dataset: { scene: scene === 'video' ? 'web' : 'video' } } })
+    assert.deepEqual(form.data, original)
+    form.setData({ budget: '500–999 元', start: '时间待定' })
+    wx.redirectTo = () => {}
+    await form.onSubmit()
+    const proposal = store.myNeeds().find(item => item.scenes.includes(scene))
+    assert.equal(proposal.budget, '500–999 元')
+    await switchTo('provider')
+    assert.ok(list('needs/list', { kw: keyword }).includes(proposal.id))
+    assert.ok(!list('needs/list', { kw: other }).includes(proposal.id))
+    const example = store.getCase('preview_' + scene)
+    const saved = await store.execute('addCase', example)
+    const thread = await store.execute('withCase', { needId: proposal.id, caseId: saved.id, note: '先核对授权' })
+    const cid = thread.id
+    await switchTo('client')
+    assert.equal(store.getConv(cid).messages.at(-1).caseInfo.resultLabel, '样稿预览')
+    assert.ok(list('providers/list', { kw: keyword }).includes('p1'))
+    assert.equal(search.leadCase(store.getProvider('p1'), keyword).id, saved.id)
+    await store.execute('trial', { cid, samples: label, date: '周五', criteria: '按约定交付预览' })
+    await switchTo('provider')
+    const invitation = store.getConv(cid).messages.at(-1)
+    assert.ok(store.getConv(cid).lastText.includes(label + '邀请'))
+    assert.equal(invitation.text, '约' + label)
+    await store.execute('answer', { cid, msgId: invitation.id, accept: true })
+    await switchTo('client')
+    assert.equal(store.getConv(cid).messages.at(-1).text, '已接受' + label + '邀请')
+    assert.equal(store.getConv(cid).messages.at(-2).trial.status, 'confirmed')
+  })
+}
 test('长句按可寄样条件找到同类案例', () => {
   const result = list('providers/list', { kw: '我们厂的药盒批号偶尔少印一位，想找能先寄样试测的团队' })
   assert.deepEqual(result.slice().sort(), ['p1', 'p6'])

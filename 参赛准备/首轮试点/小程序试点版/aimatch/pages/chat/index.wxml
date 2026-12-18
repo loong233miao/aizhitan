@@ -44,11 +44,11 @@
         <!-- 试测卡 -->
         <view wx:if="{{item.kind === 'trial'}}" class="tcard">
           <view class="tcard__hd">
-            <text class="tcard__tag">样品试测</text>
+            <text class="tcard__tag">{{preview ? preview.label + '邀请' : '样品试测'}}</text>
             <text class="tcard__s">{{item.trial.statusLabel}}</text>
           </view>
           <view class="tcard__row">
-            <text class="tcard__k">样品</text>
+            <text class="tcard__k">{{preview ? '试做' : '样品'}}</text>
             <text class="tcard__v">{{item.trial.samples}}</text>
           </view>
           <view class="tcard__row">
@@ -61,7 +61,7 @@
           </view>
           <view wx:if="{{item.canAnswer}}" class="tcard__acts">
             <view class="tcard__btn tcard__btn--ghost" data-id="{{item.id}}" bindtap="onDeclineTrial">婉拒</view>
-            <view class="tcard__btn" data-id="{{item.id}}" bindtap="onAcceptTrial">接受试测</view>
+            <view class="tcard__btn" data-id="{{item.id}}" bindtap="onAcceptTrial">{{preview ? '接受试做' : '接受试测'}}</view>
           </view>
         </view>
 
@@ -76,7 +76,7 @@
   </scroll-view>
 
   <view class="quick">
-    <view wx:if="{{role === 'client'}}" class="quick__i quick__i--act" bindtap="openTrial">＋ 约样品试测</view>
+    <view wx:if="{{role === 'client'}}" class="quick__i quick__i--act" bindtap="openTrial">＋ 约{{preview ? preview.label : '样品试测'}}</view>
     <view wx:if="{{role === 'provider'}}" class="quick__i quick__i--act" bindtap="openCase">＋ 发案例</view>
     <view
       wx:for="{{quick}}"
@@ -106,26 +106,26 @@
 <view wx:if="{{sheetType === 'trial'}}" class="mask" bindtap="closeSheet"></view>
 <view wx:if="{{sheetType === 'trial'}}" class="sheet" catchtap="noop">
   <view class="sheet__hd">
-    <text class="sheet__t">约样品试测</text>
+    <text class="sheet__t">约{{preview ? preview.label : '样品试测'}}</text>
     <text class="sheet__x" bindtap="closeSheet">关闭</text>
   </view>
   <view class="sheet__body">
-    <view class="sheet__hint">对方接受后进入试测，结果按这里写的验收标准判。</view>
+    <view class="sheet__hint">{{preview ? '先确认试做费用、授权范围和修改次数。接受邀请不代表已付款或验收。' : '对方接受后进入试测，结果按这里写的验收标准判。'}}</view>
     <view class="fld">
-      <view class="fld__t">样品数量</view>
-      <input class="fld__input" value="{{tSamples}}" placeholder="比如：300 张" placeholder-class="fld__ph" bindinput="onTSamples" />
+      <view class="fld__t">{{preview ? '试做内容' : '样品数量'}}</view>
+      <input class="fld__input" value="{{tSamples}}" placeholder="{{preview ? preview.scope : '比如：300 张'}}" placeholder-class="fld__ph" bindinput="onTSamples" />
     </view>
     <view class="fld">
-      <view class="fld__t">期望寄出时间</view>
+      <view class="fld__t">{{preview ? '预览交付时间' : '期望寄出时间'}}</view>
       <input class="fld__input" value="{{tDate}}" placeholder="比如：12 月 10 日" placeholder-class="fld__ph" bindinput="onTDate" />
     </view>
     <view class="fld">
       <view class="fld__t">验收标准</view>
-      <input class="fld__input" value="{{tCriteria}}" placeholder="比如：漏检 ≤ 0.1%，误检 ≤ 2%" placeholder-class="fld__ph" bindinput="onTCriteria" />
+      <input class="fld__input" value="{{tCriteria}}" placeholder="{{preview ? preview.criteria : '比如：漏检 ≤ 0.1%，误检 ≤ 2%'}}" placeholder-class="fld__ph" bindinput="onTCriteria" />
     </view>
   </view>
   <view class="sheet__ft">
-    <view class="sheet__ok" bindtap="onSendTrial">发出试测邀请</view>
+    <view class="sheet__ok" bindtap="onSendTrial">{{preview ? '发出试做邀请' : '发出试测邀请'}}</view>
   </view>
 </view>
 

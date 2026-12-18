@@ -5,11 +5,11 @@ const C = require('../../../config/constants.js')
 Page(live({
   data: {
     fields: [
-      { key: 'title', label: '项目名称', hint: '如药盒喷码批号核对', max: 40 },
+      { key: 'title', label: '项目名称', hint: '如药盒批号核对、产品短片或企业官网', max: 40 },
       { key: 'what', label: '解决了什么问题', hint: '原来的流程和试做方法', max: 200 },
       { key: 'mine', label: '我负责的部分', hint: '如采集样本、训练模型', max: 100 },
-      { key: 'metric', label: '验证结果（选填）', hint: '可填样本数量、漏检数和误检数', max: 100 },
-      { key: 'proof', label: '可提供的材料（选填）', hint: '如脱敏测试报告', max: 80 }
+      { key: 'metric', label: '验证结果（选填）', hint: '如样品测试结果、成片时长、适配设备', max: 100 },
+      { key: 'proof', label: '可提供的材料（选填）', hint: '如脱敏测试报告、已授权样片或网页预览', max: 80 }
     ],
     groups: [
       { key: 'industry', label: '项目行业', options: C.INDUSTRIES },

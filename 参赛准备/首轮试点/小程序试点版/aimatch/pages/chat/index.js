@@ -5,6 +5,7 @@ const C = require('../../config/constants.js')
 Page(live({
   data: {
     conv: null,
+    preview: null,
     msgs: [],
     draft: '',
     scrollTo: '',
@@ -78,6 +79,7 @@ Page(live({
 
     this.setData({
       conv,
+      preview: C.previewFor(conv.need),
       msgs,
       role: me.role,
       quick: me.role === 'client' ? ['可以先试做吗？', '周期多久？', '预算多少？'] : ['可以发一份脱敏样本吗？', '我可以先试做', '方便聊聊验收标准吗？'],
@@ -190,7 +192,7 @@ Page(live({
 
   async onSendTrial () {
     if (!(this.data.tSamples || '').trim()) {
-      wx.showToast({ title: '填一下样品数量', icon: 'none' })
+      wx.showToast({ title: this.data.preview ? '请填写试做内容' : '填一下样品数量', icon: 'none' })
       return
     }
     const result = await store.execute('trial', {

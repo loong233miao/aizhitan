@@ -32,7 +32,7 @@
   </view>
   <view class="stats__i">
     <text class="stats__n">{{stats.sample}}</text>
-    <text class="stats__l">已约试测</text>
+    <text class="stats__l">已确认邀约</text>
   </view>
   <view class="stats__i">
     <text class="stats__n">{{stats.favs}}</text>

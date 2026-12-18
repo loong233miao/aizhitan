@@ -2,6 +2,9 @@ const C = require('../config/constants.js')
 
 // 搜索口语、车间叫法和常见技术说法，映射到少量稳定筛选字段。
 const RULES = [
+  { terms: ['视频生成与剪辑', '视频制作', '视频剪辑', '制作视频', '短视频', '宣传片', '产品视频', '视频', '样片'], groups: { scenes: ['video'] } },
+  { terms: ['网页制作', '制作网页', '网站制作', '网页开发', '官网开发', '网页设计', '网站建设', '企业官网', '建站', '落地页', '官网', '网页', '网站'], groups: { scenes: ['web'] } },
+  { terms: ['商贸与服务'], groups: { industry: ['business'] } },
   { terms: ['药盒批号', '药品标签', '药品包装', '药盒', '批号', '效期', '漏印', '错印'], groups: { industry: ['print'], scenes: ['label_qc'], techs: ['ocr', 'vision', 'defect'] } },
   { terms: ['标签机', '彩盒', '包装印刷', '印刷厂', '印刷包装', '印刷', '包装', '标签'], groups: { industry: ['print'], scenes: ['print_qc'] } },
   { terms: ['PCB焊点', '焊点', 'SMT', 'PCB', '电子装配'], groups: { industry: ['elec'], scenes: ['pcb_qc'], techs: ['vision', 'aoi', 'defect'] } },
@@ -69,6 +72,9 @@ function queryInfo (query) {
   }
   if (groups.scenes.length) {
     residual = residual.replace(/我们厂|我们公司|偶尔|有时候|时不时|想先|能先|先做|先(?=试测|寄样)/g, '')
+  }
+  if (groups.scenes.includes('video') || groups.scenes.includes('web')) {
+    residual = residual.replace(/制作|剪辑|生成|定制|设计|做一条|做一个|做个|做|一条|一段|一版|产品介绍|产品展示/g, '')
   }
   found.sort((a, b) => b.length - a.length).forEach(term => {
     residual = residual.split(term).join('')
@@ -145,4 +151,11 @@ function describe (query) {
   ].filter(Boolean)
 }
 
-module.exports = { rank, describe }
+function leadCase (record, query, filter) {
+  const cases = record.cases || []
+  const scenes = queryInfo(query).groups.scenes
+  const selected = cases.find(item => scenes.some(scene => (item.scenes || []).includes(scene)))
+  return selected || cases.find(item => (item.techs || []).includes(filter)) || cases[0] || null
+}
+
+module.exports = { rank, describe, leadCase }

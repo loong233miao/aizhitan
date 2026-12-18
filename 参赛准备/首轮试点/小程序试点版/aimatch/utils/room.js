@@ -214,6 +214,7 @@ function apply (room, role, action, input, now = Date.now()) {
   }
   check(thread, '会话不存在')
   const pair = participants(room, thread)
+  const preview = C.previewFor(pair.need)
   check(client ? pair.need.company_id === company.id : pair.provider.id === profile.id, '会话不可访问')
   const other = client ? 'provider' : 'client'
   const previous = thread.messages.length
@@ -227,7 +228,7 @@ function apply (room, role, action, input, now = Date.now()) {
     case 'direct': break
     case 'inviteProvider':
       if (!previous) {
-        const onsiteText = profile.provisions.indexOf('onsite') >= 0 ? '看到你支持到厂服务，方便约时间面谈吗？' : ''
+        const onsiteText = !preview && pair.provider.provisions.indexOf('onsite') >= 0 ? '看到你支持到厂服务，方便约时间面谈吗？' : ''
         push('text', '想和你聊聊「' + need.title + '」，你有时间了解一下吗？' + onsiteText)
       }
       break
@@ -255,7 +256,7 @@ function apply (room, role, action, input, now = Date.now()) {
     case 'trial':
       check(client, '请由企业发起邀请')
       check(!thread.messages.some(m => m.kind === 'trial' && m.payload.status === 'pending'), '已有待确认的邀请')
-      push('trial', '约样品试测', { samples: text(input.samples, 140, 1), date: text(input.date, 140) || '待定',
+      push('trial', preview ? '约' + preview.label : '约样品试测', { samples: text(input.samples, 140, 1), date: text(input.date, 140) || '待定',
         criteria: text(input.criteria, 140), status: 'pending' })
       break
     case 'answer': {
@@ -263,7 +264,8 @@ function apply (room, role, action, input, now = Date.now()) {
       check(!client && msg && msg.payload.status === 'pending' && typeof input.accept === 'boolean', '邀请已处理或不可操作')
       msg.payload.status = input.accept ? 'confirmed' : 'declined'
       if (input.accept) thread.stage = 'sample'
-      push('text', input.accept ? '已接受样品试测邀请' : '已婉拒本次试测邀请')
+      const invitation = preview ? preview.label : '样品试测'
+      push('text', input.accept ? '已接受' + invitation + '邀请' : '已婉拒本次' + (preview ? invitation : '试测') + '邀请')
       break
     }
     default: throw new Error('操作无效')

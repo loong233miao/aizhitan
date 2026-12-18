@@ -38,9 +38,8 @@ Page(live({
       p.name, p.role, p.org, p.city, p.exp, p.techLabels, p.sceneLabels,
       p.provisionLabels, p.cases.map(c => [c.title, c.what, c.mine, c.metric, c.proof, c.sceneLabels, c.techLabels])
     ])
-    // 卡片只露第一条案例，判断「做没做过这个活」够用了
     this.setData({
-      list: list.map(p => Object.assign({}, p, { leadCase: p.cases[0] || null })),
+      list: list.map(provider => Object.assign({}, provider, { leadCase: search.leadCase(provider, kw, this.data.fkey) })),
       queryHints: search.describe(kw)
     })
   },

@@ -1,5 +1,12 @@
 <view class="form">
   <view class="sec">
+    <view class="sec__t">小单模板（选填）</view>
+    <view class="hint">可修改交付内容、素材授权和验收要求，确认后再发布。</view>
+    <view class="opts">
+      <view wx:for="{{templates}}" wx:key="scene" class="opt {{scene === item.scene ? 'opt--on' : ''}}" data-scene="{{item.scene}}" bindtap="applyTemplate">{{item.label}}</view>
+    </view>
+  </view>
+  <view class="sec">
     <view class="sec__t">需求标题<text class="req">*</text></view>
     <input
       class="input"
@@ -27,7 +34,7 @@
 
   <view class="sec">
     <view class="sec__t">业务场景<text class="req">*</text></view>
-    <view class="hint">一条需求先对一个场景，找的人才能对口。这家厂的另外几件事分开再发一条。</view>
+    <view class="hint">每条需求选择一个场景，方便服务方带着相关案例联系你。</view>
     <view class="opts">
       <view
         wx:for="{{sceneList}}"
@@ -72,7 +79,7 @@
       class="textarea"
       value="{{desc}}"
       maxlength="500"
-      placeholder="现在怎么做、最容易漏什么、想先试哪一步。加上具体的数（一天多少件、赔过多少）比形容词有用"
+      placeholder="现在怎么做、想改进哪一步、能提供什么材料、怎样验收？"
       placeholder-class="ph"
       bindinput="onDesc"
     />

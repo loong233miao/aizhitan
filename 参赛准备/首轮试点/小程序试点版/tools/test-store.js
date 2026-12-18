@@ -29,11 +29,11 @@ async function run () {
   ok(store.getMe().role === 'client', '默认身份 = 企业方')
   ok(store.getNeeds({}).length === 6, '列表 6 条（已结束的下架）', store.getNeeds({}).length)
   ok(store.myNeeds().length === 4, '同一家厂 4 条独立需求', store.myNeeds().length)
-  ok(store.getProviders('all').length === 6, '服务方 6 位', store.getProviders('all').length)
+  ok(store.getProviders('all').length === 8, '原有 6 位服务方及 2 位小单示例', store.getProviders('all').length)
   
   console.log('[2] 标签体系')
   const total = C.INDUSTRIES.length + C.SCENES.length + C.TECHS.length + C.PROVISIONS.length
-  ok(total === 37, '四组共 37 个标签', total)
+  ok(total === 42, '四组共 42 个标签', total)
   ok(C.labelOf(C.SCENES, 'label_qc') === '药品标签错漏检', '场景标签翻译')
   ok(C.labelsOf(C.TECHS, ['vision', 'ocr']).join('/') === '机器视觉/OCR', '批量翻译')
   ok(C.labelsOf(C.TECHS, ['vision', 'zzz']).length === 1, '未知值被过滤，不留空白')

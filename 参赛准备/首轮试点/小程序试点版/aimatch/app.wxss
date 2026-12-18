@@ -439,10 +439,12 @@ view, text, input, textarea {
   background: #EEF1F8;
   color: #5A6B85;
 }
+.badge--preview,
 .badge--sample {
   background: #FFF3E3;
   color: #B4690E;
 }
+.badge--delivered,
 .badge--online {
   background: #E8F7EE;
   color: #12855B;

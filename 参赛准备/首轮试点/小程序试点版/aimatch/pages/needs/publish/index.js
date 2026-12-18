@@ -2,6 +2,13 @@ const live = require('../../../utils/live.js')
 const store = require('../../../utils/store.js')
 const C = require('../../../config/constants.js')
 
+const templates = [
+  { scene: 'video', label: 'AI 视频制作', tech: 'aigc_video', title: '制作一条产品介绍短视频',
+    desc: '提供已授权的产品图片和介绍。先看 15 秒竖屏样片，确认风格后交付 30 秒成片。请说明报价、修改次数和商用授权范围，字幕需与产品信息一致。' },
+  { scene: 'web', label: 'AI 网页制作', tech: 'web_dev', title: '制作一个产品展示网页',
+    desc: '提供产品图片、文案和联系方式。先看首页预览，再交付手机和电脑都能正常浏览的网页及源码。请确认咨询按钮可用，说明修改次数、域名和部署费用。' }
+]
+
 function toggle (list, value) {
   const out = list.map(i => ({ value: i.value, label: i.label, on: i.value === value ? !i.on : i.on }))
   return out
@@ -9,6 +16,7 @@ function toggle (list, value) {
 
 Page(live({
   data: {
+    templates,
     title: '',
     desc: '',
     descLen: 0,
@@ -23,6 +31,19 @@ Page(live({
     sceneList: C.SCENES,
     startList: C.STARTS,
     submitting: false
+  },
+
+  applyTemplate (event) {
+    const template = templates.find(item => item.scene === event.currentTarget.dataset.scene)
+    if (!template || this.data.submitting) return
+    const fill = () => this.setData({
+      title: template.title, desc: template.desc, descLen: template.desc.length,
+      scene: template.scene, industry: this.data.industry || 'business',
+      techList: this.data.techList.map(item => ({ ...item, on: item.value === template.tech })),
+      provList: this.data.provList.map(item => ({ ...item, on: item.value === 'remote' }))
+    })
+    if (!this.data.title && !this.data.desc && !this.data.scene && !this.data.techList.some(item => item.on) && !this.data.provList.some(item => item.on)) return fill()
+    wx.showModal({ title: '使用需求模板？', content: '会替换标题、描述、业务场景、技术和交付条件。保留行业、预算和时间。', success: result => { if (result.confirm) fill() } })
   },
 
   onTitle (e) {

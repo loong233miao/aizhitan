@@ -1,6 +1,7 @@
 const { env } = require('../config/cloud.js')
 const room = require('./room.js')
 const seed = require('./seed.js')
+const addDemoPreviews = require('./demo-previews.js')
 const online = !!env
 const key = 'aimatch_demo_v3'
 let state
@@ -22,7 +23,7 @@ function init () {
       wx.setStorageSync(key, state)
     }
     const defaults = seed.build()
-    let changed = false
+    let changed = addDemoPreviews(state)
     for (const keyName of ['companies', 'providers']) {
       for (const item of state[keyName]) {
         const example = defaults[keyName].find(entry => entry.id === item.id)
@@ -60,6 +61,7 @@ function init () {
 
 function local (action, data) {
   const next = action === 'reset' ? room.fresh(false) : JSON.parse(JSON.stringify(state))
+  if (action === 'reset') addDemoPreviews(next)
   let result = { ok: true }
   if (action === 'switchRole') {
     if (!['provider', 'client'].includes(data.role)) throw new Error('请选择身份')
