@@ -114,6 +114,18 @@ function tags (values, options) {
   return options.filter(o => values.includes(o.value)).map(o => o.value)
 }
 
+const steps = {
+  deliver: { role: 'provider', from: ['working', 'revision'], next: 'submitted', label: '提交试做结果' },
+  revise: { role: 'client', from: ['submitted'], next: 'revision', label: '要求修改' },
+  accept: { role: 'client', from: ['submitted'], next: 'accepted', label: '试做验收通过' },
+  rate: { role: 'client', from: ['accepted'], next: 'rated', label: '试做评价' },
+  stop: { role: 'either', from: ['working', 'revision', 'submitted'], next: 'stopped', label: '终止试做' }
+}
+
+function isActive (message) {
+  return message.kind === 'trial' && ['working', 'revision', 'submitted'].includes(message.payload.phase)
+}
+
 function apply (room, role, action, input, now = Date.now()) {
   const client = role === 'client'
   const company = room.companies.find(co => co.id === room.me.company_id)
@@ -256,16 +268,42 @@ function apply (room, role, action, input, now = Date.now()) {
     case 'trial':
       check(client, '请由企业发起邀请')
       check(!thread.messages.some(m => m.kind === 'trial' && m.payload.status === 'pending'), '已有待确认的邀请')
+      check(!thread.messages.some(isActive), '请先完成或终止当前试做')
       push('trial', preview ? '约' + preview.label : '约样品试测', { samples: text(input.samples, 140, 1), date: text(input.date, 140) || '待定',
-        criteria: text(input.criteria, 140), status: 'pending' })
+        criteria: text(input.criteria, 140, 1), status: 'pending' })
       break
     case 'answer': {
       const msg = thread.messages.find(m => m.id === input.msgId && m.kind === 'trial')
       check(!client && msg && msg.payload.status === 'pending' && typeof input.accept === 'boolean', '邀请已处理或不可操作')
       msg.payload.status = input.accept ? 'confirmed' : 'declined'
-      if (input.accept) thread.stage = 'sample'
+      if (input.accept) {
+        thread.stage = 'sample'
+        Object.assign(msg.payload, { phase: 'working', version: 0, round: 0 })
+      }
       const invitation = preview ? preview.label : '样品试测'
       push('text', input.accept ? '已接受' + invitation + '邀请' : '已婉拒本次' + (preview ? invitation : '试测') + '邀请')
+      break
+    }
+    case 'milestone': {
+      const card = thread.messages.find(message => message.id === input.msgId && message.kind === 'trial')
+      check(card && card.payload.status === 'confirmed', '请先确认邀请')
+      const job = card.payload
+      const step = Object.prototype.hasOwnProperty.call(steps, input.step) && steps[input.step]
+      check(step && (step.role === role || step.role === 'either'), '当前身份不可执行此操作')
+      check(job.version === input.version && step.from.includes(job.phase), '进度已变化，请刷新重试')
+      const note = text(input.note, 240, 1)
+      const rating = input.step === 'rate'
+      if (rating) check(Number.isInteger(input.stars) && input.stars >= 1 && input.stars <= 5, '请选择 1 至 5 星')
+      if (input.step === 'deliver') job.round++
+      job.phase = step.next
+      job.version++
+      job.lastNote = note
+      if (rating) job.stars = input.stars
+      if (!rating) thread.stage = job.phase
+      const score = rating ? ' · ' + input.stars + ' 星' : ''
+      const round = job.round ? ' · 第 ' + job.round + ' 版' : ''
+      push('text', '【试做 #' + card.id + round + '】' + step.label + score + '：' + note,
+        { trialId: card.id, phase: job.phase, round: job.round, version: job.version })
       break
     }
     default: throw new Error('操作无效')

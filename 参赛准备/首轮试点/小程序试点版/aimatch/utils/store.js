@@ -170,6 +170,8 @@ function favNeeds () {
 
 /* ---------------- 会话 ---------------- */
 
+const phaseNames = { working: '待交付', submitted: '待验收', revision: '待修改', accepted: '已验收', rated: '已评价', stopped: '已终止' }
+
 function decorateMsg (m) {
   const out = Object.assign({}, m, { timeText: clockTime(m.ts) })
   if (m.kind === 'case' && m.payload) {
@@ -178,7 +180,8 @@ function decorateMsg (m) {
   }
   if (m.kind === 'trial' && m.payload) {
     out.trial = Object.assign({}, m.payload, {
-      statusLabel: { pending: '待对方确认', confirmed: '已确认', declined: '已婉拒' }[m.payload.status] || ''
+      statusLabel: { pending: '待对方确认', confirmed: '已确认', declined: '已婉拒' }[m.payload.status] || '',
+      phaseLabel: phaseNames[m.payload.phase] || ''
     })
   }
   return out
@@ -187,6 +190,7 @@ function decorateMsg (m) {
 function decorateConv (c) {
   const need = read().needs.find(n => n.id === c.need_id)
   const last = c.messages.length ? c.messages[c.messages.length - 1] : null
+  const latest = c.messages.slice().reverse().find(message => message.kind === 'trial' && message.payload.status !== 'declined')
   let lastText = '还没有消息'
   if (last) {
     if (last.kind === 'case') {
@@ -202,6 +206,7 @@ function decorateConv (c) {
   }
   return Object.assign({}, c, {
     lastText,
+    phaseLabel: latest && (phaseNames[latest.payload.phase] || (latest.payload.status === 'pending' ? '待确认' : '')),
     timeText: relativeTime(c.updated_at),
     needTitle: need ? need.title : '需求已结束',
     needCode: need ? need.code : '',

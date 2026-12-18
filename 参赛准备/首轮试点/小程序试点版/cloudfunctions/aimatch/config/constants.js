@@ -17,6 +17,7 @@ const INDUSTRIES = [
 const SCENES = [
   { value: 'video', label: 'AI 视频制作' },
   { value: 'web', label: 'AI 网页制作' },
+  { value: 'support', label: '智能客服试答' },
   { value: 'label_qc', label: '药品标签错漏检' },
   { value: 'print_qc', label: '印刷瑕疵检测' },
   { value: 'pcb_qc', label: 'PCB 焊点检测' },
@@ -103,6 +104,7 @@ const PROVIDER_FILTERS = [{ key: 'all', label: '推荐' }]
   .concat(TECHS.slice(0, 8).map(t => ({ key: t.value, label: t.label })))
 
 const PREVIEWS = {
+  support: { label: '客服试答', scope: '8 个常见问题，2 个需转人工的问题', criteria: '按题核对答案和出处，资料不足时转人工' },
   video: { label: '样片', scope: '15 秒竖屏样片', criteria: '产品信息准确，字幕同步，素材经过授权' },
   web: { label: '网页预览', scope: '产品首页预览链接', criteria: '手机和电脑均可浏览，咨询按钮可点击' }
 }

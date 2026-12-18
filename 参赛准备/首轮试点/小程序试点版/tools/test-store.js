@@ -33,7 +33,7 @@ async function run () {
   
   console.log('[2] 标签体系')
   const total = C.INDUSTRIES.length + C.SCENES.length + C.TECHS.length + C.PROVISIONS.length
-  ok(total === 42, '四组共 42 个标签', total)
+  ok(total === 43 && C.labelOf(C.SCENES, 'support') === '智能客服试答', '四组共 43 个标签，包含客服试答', total)
   ok(C.labelOf(C.SCENES, 'label_qc') === '药品标签错漏检', '场景标签翻译')
   ok(C.labelsOf(C.TECHS, ['vision', 'ocr']).join('/') === '机器视觉/OCR', '批量翻译')
   ok(C.labelsOf(C.TECHS, ['vision', 'zzz']).length === 1, '未知值被过滤，不留空白')

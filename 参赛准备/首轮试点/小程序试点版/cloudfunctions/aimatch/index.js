@@ -11,11 +11,11 @@ exports.main = async event => {
   const role = OPENID === CLIENT_OPENID ? 'client' : OPENID === PROVIDER_OPENID ? 'provider' : ''
   if (!role) return { error: '该账号未获联调权限', openid: OPENID }
   const { action, data, revision } = event
-  const doc = database => database.collection('aimatch_rooms').doc('demo')
+  const doc = database => database.collection('aimatch_rooms').doc('pilot_v1')
   try {
     if (action === 'sync') {
       const { data: record } = await doc(db).get()
-      if (!record) throw new Error('demo document missing')
+      if (!record) throw new Error('pilot document missing')
       const state = record.room || room.fresh(true)
       return revision === state.revision && !event.origin
         ? { unchanged: true }
@@ -24,7 +24,7 @@ exports.main = async event => {
     return await db.runTransaction(async transaction => {
       const ref = doc(transaction)
       const { data: record } = await ref.get()
-      if (!record) throw new Error('demo document missing')
+      if (!record) throw new Error('pilot document missing')
       const state = record.room || room.fresh(true)
       let value
       try {

@@ -19,7 +19,7 @@
       <text class="conv__need">{{item.needTitle}}</text>
       <text class="conv__time">{{item.timeText}}</text>
     </view>
-    <view class="conv__last">{{item.lastText}}</view>
+    <view class="conv__last"><text class="conv__phase" wx:if="{{item.phaseLabel}}">{{item.phaseLabel}} · </text>{{item.lastText}}</view>
   </view>
   <view wx:if="{{item.unread > 0}}" class="badge">{{item.unread}}</view>
 </view>

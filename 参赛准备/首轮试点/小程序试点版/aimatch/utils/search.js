@@ -2,6 +2,7 @@ const C = require('../config/constants.js')
 
 // 搜索口语、车间叫法和常见技术说法，映射到少量稳定筛选字段。
 const RULES = [
+  { terms: ['智能客服试答', '客服试答', '客服机器人', '智能客服', '售后客服', '客服'], groups: { scenes: ['support'] } },
   { terms: ['视频生成与剪辑', '视频制作', '视频剪辑', '制作视频', '短视频', '宣传片', '产品视频', '视频', '样片'], groups: { scenes: ['video'] } },
   { terms: ['网页制作', '制作网页', '网站制作', '网页开发', '官网开发', '网页设计', '网站建设', '企业官网', '建站', '落地页', '官网', '网页', '网站'], groups: { scenes: ['web'] } },
   { terms: ['商贸与服务'], groups: { industry: ['business'] } },
@@ -73,7 +74,7 @@ function queryInfo (query) {
   if (groups.scenes.length) {
     residual = residual.replace(/我们厂|我们公司|偶尔|有时候|时不时|想先|能先|先做|先(?=试测|寄样)/g, '')
   }
-  if (groups.scenes.includes('video') || groups.scenes.includes('web')) {
+  if (groups.scenes.some(scene => ['video', 'web', 'support'].includes(scene))) {
     residual = residual.replace(/制作|剪辑|生成|定制|设计|做一条|做一个|做个|做|一条|一段|一版|产品介绍|产品展示/g, '')
   }
   found.sort((a, b) => b.length - a.length).forEach(term => {

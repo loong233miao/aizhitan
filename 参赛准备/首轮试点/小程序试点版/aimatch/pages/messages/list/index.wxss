@@ -27,6 +27,10 @@ page {
   justify-content: center;
   margin-right: 24rpx;
 }
+.conv__phase {
+  color: var(--brand);
+  font-weight: 600;
+}
 .conv__main {
   flex: 1;
   min-width: 0;

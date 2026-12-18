@@ -3,7 +3,7 @@ const room = require('./room.js')
 const seed = require('./seed.js')
 const addDemoPreviews = require('./demo-previews.js')
 const online = !!env
-const key = 'aimatch_demo_v3'
+const key = 'aimatch_pilot_v1'
 let state
 let view
 let started = false
@@ -18,8 +18,7 @@ function init () {
   } else {
     state = wx.getStorageSync(key)
     if (!state) {
-      const old = wx.getStorageSync('aimatch_db_v2')
-      state = room.fresh(false, old && old.version === 2 ? old : undefined)
+      state = room.fresh(false)
       wx.setStorageSync(key, state)
     }
     const defaults = seed.build()

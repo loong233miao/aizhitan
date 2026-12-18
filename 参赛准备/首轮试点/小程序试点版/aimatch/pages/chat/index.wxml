@@ -5,6 +5,11 @@
     <view class="arw ctx__arw"></view>
   </view>
 
+  <view wx:if="{{progress && (progress.trial.phase || progress.trial.status === 'pending')}}" class="progress" bindtap="jumpTrial">
+    <text>{{online ? '双人联调' : '本机演示'}} · #{{progress.id}} {{progress.trial.phaseLabel || '待确认'}}</text>
+    <text>查看试做卡 ›</text>
+  </view>
+
   <scroll-view
     class="scroll"
     scroll-y
@@ -45,7 +50,7 @@
         <view wx:if="{{item.kind === 'trial'}}" class="tcard">
           <view class="tcard__hd">
             <text class="tcard__tag">{{preview ? preview.label + '邀请' : '样品试测'}}</text>
-            <text class="tcard__s">{{item.trial.statusLabel}}</text>
+            <text class="tcard__s">{{item.trial.phaseLabel || item.trial.statusLabel}}</text>
           </view>
           <view class="tcard__row">
             <text class="tcard__k">{{preview ? '试做' : '样品'}}</text>
@@ -59,10 +64,25 @@
             <text class="tcard__k">验收</text>
             <text class="tcard__v">{{item.trial.criteria}}</text>
           </view>
+          <view wx:if="{{item.trial.lastNote}}" class="tcard__row">
+            <text class="tcard__k">进度</text>
+            <text class="tcard__v">{{item.trial.round ? '第 ' + item.trial.round + ' 版 · ' : ''}}{{item.trial.stars ? item.trial.stars + ' 星 · ' : ''}}{{item.trial.lastNote}}</text>
+          </view>
           <view wx:if="{{item.canAnswer}}" class="tcard__acts">
             <view class="tcard__btn tcard__btn--ghost" data-id="{{item.id}}" bindtap="onDeclineTrial">婉拒</view>
             <view class="tcard__btn" data-id="{{item.id}}" bindtap="onAcceptTrial">{{preview ? '接受试做' : '接受试测'}}</view>
           </view>
+          <view wx:if="{{role === 'provider' && (item.trial.phase === 'working' || item.trial.phase === 'revision')}}" class="tcard__acts">
+            <view class="tcard__btn" data-id="{{item.id}}" data-step="deliver" bindtap="openStep">{{item.trial.phase === 'revision' ? '提交修改版' : '提交试做结果'}}</view>
+          </view>
+          <view wx:if="{{role === 'client' && item.trial.phase === 'submitted'}}" class="tcard__acts">
+            <view class="tcard__btn tcard__btn--ghost" data-id="{{item.id}}" data-step="revise" bindtap="openStep">要求修改</view>
+            <view class="tcard__btn" data-id="{{item.id}}" data-step="accept" bindtap="openStep">验收通过</view>
+          </view>
+          <view wx:if="{{role === 'client' && item.trial.phase === 'accepted'}}" class="tcard__acts">
+            <view class="tcard__btn" data-id="{{item.id}}" data-step="rate" bindtap="openStep">评价本次试做</view>
+          </view>
+          <view wx:if="{{item.trial.phase === 'working' || item.trial.phase === 'submitted' || item.trial.phase === 'revision'}}" class="stop" data-id="{{item.id}}" data-step="stop" bindtap="openStep">终止试做</view>
         </view>
 
         <!-- 兜底：卡片引用了不存在的案例 -->
@@ -76,7 +96,7 @@
   </scroll-view>
 
   <view class="quick">
-    <view wx:if="{{role === 'client'}}" class="quick__i quick__i--act" bindtap="openTrial">＋ 约{{preview ? preview.label : '样品试测'}}</view>
+    <view wx:if="{{canInvite}}" class="quick__i quick__i--act" bindtap="openTrial">＋ 约{{preview ? preview.label : '样品试测'}}</view>
     <view wx:if="{{role === 'provider'}}" class="quick__i quick__i--act" bindtap="openCase">＋ 发案例</view>
     <view
       wx:for="{{quick}}"
@@ -109,7 +129,7 @@
     <text class="sheet__t">约{{preview ? preview.label : '样品试测'}}</text>
     <text class="sheet__x" bindtap="closeSheet">关闭</text>
   </view>
-  <view class="sheet__body">
+  <scroll-view class="sheet__body" scroll-y>
     <view class="sheet__hint">{{preview ? '先确认试做费用、授权范围和修改次数。接受邀请不代表已付款或验收。' : '对方接受后进入试测，结果按这里写的验收标准判。'}}</view>
     <view class="fld">
       <view class="fld__t">{{preview ? '试做内容' : '样品数量'}}</view>
@@ -120,13 +140,31 @@
       <input class="fld__input" value="{{tDate}}" placeholder="比如：12 月 10 日" placeholder-class="fld__ph" bindinput="onTDate" />
     </view>
     <view class="fld">
-      <view class="fld__t">验收标准</view>
-      <input class="fld__input" value="{{tCriteria}}" placeholder="{{preview ? preview.criteria : '比如：漏检 ≤ 0.1%，误检 ≤ 2%'}}" placeholder-class="fld__ph" bindinput="onTCriteria" />
+      <view class="fld__t">验收标准（必填）</view>
+      <input class="fld__input" maxlength="140" value="{{tCriteria}}" placeholder="{{preview ? preview.criteria : '质检员逐件核对漏检和误报'}}" placeholder-class="fld__ph" bindinput="onTCriteria" />
     </view>
-  </view>
+  </scroll-view>
   <view class="sheet__ft">
     <view class="sheet__ok" bindtap="onSendTrial">{{preview ? '发出试做邀请' : '发出试测邀请'}}</view>
   </view>
+</view>
+
+<view wx:if="{{sheetType === 'step'}}" class="mask" bindtap="closeSheet"></view>
+<view wx:if="{{sheetType === 'step'}}" class="sheet" catchtap="noop">
+  <view class="sheet__hd">
+    <text class="sheet__t">{{stepTitle}} · #{{stepId}}</text>
+    <text class="sheet__x" bindtap="closeSheet">取消</text>
+  </view>
+  <scroll-view class="sheet__body" scroll-y>
+    <view class="scope">{{stepSamples}}</view>
+    <view class="scope">验收：{{stepCriteria}}</view>
+    <view wx:if="{{step === 'rate'}}" class="stars">
+      <view wx:for="{{starOptions}}" wx:key="*this" class="star {{stars === item ? 'star--selected' : ''}}" data-value="{{item}}" bindtap="onStars">{{item}} 星</view>
+    </view>
+    <view class="sheet__hint">{{stepHint}}</view>
+    <textarea class="fld__ta" maxlength="240" cursor-spacing="28" value="{{stepNote}}" placeholder="填写说明（必填，最多 240 字）" bindinput="onStepNote"></textarea>
+  </scroll-view>
+  <view class="sheet__ft"><view class="sheet__ok" bindtap="submitStep">{{saving ? '正在提交' : '确认' + stepTitle}}</view></view>
 </view>
 
 <view wx:if="{{sheetType === 'case'}}" class="mask" bindtap="closeSheet"></view>

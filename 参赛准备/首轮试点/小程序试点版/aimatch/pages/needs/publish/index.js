@@ -3,6 +3,8 @@ const store = require('../../../utils/store.js')
 const C = require('../../../config/constants.js')
 
 const templates = [
+  { scene: 'support', label: '智能客服试答', tech: 'rag', title: '用十个问题试做售后客服',
+    desc: '只使用公开规则和虚构问题，不接真实客户。请先回答 8 个常见问题并标明依据，遇到 2 个资料不足的问题时转人工。按题复核错答、出处和转人工情况，另报正式接入与维护费用。' },
   { scene: 'video', label: 'AI 视频制作', tech: 'aigc_video', title: '制作一条产品介绍短视频',
     desc: '提供已授权的产品图片和介绍。先看 15 秒竖屏样片，确认风格后交付 30 秒成片。请说明报价、修改次数和商用授权范围，字幕需与产品信息一致。' },
   { scene: 'web', label: 'AI 网页制作', tech: 'web_dev', title: '制作一个产品展示网页',

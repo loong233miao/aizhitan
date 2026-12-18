@@ -2,6 +2,14 @@ const live = require('../../utils/live.js')
 const store = require('../../utils/store.js')
 const C = require('../../config/constants.js')
 
+const prompts = {
+  deliver: ['提交试做结果', '写明版本、复核结果与例外，只写脱敏摘要，不上传原始数据。'],
+  revise: ['要求修改', '哪一项没达到约定？请指出具体问题和复测办法。'],
+  accept: ['验收通过', '记录复核人角色和复核结果。仅确认这次试做，不代表付款或正式上线。'],
+  rate: ['评价本次试做', '请评价沟通和交付表现。只对本会话双方可见。'],
+  stop: ['终止试做', '请说明终止原因。终止后不能再交付或验收，可重新邀约。']
+}
+
 Page(live({
   data: {
     conv: null,
@@ -14,6 +22,12 @@ Page(live({
     quick: ['这个能做吗', '周期多久', '报价什么范围'],
     // 弹层
     sheetType: '',
+    progress: null,
+    step: '',
+    stepNote: '',
+    stars: 0,
+    starOptions: [1, 2, 3, 4, 5],
+    saving: false,
     cases: [],
     pickedId: '',
     cNote: '',
@@ -77,7 +91,11 @@ Page(live({
 
     wx.setNavigationBarTitle({ title: conv.counterpart.name })
 
+    const progress = msgs.slice().reverse().find(item => item.trial && item.trial.status !== 'declined')
+    const busy = msgs.some(item => item.trial && (item.trial.status === 'pending' || ['working', 'submitted', 'revision'].includes(item.trial.phase)))
     this.setData({
+      canInvite: me.role === 'client' && !busy,
+      progress: progress || null,
       conv,
       preview: C.previewFor(conv.need),
       msgs,
@@ -165,7 +183,45 @@ Page(live({
   },
 
   closeSheet () {
+    if (this.data.saving) return
     this.setData({ sheetType: '' })
+  },
+
+  jumpTrial () {
+    const card = this.data.progress
+    if (card) this.setData({ scrollTo: card.domId })
+  },
+
+  openStep (event) {
+    const { id, step } = event.currentTarget.dataset
+    const card = this.data.msgs.find(item => item.id === Number(id) && item.trial)
+    if (!card || !prompts[step] || this.data.saving) return
+    this.setData({ sheetType: 'step', step, stepNote: '', stars: 0, stepId: card.id,
+      stepVersion: card.trial.version, stepTitle: prompts[step][0], stepHint: prompts[step][1],
+      stepCriteria: card.trial.criteria, stepSamples: card.trial.samples })
+  },
+
+  onStepNote (event) {
+    this.setData({ stepNote: event.detail.value })
+  },
+
+  onStars (event) {
+    this.setData({ stars: Number(event.currentTarget.dataset.value) })
+  },
+
+  async submitStep () {
+    const { saving, step, stepId, stepVersion, stars, stepNote } = this.data
+    if (saving) return
+    if (!stepNote.trim() || (step === 'rate' && !stars)) {
+      wx.showToast({ title: step === 'rate' ? '请填写星级和评价' : '请填写说明', icon: 'none' })
+      return
+    }
+    this.setData({ saving: true })
+    const result = await store.execute('milestone', { cid: this.cid, msgId: stepId, version: stepVersion, step, note: stepNote, stars })
+    this.setData({ saving: false })
+    if (!result) return
+    this.closeSheet()
+    this.refresh()
   },
 
   noop () {},
@@ -191,6 +247,10 @@ Page(live({
   },
 
   async onSendTrial () {
+    if (!(this.data.tCriteria || '').trim()) {
+      wx.showToast({ title: '请先约定验收标准', icon: 'none' })
+      return
+    }
     if (!(this.data.tSamples || '').trim()) {
       wx.showToast({ title: this.data.preview ? '请填写试做内容' : '填一下样品数量', icon: 'none' })
       return

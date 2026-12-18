@@ -212,8 +212,26 @@
 }
 .tcard__v {
   flex: 1;
+  min-width: 0;
+  word-break: break-all;
   color: #3B4048;
 }
+.progress, .stars {
+  display: flex;
+  justify-content: space-between;
+  font-size: 25rpx;
+  color: var(--brand);
+}
+.progress {
+  flex-shrink: 0;
+  background: var(--brand-weak);
+  padding: 16rpx 30rpx;
+}
+.stars { margin-bottom: 18rpx; }
+.star { padding: 14rpx 20rpx; border-radius: 8rpx; background: var(--brand-weak); }
+.star--selected { background: var(--brand); color: white; }
+.scope { font-size: 26rpx; line-height: 1.5; margin-bottom: 16rpx; word-break: break-all; }
+.stop { color: var(--t3); text-align: center; font-size: 24rpx; padding: 22rpx 0 6rpx; }
 .tcard__acts {
   display: flex;
   gap: 16rpx;
