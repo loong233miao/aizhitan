@@ -1,4 +1,5 @@
 const store = require('./store.js')
+const dictation = require('./dictation.js')
 const { attachment, pdfInfo, formatSize, validatePart, partBytes, inlineLimit } = require('./attachment.js')
 const { pickerUrl } = require('../config/pdf.js')
 
@@ -114,58 +115,16 @@ async function sendFile (page, file) {
     pdfInfo(file.name, file.size)
     if (file.size > inlineLimit || file.chunks) return send(page, 'sendPdf', file, file.name + ' · ' + formatSize(file.size))
   }
-  const data = { type: file.type, name: file.name, duration: file.duration || 0 }
+  const data = { type: file.type, name: file.name }
   if (file.type === 'image') data.content = await photo(file.path)
   else {
-    if (file.size > inlineLimit) throw new Error('语音过大，请缩短录音')
     const fs = wx.getFileSystemManager()
     const result = await invoke(fs.readFile.bind(fs), { filePath: file.path, encoding: 'base64' })
     data.content = result.data
   }
   const info = attachment(data, '')
-  const title = file.type === 'voice' ? '语音 ' + file.duration + ' 秒' : file.type === 'image' ? '所选图片' : file.name
+  const title = file.type === 'image' ? '所选图片' : file.name
   await send(page, 'sendAttachment', data, title + ' · ' + formatSize(info.bytes))
-}
-
-let recordingPage
-let recorder
-
-function record (page) {
-  if (!recorder) {
-    recorder = wx.getRecorderManager()
-    recorder.onError(error => {
-      const current = recordingPage
-      recordingPage = null
-      if (!current || current.disposed) return
-      current.setData({ recording: false })
-      if (!current.discardRecording) alertFailure(error, '请检查微信的麦克风权限后重试。')
-    })
-    recorder.onStop(async result => {
-      const current = recordingPage
-      recordingPage = null
-      if (!current || current.disposed) return
-      current.setData({ recording: false })
-      if (current.discardRecording) return
-      try {
-        if (!result.duration || result.duration < 800) throw new Error('录音太短，请说满 1 秒')
-        await sendFile(current, { type: 'voice', name: '语音.mp3', path: result.tempFilePath, size: result.fileSize,
-          duration: Math.min(60, Math.round(result.duration / 1000)) })
-      } catch (error) { alertFailure(error, '语音读取失败，请重试') }
-    })
-  }
-  if (recordingPage === page) return recorder.stop()
-  if (recordingPage) throw new Error('请先结束当前录音')
-  page.discardRecording = false
-  recordingPage = page
-  if (wx.hideKeyboard) wx.hideKeyboard()
-  page.setData({ recording: true, moreOpen: false, emojiOpen: false })
-  try {
-    recorder.start({ format: 'mp3', duration: 60000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 48000 })
-  } catch (error) {
-    recordingPage = null
-    page.setData({ recording: false })
-    throw error
-  }
 }
 
 function cleanup (page, unload) {
@@ -173,10 +132,7 @@ function cleanup (page, unload) {
     page.disposed = true
     page.pendingPdf = null
   }
-  if (recordingPage === page && !page.discardRecording) {
-    page.discardRecording = true
-    recorder.stop()
-  }
+  dictation.cancel(page)
   if (page.player) {
     page.player.destroy()
     page.player = null
@@ -189,7 +145,7 @@ function cleanup (page, unload) {
 
 const methods = {
   cancelVoice () {
-    if (recordingPage === this) cleanup(this, false)
+    dictation.cancel(this)
   },
 
   toggleMore () {
@@ -214,7 +170,7 @@ const methods = {
     try {
       if (type === 'voice') {
         if (this.player) cleanup(this, false)
-        record(this)
+        dictation.toggle(this)
       } else if (type === 'place') {
         const { name, address, latitude, longitude } = await invoke(wx.chooseLocation, {})
         await send(this, 'sendPlace', { name: name || '地图选点', address, latitude, longitude }, '发送所选地点及精确坐标：' + (name || address || '地图选点'))

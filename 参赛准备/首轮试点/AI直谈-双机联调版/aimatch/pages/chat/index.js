@@ -43,6 +43,7 @@ Page(live({
   onReport () { require('../../utils/report.js')('chat', this.cid) },
   data: {
     moreOpen: false, mediaBusy: false, recording: false, playing: 0,
+    voiceStatus: '', voicePreview: '', focusDraft: false, draftCursor: -1,
     emojiOpen: false, emojiGroups, emojiIndex: 0, canSend: false, transfer: '',
     conv: null,
     preview: null,
@@ -154,7 +155,7 @@ Page(live({
 
   setDraft (draft, cursor = draft.length) {
     this.cursor = cursor >= 0 && cursor <= draft.length ? cursor : draft.length
-    this.setData({ draft, canSend: !!draft.trim() })
+    this.setData({ draft, draftCursor: this.cursor, canSend: !!draft.trim() })
   },
 
   onInput (event) {
@@ -162,6 +163,7 @@ Page(live({
   },
 
   onBlur (event) {
+    if (this.data.focusDraft) this.setData({ focusDraft: false })
     const { cursor, value } = event.detail
     if (value === this.data.draft && Number.isInteger(cursor) && cursor >= 0 && cursor <= value.length) this.cursor = cursor
   },
