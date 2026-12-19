@@ -1,5 +1,6 @@
 const { clockTime } = require('./format.js')
 const { canReview, reviewLine } = require('./trust.js')
+const { stageText } = require('./cooperation.js')
 
 const stages = {
   pending: { label: '待确认', owner: 'provider', action: '确认邀请' },
@@ -9,7 +10,8 @@ const stages = {
   accepted: { label: '已验收', event: '验收通过' },
   rated: { label: '已评价', event: '企业评价' },
   stopped: { label: '已终止', event: '终止试做' },
-  declined: { label: '已婉拒' },
+  declined: { label: '已婉拒', event: '婉拒合作约定' },
+  withdrawn: { label: '已撤回', event: '撤回合作约定' },
   legacy: { label: '历史邀约' }
 }
 const priority = { mine: 0, waiting: 1, done: 2 }
@@ -53,6 +55,7 @@ function collectProjects (threads, isClient, today = dayString()) {
           label: thread.blocked ? '已暂停沟通' : requested ? '待确认延期' : pendingReview ? '待评价' : stage.label,
           action: requested ? '处理延期' : pendingReview ? '去评价' : mine ? stage.action : '查看试做卡',
           pendingReview, providerStars: payload.providerStars || 0,
+          stage: stageText(payload), canDispute: payload.status === 'confirmed' && state !== 'legacy' && Number.isInteger(payload.version),
           samples: payload.samples || '', date: payload.date || '待定', criteria: payload.criteria || '',
           lastNote: payload.lastNote || '', round: payload.round || 0, stars: payload.stars || 0,
           started: stamp(message.ts), updated: message.ts || 0, history: [] }
@@ -62,12 +65,14 @@ function collectProjects (threads, isClient, today = dayString()) {
       }
       const row = cards.get(payload.trialId)
       let event = stages[payload.phase]?.event
+      if (payload.phase === 'agreed') event = '确认合作约定'
+      if (payload.phase === 'stageAccepted') event = '阶段验收通过'
       if (payload.phase === 'providerRated') event = '求职者评价'
       if (payload.phase === 'schedule') event = { propose: '申请延期', approve: '同意延期', reject: '拒绝延期', cancel: '撤销延期申请' }[payload.decision]
       if (!row || message.kind !== 'text' || !event) continue
       const text = message.text || ''
       const separator = text.indexOf('：')
-      row.history.push({ id: message.id, state: payload.phase, label: event, round: payload.round || 0,
+      row.history.push({ id: message.id, state: payload.phase, label: event, round: payload.round || 0, stage: payload.stage || '',
         stars: payload.phase === 'rated' ? row.stars : payload.phase === 'providerRated' ? row.providerStars : 0,
         detail: reviewLine(payload.review),
         fileCount: payload.delivery?.ids?.length || 0, hasPreview: !!payload.delivery?.url,

@@ -66,6 +66,11 @@ Page(live({
     if (record) wx.navigateTo({ url: '/pages/chat/index?cid=' + encodeURIComponent(record.cid) + '&trialId=' + record.id })
   },
 
+  viewClaim (event) {
+    const record = this.data.reports.find(item => item.id === event.currentTarget.dataset.id && item.trialId)
+    if (record) wx.navigateTo({ url: '/pages/chat/index?cid=' + encodeURIComponent(record.cid) + '&trialId=' + record.trialId })
+  },
+
   onLeave (unload) {
     this.clearProof()
     if (unload) this.files = []

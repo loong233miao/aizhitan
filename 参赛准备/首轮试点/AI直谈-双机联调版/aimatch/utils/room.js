@@ -5,6 +5,7 @@ const { distanceKm } = require('./geo.js')
 const { resumeFields, contactValue, maskedContacts } = require('./resume.js')
 const trust = require('./trust.js')
 const media = require('./attachment.js')
+const { calendarDate, proposal, stageText, evidence, issues } = require('./cooperation.js')
 
 function check (condition, reason) {
   if (!condition) throw new Error(reason)
@@ -168,7 +169,8 @@ function snapshot (room, role, currentLocation) {
   me.proofVersion = 2
   me.restricted = (room.restrictedUsers || []).includes(owner)
   me.reports = (room.reports || []).filter(item => item.reporter === owner).map(item => ({
-    id: item.id, title: item.title, category: item.category, status: item.status, note: item.note || ''
+    id: item.id, title: item.title, category: item.category, status: item.status, note: item.note || '',
+    ...(item.trialId ? { trialId: item.trialId, cid: item.target, evidence: item.evidence, detail: item.detail } : {})
   }))
   const contacts = (room.privateContacts && room.privateContacts[owner]) || {}
   me.contactSummary = maskedContacts(contacts)
@@ -266,12 +268,6 @@ function isActive (message) {
   return message.kind === 'trial' && ['working', 'revision', 'submitted'].includes(message.payload.phase)
 }
 
-function calendarDate (value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const date = new Date(value + 'T00:00:00Z')
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
-}
-
 function apply (room, role, action, input, now = Date.now()) {
   const client = role === 'client'
   const company = room.companies.find(co => co.id === room.me.company_id)
@@ -293,15 +289,24 @@ function apply (room, role, action, input, now = Date.now()) {
     const thread = input.kind === 'chat' && view.convs.find(item => item.id === input.target)
     const project = view.needs.find(item => item.id === (thread ? thread.need_id : input.target))
     check(project && (thread || (input.kind === 'need' && !client && project.status === 'open')), '无法举报此对象')
-    const category = input.category
-    check(['虚假信息', '诱导转账', '骚扰或广告', '侵犯隐私', '其他问题'].includes(category), '请选择问题类型')
+    const dispute = input.category === '履约申诉'
+    const record = {}
+    if (dispute) {
+      check(thread && issues.includes(input.issue) && input.consent === true, '请确认申诉事项及记录范围')
+      const summary = evidence(thread, input.msgId)
+      check(summary && summary === input.evidence, '履约记录已变化，请刷新后重新核对')
+      record.trialId = input.msgId
+      record.evidence = summary
+    } else check(['虚假信息', '诱导转账', '骚扰或广告', '侵犯隐私', '其他问题'].includes(input.category), '请选择问题类型')
+    const category = dispute ? '履约申诉 · ' + input.issue : input.category
     const detail = text(input.detail, 200, 4)
+    if (dispute) check(!/(?:https?:\/\/|www\.|cloud:\/\/|att_[a-f0-9]{24})/i.test(detail), '请移除链接或文件标识')
     check(!/\d{11,}|1[3-9]\d[ -]?\d{4}[ -]?\d{4}|\S+@\S+|(?:微信号?|vx|wx|qq)\s*[:：]?\s*[\w-]{5,}/i.test(detail), '请移除私人联系方式')
     if (!room.reports) room.reports = []
     const own = room.reports.filter(item => item.reporter === actor && ['pending', 'handling'].includes(item.status))
-    check(own.length < 8 && !own.some(item => item.target === input.target), '已有待处理举报，请勿重复提交')
+    check(own.length < 8 && !own.some(item => item.target === input.target && item.trialId === record.trialId), '已有待处理举报或申诉，请勿重复提交')
     room.reports.unshift({ id: 'rp_' + id, reporter: actor, subject: client ? thread.provider_id : project.company_id,
-      kind: input.kind, target: input.target, needId: project.id, title: project.title, category, detail, status: 'pending', createdAt: now })
+      kind: input.kind, target: input.target, needId: project.id, title: project.title, category, detail, ...record, status: 'pending', createdAt: now })
     return { ok: true }
   }
   if (action === 'toggleTalent') {
@@ -522,9 +527,9 @@ function apply (room, role, action, input, now = Date.now()) {
   if (suspended) {
     const stop = action === 'milestone' && input.step === 'stop'
     const decline = action === 'answer' && input.accept === false
-    check(stop || decline || ['markRead', 'recallText'].includes(action), '双方已暂停沟通')
+    check(stop || decline || ['markRead', 'recallText', 'withdrawAgreement'].includes(action), '双方已暂停沟通')
   }
-  if (['send', 'replyText', 'sendPlace', 'sendAttachment', 'requestContact', 'sendCase', 'trial', 'reschedule'].includes(action)) {
+  if (['send', 'replyText', 'sendPlace', 'sendAttachment', 'requestContact', 'sendCase', 'trial', 'proposeAgreement', 'reschedule'].includes(action)) {
     checkFrequency(room, employer, pair.provider, client, now)
   }
   if (!previous && action !== 'markRead') check(!trust.paused(room, pair.need), '企业认证失效，已暂停招募')
@@ -615,22 +620,47 @@ function apply (room, role, action, input, now = Date.now()) {
       push('case', note || '分享一个相关案例', { case_id: input.caseId, note })
       break
     }
+    case 'proposeAgreement':
     case 'trial':
       check(client, '请由企业发起邀请')
       check(!thread.messages.some(m => m.kind === 'trial' && m.payload.status === 'pending'), '已有待确认的邀请')
       check(!thread.messages.some(isActive), '请先完成或终止当前试做')
+      if (action === 'proposeAgreement') {
+        check(pair.need.status === 'open' && !pair.need.moderated && !trust.paused(room, pair.need), '当前需求不可发起新约定')
+        const draft = proposal(input, now)
+        Object.assign(draft.agreement, { project: pair.need.title, company: employer.name, provider: pair.provider.name, createdAt: now })
+        push('trial', '发起合作约定', draft)
+        break
+      }
       push('trial', preview ? '约' + preview.label : '约样品试测', { samples: text(input.samples, 140, 1), date: text(input.date, 140) || '待定',
         criteria: text(input.criteria, 140, 1), status: 'pending' })
       break
+    case 'withdrawAgreement': {
+      const card = thread.messages.find(item => item.kind === 'trial' && item.id === input.msgId)
+      check(client && card?.payload.agreement && card.payload.status === 'pending', '只能撤回待确认的合作约定')
+      card.payload.status = 'withdrawn'
+      push('text', '企业已撤回合作约定', { trialId: card.id, phase: 'withdrawn' })
+      break
+    }
     case 'answer': {
       const msg = thread.messages.find(m => m.id === input.msgId && m.kind === 'trial')
       check(!client && msg && msg.payload.status === 'pending' && typeof input.accept === 'boolean', '邀请已处理或不可操作')
+      if (msg.payload.agreement && input.accept) {
+        check(input.confirmAgreement === true, '请在新版中核对并确认合作约定')
+        check(msg.payload.date >= new Date(now + 8 * 3600000).toISOString().slice(0, 10), '首阶段日期已过，请婉拒后重新约定')
+      }
       msg.payload.status = input.accept ? 'confirmed' : 'declined'
       if (input.accept) {
         thread.stage = 'sample'
         Object.assign(msg.payload, { phase: 'working', version: 0, round: 0 })
       }
       const invitation = preview ? preview.label : '样品试测'
+      if (msg.payload.agreement) {
+        if (input.accept) msg.payload.confirmedAt = now
+        push('text', input.accept ? '已确认合作约定：按所列阶段逐项验收' : '已婉拒合作约定',
+          { trialId: msg.id, phase: input.accept ? 'agreed' : 'declined' })
+        break
+      }
       push('text', input.accept ? '已接受' + invitation + '邀请' : '已婉拒本次' + (preview ? invitation : '试测') + '邀请')
       break
     }
@@ -648,6 +678,8 @@ function apply (room, role, action, input, now = Date.now()) {
         next = input.date
         const today = new Date(now + 8 * 3600000).toISOString().slice(0, 10)
         check(calendarDate(next) && next >= today && (!calendarDate(prior) || next > prior), '请选择更晚且不早于今天的日期')
+        const following = job.agreement?.stages[job.stageIndex + 1]
+        check(!following || next <= following.date, '延期不能晚于下一阶段的约定日期')
         job.extension = { date: next, role }
         label = '申请延期'
       } else {
@@ -663,7 +695,7 @@ function apply (room, role, action, input, now = Date.now()) {
       }
       job.version++
       push('text', `【试做 #${card.id}】${label}：${prior} → ${next}`, {
-        trialId: card.id, phase: 'schedule', round: job.round, version: job.version, decision, prior, next
+        trialId: card.id, phase: 'schedule', round: job.round, version: job.version, decision, prior, next, stage: stageText(job)
       })
       break
     }
@@ -697,19 +729,27 @@ function apply (room, role, action, input, now = Date.now()) {
       check(step && (step.role === role || step.role === 'either'), '当前身份不可执行此操作')
       check(job.version === input.version && step.from.includes(job.phase), '进度已变化，请刷新重试')
       const withMaterials = action === 'deliverResult'
+      if (job.agreement && input.step !== 'stop') check(input.stageIndex === job.stageIndex, '请更新小程序并核对当前阶段')
       check(withMaterials ? input.step === 'deliver' : input.files === undefined && input.url === undefined, '请使用正确的交付入口')
       const delivery = withMaterials ? media.delivery(thread, card, input) : null
+      if (delivery && job.stageStartId) check(delivery.ids.every(fileId => fileId > job.stageStartId), '请在本阶段重新发送交付材料')
       const note = suspended ? '暂停沟通后终止试做' : text(input.note, 240, 1)
       check(input.scores === undefined, '仅在评价时填写分项')
       if (input.step === 'deliver') job.round++
       delete job.extension
-      job.phase = step.next
+      const stage = stageText(job)
+      const following = input.step === 'accept' && job.agreement?.stages[job.stageIndex + 1]
+      job.phase = following ? 'working' : step.next
       job.version++
-      job.lastNote = note
+      if (following) Object.assign(job, { samples: following.samples, criteria: following.criteria, date: following.date,
+        stageIndex: job.stageIndex + 1, startRound: job.round, stageStartId: previous + 1 })
+      job.lastNote = following ? '' : note
       thread.stage = job.phase
       const round = job.round ? ' · 第 ' + job.round + ' 版' : ''
-      push('text', '【试做 #' + card.id + round + '】' + step.label + '：' + note,
-        { trialId: card.id, phase: job.phase, round: job.round, version: job.version, ...(delivery ? { delivery } : {}) })
+      const label = following ? '本阶段通过，进入下一阶段' : step.label
+      push('text', '【试做 #' + card.id + (stage ? ' · ' + stage : '') + round + '】' + label + '：' + note,
+        { trialId: card.id, phase: following ? 'stageAccepted' : job.phase, round: job.round, version: job.version,
+          ...(stage ? { stage } : {}), ...(delivery ? { delivery } : {}) })
       break
     }
     default: throw new Error('操作无效')

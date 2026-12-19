@@ -25,7 +25,7 @@ function page (route) {
 }
 
 test('双端业务逻辑和标签保持一致', () => {
-  for (const modulePath of ['config/constants.js', 'utils/room.js', 'utils/resume.js', 'utils/attachment.js', 'utils/trust.js']) {
+  for (const modulePath of ['config/constants.js', 'utils/room.js', 'utils/resume.js', 'utils/attachment.js', 'utils/trust.js', 'utils/cooperation.js']) {
     const read = base => fs.readFileSync(path.join(__dirname, '..', base, modulePath), 'utf8')
     assert.equal(read('aimatch'), read('cloudfunctions/aimatch'))
   }
@@ -331,6 +331,91 @@ test('项目进度按会话隔离同号试做，忽略普通文本和附件，�
   assert.equal(rows.filter(row => row.group === 'mine').length, 1)
   assert.ok(rows.every(row => !row.history.length))
   assert.doesNotMatch(JSON.stringify(rows), /伪造的交付|private-ref|已验收/)
+})
+
+test('双方通过页面确认约定、分段验收，历史链接不混入下一阶段，申诉回执能回到原卡', async () => {
+  await store.sync()
+  const switchTo = role => store.execute('switchRole', { role })
+  const tap = dataset => ({ currentTarget: { dataset } })
+  const input = value => ({ detail: { value } })
+  await switchTo('client')
+  const { id: needId } = await store.execute('addNeed', { ...proposal, title: '双阶段交付验证', scenes: ['web'] })
+  await switchTo('provider')
+  const { id: cid } = await store.execute('direct', { needId })
+  assert.ok(await store.execute('send', { cid, text: '希望先看原型，再交付源码' }))
+  const chat = page('chat')
+  chat.onLoad({ cid })
+  const refresh = async role => {
+    await switchTo(role)
+    chat.refresh()
+    await store.sync()
+  }
+  await refresh('client')
+  chat.openTrial()
+  chat.toggleAgreement()
+  chat.setData({ tSamples: '界面草稿', tCriteria: '图文对照', tDate: '2099-01-03' })
+  chat.addStage()
+  for (const [field, value] of Object.entries({ fee: '免费试用', rights: '内部使用', changes: '一次修改',
+    samples: '交付源码', criteria: '独立运行', date: '2099-01-05' })) {
+    chat.editAgreement({ ...tap({ field, index: 0 }), ...input(value) })
+  }
+  await chat.onSendTrial()
+  await refresh('provider')
+  const id = chat.data.progress.id
+  chat.onAcceptTrial(tap({ id }))
+  assert.equal(chat.data.sheetType, 'agreement')
+  assert.equal(chat.data.agreementCard.trial.status, 'pending')
+  assert.equal(chat.data.agreementCard.trial.agreement.project, '双阶段交付验证')
+  assert.ok(chat.data.agreementCard.issued)
+  await chat.confirmAgreement(tap({ id }))
+  assert.equal(chat.data.progress.stage, '阶段 1/2')
+  assert.ok(chat.data.progress.confirmed)
+  const content = Buffer.concat([Buffer.from('255044462d', 'hex'), Buffer.alloc(40)]).toString('base64')
+  assert.ok(await store.execute('sendAttachment', { cid, type: 'file', name: '第一阶段.pdf', content }))
+  chat.refresh()
+  const file = store.getConv(cid).messages.at(-1)
+  chat.openStep(tap({ id, step: 'deliver' }))
+  assert.ok(chat.data.choices.some(item => item.id === file.id))
+  chat.onStepNote(input('首版预览'))
+  chat.onPreviewLink(input('https://example.org/preview'))
+  await chat.submitStep()
+  await refresh('client')
+  chat.openStep(tap({ id, step: 'accept' }))
+  assert.equal(chat.data.stepTitle, '通过本阶段')
+  assert.equal(chat.data.stepDelivery.host, 'example.org')
+  chat.onStepNote(input('原型通过'))
+  await chat.submitStep()
+  assert.equal(chat.data.progress.stage, '阶段 2/2')
+  assert.equal(chat.data.progress.latestDelivery, undefined)
+  assert.equal(chat.data.progress.trial.lastNote, '')
+  await refresh('provider')
+  chat.openStep(tap({ id, step: 'deliver' }))
+  assert.equal(chat.data.choices.length, 0)
+  assert.equal(await store.execute('deliverResult', { cid, msgId: id, step: 'deliver', stageIndex: 1, version: 2,
+    files: [{ id: file.id, ref: file.payload.ref }], note: '错误引用第一阶段材料' }), null)
+  await refresh('client')
+  const board = page('projects')
+  await board.onShow()
+  const key = `${cid}:${id}`
+  board.toggleDetails(tap({ key }))
+  assert.ok(board.data.history.find(entry => entry.hasPreview))
+  board.openClaim(tap({ key }))
+  assert.match(board.data.claim.evidence, /阶段 2\/2/)
+  board.chooseIssue(input(0))
+  board.editClaim(input('请核对下一阶段交付范围'))
+  const modal = wx.showModal
+  wx.showModal = () => {}
+  try { await board.submitClaim() } finally { wx.showModal = modal }
+  assert.ok(board.data.list.find(row => row.key === key).claimPending)
+  const trust = page('me/trust')
+  await trust.onShow()
+  const entry = trust.data.reports.find(item => item.cid === cid)
+  assert.equal(entry.trialId, id)
+  let url
+  const navigate = wx.navigateTo
+  wx.navigateTo = options => { url = options.url }
+  try { trust.viewClaim(tap({ id: entry.id })) } finally { wx.navigateTo = navigate }
+  assert.equal(url, '/pages/chat/index?cid=' + cid + '&trialId=' + id)
 })
 
 for (const scene of ['label_qc', 'video', 'web', 'support']) {

@@ -9,7 +9,7 @@ const fields = {
   needs: 'id title company_id code category scenes desc budget moderated status demoListing created_at',
   convs: 'need_id provider_id messages.kind messages.payload.phase',
   verifications: 'id owner type subject skill evidence status createdAt note proofVersion checked reviewer',
-  reports: 'id subject kind category detail title needId createdAt status note',
+  reports: 'id subject kind category detail title needId createdAt status note evidence',
   opsLog: 'id action target operator note createdAt before after'
 }
 const projection = { _id: 0, 'room.revision': 1, 'room.deskVersion': 1, 'room.accounts': 1, 'room.restrictedUsers': 1 }

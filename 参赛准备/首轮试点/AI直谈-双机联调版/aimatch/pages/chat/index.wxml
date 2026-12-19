@@ -134,11 +134,11 @@
         <!-- 试测卡 -->
         <view wx:if="{{item.kind === 'trial'}}" class="tcard">
           <view class="tcard__hd">
-            <text class="tcard__tag">{{preview ? preview.label + '邀请' : '样品试测'}}</text>
+            <text class="tcard__tag">{{item.stage ? '合作约定 · ' + item.stage : preview ? preview.label + '邀请' : '样品试测'}}</text>
             <text class="tcard__s">{{item.trial.phaseLabel || item.trial.statusLabel}}</text>
           </view>
           <view class="tcard__row">
-            <text class="tcard__k">{{preview ? '试做' : '样品'}}</text>
+            <text class="tcard__k">{{item.stage ? '交付' : preview ? '试做' : '样品'}}</text>
             <text class="tcard__v">{{item.trial.samples}}</text>
           </view>
           <view class="tcard__row">
@@ -149,6 +149,7 @@
             <text class="tcard__k">验收</text>
             <text class="tcard__v">{{item.trial.criteria}}</text>
           </view>
+          <view wx:if="{{item.stage}}" class="agreement-link" data-id="{{item.id}}" bindtap="readAgreement" aria-role="button">{{item.mine && item.trial.status === 'pending' ? '查看或撤回约定' : '查看完整约定'}} ›</view>
           <view wx:if="{{item.trial.lastNote}}" class="tcard__row">
             <text class="tcard__k">进度</text>
             <text class="tcard__v">{{item.trial.round ? '第 ' + item.trial.round + ' 版 · ' : ''}}{{item.trial.stars ? item.trial.stars + ' 星 · ' : ''}}{{item.trial.lastNote}}</text>
@@ -167,14 +168,14 @@
           </block>
           <view wx:if="{{item.canAnswer}}" class="tcard__acts">
             <view class="tcard__btn tcard__btn--ghost" data-id="{{item.id}}" bindtap="onDeclineTrial">婉拒</view>
-            <view wx:if="{{!conv.blocked}}" class="tcard__btn" data-id="{{item.id}}" bindtap="onAcceptTrial">{{preview ? '接受试做' : '接受试测'}}</view>
+            <view wx:if="{{!conv.blocked}}" class="tcard__btn" data-id="{{item.id}}" bindtap="onAcceptTrial">{{item.stage ? '核对约定' : preview ? '接受试做' : '接受试测'}}</view>
           </view>
           <view wx:if="{{!conv.blocked && role === 'provider' && (item.trial.phase === 'working' || item.trial.phase === 'revision')}}" class="tcard__acts">
             <view class="tcard__btn" data-id="{{item.id}}" data-step="deliver" bindtap="openStep">{{item.trial.phase === 'revision' ? '提交修改版' : '提交试做结果'}}</view>
           </view>
           <view wx:if="{{!conv.blocked && role === 'client' && item.trial.phase === 'submitted'}}" class="tcard__acts">
             <view class="tcard__btn tcard__btn--ghost" data-id="{{item.id}}" data-step="revise" bindtap="openStep">要求修改</view>
-            <view class="tcard__btn" data-id="{{item.id}}" data-step="accept" bindtap="openStep">验收通过</view>
+            <view class="tcard__btn" data-id="{{item.id}}" data-step="accept" bindtap="openStep">{{item.nextStage ? '通过本阶段' : '验收通过'}}</view>
           </view>
           <view wx:if="{{item.trial.providerStars}}" class="material-meta">求职者给企业的评价：{{item.trial.providerStars}} 星</view>
           <view wx:if="{{item.canRate}}" class="tcard__acts">
@@ -264,28 +265,76 @@
 <view wx:if="{{sheetType === 'trial'}}" class="mask" bindtap="closeSheet"></view>
 <view wx:if="{{sheetType === 'trial'}}" class="sheet" catchtap="noop">
   <view class="sheet__hd">
-    <text class="sheet__t">约{{preview ? preview.label : '样品试测'}}</text>
+    <text class="sheet__t">{{detailed ? '发起合作约定' : '约' + (preview ? preview.label : '样品试测')}}</text>
     <text class="sheet__x" bindtap="closeSheet">关闭</text>
   </view>
   <scroll-view class="sheet__body" scroll-y>
-    <view class="sheet__hint">{{preview ? '先确认试做费用、授权范围和修改次数。接受邀请不代表已付款或验收。' : '对方接受后进入试测，结果按这里写的验收标准判。'}}</view>
+    <view class="agreement-toggle" bindtap="toggleAgreement" aria-role="button">
+      <view><view class="fld__t">合作约定 · 可分阶段交付</view><view class="material-meta">约定费用、使用范围和修改规则</view></view>
+      <switch checked="{{detailed}}" color="#008780" catchtap="noop" bindchange="toggleAgreement"/>
+    </view>
+    <view class="sheet__hint">{{detailed ? '发出后不能修改，对方确认后开始。平台不收付款，不提供电子签章或担保。' : '接受邀请不代表已付款或验收。需要分阶段交付时，请打开合作约定。'}}</view>
+    <view wx:if="{{detailed}}" class="plan-title">第 1 阶段</view>
     <view class="fld">
       <view wx:if="{{!tSamples || !tCriteria}}" class="date-choice" bindtap="suggestTrial" aria-role="button">按需求补齐空白项 · 本机建议，发送前请核对</view>
-      <view class="fld__t">{{preview ? '试做内容' : '试测范围与样品数量'}}</view>
-      <input class="fld__input" value="{{tSamples}}" placeholder="{{preview ? preview.scope : '比如：300 张'}}" placeholder-class="fld__ph" bindinput="onTSamples" />
+      <view class="fld__t">{{detailed ? '交付内容' : preview ? '试做内容' : '试测范围与样品数量'}}</view>
+      <input class="fld__input" maxlength="140" value="{{tSamples}}" placeholder="{{detailed ? '例如：提交可操作的页面原型' : preview ? preview.scope : '比如：300 张'}}" placeholder-class="fld__ph" bindinput="onTSamples" />
     </view>
     <view class="fld">
-      <view class="fld__t">{{preview ? '预览交付时间' : '期望寄出时间'}}</view>
+      <view class="fld__t">{{detailed ? '交付日期（必填）' : preview ? '预览交付时间' : '期望寄出时间'}}</view>
       <picker mode="date" start="{{today}}" value="{{tDate || today}}" bindchange="onTDate"><view class="date-choice">{{tDate || '选择日期，开启项目内到期提醒'}} ›</view></picker>
-      <view wx:if="{{tDate}}" class="drop-quote" bindtap="clearDate">清除日期，改为待定</view>
+      <view wx:if="{{tDate && !detailed}}" class="drop-quote" bindtap="clearDate">清除日期，改为待定</view>
     </view>
     <view class="fld">
       <view class="fld__t">验收标准（必填）</view>
       <input class="fld__input" maxlength="140" value="{{tCriteria}}" placeholder="{{preview ? preview.criteria : '质检员逐件核对漏检和误报'}}" placeholder-class="fld__ph" bindinput="onTCriteria" />
     </view>
+    <block wx:if="{{detailed}}">
+      <view wx:for="{{extraStages}}" wx:key="number" class="fld">
+        <view class="plan-title">第 {{index + 2}} 阶段</view>
+        <view class="fld__t">交付内容</view>
+        <input class="fld__input" value="{{item.samples}}" maxlength="140" placeholder="本阶段要交付什么？" data-index="{{index}}" data-field="samples" bindinput="editAgreement"/>
+        <picker mode="date" start="{{index ? extraStages[0].date || today : tDate || today}}" value="{{item.date || tDate || today}}" data-index="{{index}}" data-field="date" bindchange="editAgreement"><view class="date-choice">交付日期 · {{item.date || '请选择'}} ›</view></picker>
+        <view class="fld__t">验收标准</view>
+        <input class="fld__input" value="{{item.criteria}}" maxlength="140" placeholder="用什么办法判断通过？" data-index="{{index}}" data-field="criteria" bindinput="editAgreement"/>
+      </view>
+      <view class="review-heading">
+        <view class="agreement-link" wx:if="{{extraStages.length < 2}}" bindtap="addStage" aria-role="button">＋ 增加阶段</view>
+        <view class="drop-quote" wx:if="{{extraStages.length}}" bindtap="removeStage" aria-role="button">移除最后阶段</view>
+      </view>
+      <view class="plan-title">共同条款 · 均需填写</view>
+      <view class="fld"><view class="fld__t">费用约定</view><input class="fld__input" value="{{fee}}" maxlength="140" data-field="fee" bindinput="editAgreement" placeholder="写明是否收费、金额与结算条件"/></view>
+      <view class="fld"><view class="fld__t">成果使用范围</view><input class="fld__input" value="{{rights}}" maxlength="140" data-field="rights" bindinput="editAgreement" placeholder="例如：仅供内部评估，不得对外发布"/></view>
+      <view class="fld"><view class="fld__t">修改约定</view><input class="fld__input" value="{{changes}}" maxlength="140" data-field="changes" bindinput="editAgreement" placeholder="写明修改次数和超出范围的处理方式"/></view>
+      <view class="sheet__hint">以上为双方记录，不自动扣费或限制修改次数。请勿填写账号、密钥或敏感信息。</view>
+    </block>
   </scroll-view>
   <view class="sheet__ft">
-    <view class="sheet__ok" bindtap="onSendTrial">{{saving ? '正在发送' : preview ? '发出试做邀请' : '发出试测邀请'}}</view>
+    <view class="sheet__ok" bindtap="onSendTrial">{{saving ? '正在发送' : detailed ? '发出约定 · 共 ' + (extraStages.length + 1) + ' 阶段' : preview ? '发出试做邀请' : '发出试测邀请'}}</view>
+  </view>
+</view>
+
+<view wx:if="{{sheetType === 'agreement'}}" class="mask" bindtap="closeSheet"></view>
+<view wx:if="{{sheetType === 'agreement'}}" class="sheet">
+  <view class="sheet__hd"><text class="sheet__t">合作约定 · #{{agreementId}}</text><text class="sheet__x" bindtap="closeSheet">关闭</text></view>
+  <scroll-view class="sheet__body" scroll-y wx:if="{{agreementCard}}">
+    <view class="plan-title">{{agreementCard.trial.agreement.project}}</view>
+    <view class="scope">企业：{{agreementCard.trial.agreement.company}}</view>
+    <view class="scope">求职者：{{agreementCard.trial.agreement.provider}}</view>
+    <view class="sheet__hint">发起时的展示名称 · 北京时间 {{agreementCard.issued}} 发起{{agreementCard.confirmed ? '，' + agreementCard.confirmed + ' 确认' : ''}}</view>
+    <view class="scope">费用：{{agreementCard.trial.agreement.fee}}</view>
+    <view class="scope">使用范围：{{agreementCard.trial.agreement.rights}}</view>
+    <view class="scope">修改：{{agreementCard.trial.agreement.changes}}</view>
+    <view wx:for="{{agreementCard.trial.agreement.stages}}" wx:key="number" class="plan-row {{index === agreementCard.trial.stageIndex ? 'plan-current' : ''}}">
+      <view class="plan-title">第 {{index + 1}} 阶段 · {{item.date}}</view>
+      <view>交付：{{item.samples}}</view><view>验收：{{item.criteria}}</view>
+      <view wx:if="{{index === agreementCard.trial.stageIndex && item.date !== agreementCard.trial.date}}">双方已改期至 {{agreementCard.trial.date}}</view>
+    </view>
+    <view class="sheet__hint">以上为发起时的约定。延期以双方确认记录为准。确认后按阶段交付，不代表验收、付款、电子签章或平台担保。</view>
+  </scroll-view>
+  <view wx:if="{{agreementCard.trial.status === 'pending'}}" class="sheet__ft">
+    <view wx:if="{{agreementCard.mine}}" class="sheet__ok" bindtap="withdrawAgreement">撤回待确认约定</view>
+    <view wx:elif="{{!conv.blocked}}" class="sheet__ok" data-id="{{agreementId}}" bindtap="confirmAgreement">{{saving ? '正在确认' : '已核对，接受约定'}}</view>
   </view>
 </view>
 
@@ -296,6 +345,7 @@
     <text class="sheet__x" bindtap="closeSheet">取消</text>
   </view>
   <scroll-view class="sheet__body" scroll-y>
+    <view wx:if="{{stepStage}}" class="plan-title">{{stepStage}}</view>
     <view class="scope">{{stepSamples}}</view>
     <view class="scope">验收：{{stepCriteria}}</view>
     <view wx:if="{{stepPrevious}}" class="scope">{{stepRound ? '第 ' + stepRound + ' 版 · ' : ''}}{{step === 'deliver' ? '修改要求' : step === 'rate' ? '验收说明' : step === 'stop' ? '上次记录' : '交付说明'}}：{{stepPrevious}}</view>
@@ -319,7 +369,7 @@
         <input class="fld__input" value="{{previewLink}}" disabled="{{saving}}" bindinput="onPreviewLink" maxlength="500" cursor-spacing="28" placeholder="https://… 请勿填写私密链接或密钥"/>
       </view>
       <view class="materials-title">第 {{stepRound + 1}} 版附件（选填） · 已选 {{selectedFiles.length}} / 5</view>
-      <view class="material-meta">先发到聊天，再勾选本版所需文件。发送后对方立即可见，取消交付不会撤回文件。仅发送已获授权的脱敏材料。</view>
+      <view class="material-meta">{{stepStage ? '只可选择本阶段开始后发送的文件。' : ''}}先发到聊天，再勾选本版所需文件。发送后对方立即可见，取消交付不会撤回文件。仅发送已获授权的脱敏材料。</view>
       <view class="exchange-row" wx:if="{{!saving && !mediaBusy}}">
         <view class="exchange-action secondary" aria-role="button" data-type="image" bindtap="pickDeliveryFile">＋ 发图片</view>
         <view class="exchange-action secondary" aria-role="button" data-type="file" bindtap="pickDeliveryFile">＋ 发 PDF</view>

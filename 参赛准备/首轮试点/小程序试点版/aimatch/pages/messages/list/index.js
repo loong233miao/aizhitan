@@ -18,7 +18,12 @@ function normalized (value) {
 function searchable (message) {
   const { kind, payload = {}, text } = message
   if (kind === 'attachment' && ['file', 'image'].includes(payload.type)) return { kind: payload.type, text: payload.name }
-  if (kind === 'trial') return { kind, text: [payload.samples, payload.criteria, payload.date].filter(Boolean).join(' · ') }
+  if (kind === 'trial') {
+    const plan = payload.agreement
+    const fields = plan ? [plan.project, ...plan.stages.flatMap(stage => [stage.samples, stage.criteria, stage.date]), payload.date]
+      : [payload.samples, payload.criteria, payload.date]
+    return { kind, text: fields.filter(Boolean).join(' · ') }
+  }
   if (kind === 'case') {
     const example = store.getCase(payload.case_id)
     return { kind, text: example ? [example.title, payload.note].filter(Boolean).join(' · ') : text }

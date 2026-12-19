@@ -242,7 +242,7 @@ function decorateMsg (m) {
   }
   if (m.kind === 'trial' && m.payload) {
     out.trial = Object.assign({}, m.payload, {
-      statusLabel: { pending: '待对方确认', confirmed: '已确认', declined: '已婉拒' }[m.payload.status] || '',
+      statusLabel: { pending: '待对方确认', confirmed: '已确认', declined: '已婉拒', withdrawn: '已撤回' }[m.payload.status] || '',
       phaseLabel: phaseNames[m.payload.phase] || ''
     })
   }
@@ -252,7 +252,7 @@ function decorateMsg (m) {
 function decorateConv (c) {
   const need = read().needs.find(n => n.id === c.need_id)
   const last = c.messages.length ? c.messages[c.messages.length - 1] : null
-  const latest = c.messages.slice().reverse().find(message => message.kind === 'trial' && message.payload.status !== 'declined')
+  const latest = c.messages.slice().reverse().find(message => message.kind === 'trial' && !['declined', 'withdrawn'].includes(message.payload.status))
   let lastText = '还没有消息'
   if (last) {
     if (last.kind === 'case') {

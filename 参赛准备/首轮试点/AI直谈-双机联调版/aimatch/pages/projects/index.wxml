@@ -18,7 +18,7 @@
       <text class="status {{item.group === 'mine' ? 'mine' : item.group === 'waiting' ? 'waiting' : 'done'}}">{{item.label}}</text>
     </view>
     <view class="caption">{{item.peer}} · 试做 #{{item.id}}{{item.withdrawn ? ' · 招募已结束' : ''}}</view>
-    <view class="brief">{{item.samples}}</view>
+    <view class="brief"><text class="stage" wx:if="{{item.stage}}">{{item.stage}} · </text>{{item.samples}}</view>
     <view class="detail">约定时间：{{item.date}}</view>
     <view wx:if="{{item.due}}" class="detail {{item.due.urgent ? 'due-soon' : ''}}">{{item.due.label}}</view>
     <view class="detail" wx:if="{{item.criteria}}">验收标准：{{item.criteria}}</view>
@@ -27,16 +27,32 @@
     <view wx:if="{{expanded === item.key}}" class="history">
       <view class="event"><view class="line"><text>发出邀请</text><text class="time">{{item.started}}</text></view></view>
       <view class="event" wx:for="{{history}}" wx:for-item="entry" wx:key="id">
+        <view wx:if="{{entry.stage}}" class="caption">{{entry.stage}}</view>
         <view class="line"><text>{{entry.round ? '第 ' + entry.round + ' 版 · ' : ''}}{{entry.label}}</text><text class="time">{{entry.time}}</text></view>
-        <view class="detail">{{entry.stars ? entry.stars + ' 星 · ' : ''}}{{entry.note}}</view>
+        <view wx:if="{{entry.note}}" class="detail">{{entry.stars ? entry.stars + ' 星 · ' : ''}}{{entry.note}}</view>
         <view wx:if="{{entry.detail}}" class="caption">{{entry.detail}}</view>
         <view wx:if="{{entry.fileCount || entry.hasPreview}}" class="link" bindtap="openCard" data-key="{{item.key}}" data-delivery="{{entry.id}}" aria-role="button">查看本版成果{{entry.fileCount ? ' · ' + entry.fileCount + ' 份附件' : ''}}{{entry.hasPreview ? ' · 网页链接' : ''}} ›</view>
       </view>
       <view class="caption" wx:if="{{!history.length}}">{{item.state === 'legacy' ? '旧邀约没有版本记录，请回到会话核对。' : '暂无交付记录'}}</view>
+      <navigator class="link" wx:if="{{item.claimPending}}" url="/pages/me/trust/index">申诉处理中 · 查看进度 ›</navigator>
+      <view class="claim-link" wx:elif="{{item.canDispute}}" data-key="{{item.key}}" bindtap="openClaim" aria-role="button">有履约争议？核对记录并申诉 ›</view>
     </view>
     <view class="line actions">
       <view class="link" data-key="{{item.key}}" bindtap="toggleDetails" aria-role="button">{{expanded === item.key ? '收起记录' : '查看记录' + (item.events ? ' · ' + item.events : '')}}</view>
       <view class="action {{item.group === 'mine' ? 'primary' : ''}}" data-key="{{item.key}}" bindtap="openCard" aria-role="button">{{item.action}} ›</view>
     </view>
   </view>
+</view>
+<view class="mask" wx:if="{{claim}}" bindtap="closeClaim"></view>
+<view class="sheet" wx:if="{{claim}}">
+  <view class="sheet__hd"><text class="sheet__t">履约申诉 · #{{claim.msgId}}</text><text class="sheet__x" bindtap="closeClaim">取消</text></view>
+  <scroll-view scroll-y class="sheet__body">
+    <view class="brief">{{claim.title}}</view>
+    <picker range="{{issues}}" bindchange="chooseIssue" disabled="{{submitting}}"><view class="link">{{issue || '请选择争议事项'}} ›</view></picker>
+    <textarea class="fld__ta" maxlength="200" cursor-spacing="28" disabled="{{submitting}}" value="{{detail}}" placeholder="说明分歧及希望如何处理（4–200 字），请勿填写私人信息、链接或商业秘密。" bindinput="editClaim"/>
+    <view class="brief">提交给平台的履约摘要</view>
+    <view class="note">{{claim.evidence}}</view>
+    <view class="caption">{{online ? '' : '仅本机演示。'}}关联需求和对方账号，只附以上说明和摘要，不附聊天、条款正文、附件、评分或链接。申诉不暂停项目，不是仲裁或资金保障。</view>
+  </scroll-view>
+  <view class="sheet__ft"><view class="sheet__ok" bindtap="submitClaim" aria-role="button">{{submitting ? '正在提交' : '同意提交说明和摘要'}}</view></view>
 </view>

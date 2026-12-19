@@ -36,6 +36,7 @@ function project (room, now = Date.now()) {
     original: trust.paused(room, need) ? 'paused' : need.status, createdAt: need.created_at || 0 }))
   const reports = (room.reports || []).map(item => ({ id: item.id, subject: item.subject, name: name(item.subject),
     kind: item.kind, category: mask(item.category), detail: mask(item.detail), title: mask(item.title), needId: item.needId,
+    ...(item.kind === 'chat' && item.category?.startsWith('履约申诉 · ') ? { evidence: mask(item.evidence) } : {}),
     createdAt: item.createdAt, status: item.status, note: mask(item.note) }))
   const reviews = checks.map(item => ({ id: item.id, owner: item.owner, type: item.type, category: trust.labels[item.type],
     name: mask(item.subject), evidence: mask(item.evidence), status: trust.statusOf(item), createdAt: item.createdAt, note: mask(item.note) }))

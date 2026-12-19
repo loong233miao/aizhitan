@@ -5,6 +5,7 @@ const { formatSize, previewUrl } = require('../../utils/attachment.js')
 const { readWorkspace, saveEntry, workspaceKey } = require('../../utils/workspace.js')
 const { dayString, deadline } = require('../../utils/projects.js')
 const { reviewFields, reviewLine, canReview } = require('../../utils/trust.js')
+const { proposal, stageText } = require('../../utils/cooperation.js')
 const emojiGroups = [
   { label: '常用', items: Array.from('😊😄😁😂😉😍🥳🤩👍👏🤝👌🙏💪🙌👋✅🎉🌹💯🚀💡📌📎') },
   { label: '心情', items: Array.from('😀😆😅🤣🙂😌😎🤗🤔🧐😮😲😳😇🥺😢😭😓😴😬🙃😋😜🤭') },
@@ -37,8 +38,13 @@ function fileLabel (message) {
 }
 
 function deliveryChoices (messages, trialId, selected) {
-  return messages.filter(item => item.id > trialId && item.mine && item.kind === 'attachment' && ['image', 'file'].includes(item.media.type))
+  const after = messages.find(item => item.id === trialId)?.trial?.stageStartId || trialId
+  return messages.filter(item => item.id > after && item.mine && item.kind === 'attachment' && ['image', 'file'].includes(item.media.type))
     .reverse().map(item => ({ ...fileLabel(item), selected: selected.includes(item.id) }))
+}
+
+function agreementTime (time) {
+  return time ? new Date(time + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ') : ''
 }
 
 function addDeliveries (messages, source) {
@@ -55,7 +61,7 @@ function addDeliveries (messages, source) {
       file.id > card.id && file.id < message.id && file.mine === message.mine && ['image', 'file'].includes(file.media.type)).map(fileLabel)
     const url = typeof data.delivery.url === 'string' ? data.delivery.url : ''
     item.delivery = { files, url, host: url.split(/[/?#]/)[2] || '', round: data.round, id: message.id }
-    if (card.trial.round === data.round) card.latestDelivery = item.delivery
+    if (card.trial.round === data.round && data.round > (card.trial.startRound || 0)) card.latestDelivery = item.delivery
   }
 }
 
@@ -195,6 +201,10 @@ Page(live({
       contact: m.kind === 'contact' ? contactCard(m) : null,
       note: (m.payload && m.payload.note) || '',
       trial: m.trial || null,
+      stage: stageText(m.trial),
+      issued: agreementTime(m.trial?.agreement?.createdAt),
+      confirmed: agreementTime(m.trial?.confirmedAt),
+      nextStage: !!m.trial?.agreement?.stages[m.trial.stageIndex + 1],
       canRate: !conv.blocked && canReview(m.trial, me.role),
       reviewLine: reviewLine(m.payload?.review),
       // 对方发来的待确认试测邀请，我这边才能接
@@ -209,7 +219,7 @@ Page(live({
       this.focusTrial = 0
       wx.showToast({ title: '未找到指定试做卡', icon: 'none' })
     }
-    const progress = selected || msgs.slice().reverse().find(item => item.trial && item.trial.status !== 'declined')
+    const progress = selected || msgs.slice().reverse().find(item => item.trial && !['declined', 'withdrawn'].includes(item.trial.status))
     const busy = msgs.some(item => item.trial && (item.trial.status === 'pending' || ['working', 'submitted', 'revision'].includes(item.trial.phase)))
     const exchanges = exchangeTypes.map(type => {
       const active = msgs.find(item => item.contact && item.contact.key === type.key && ['accepted', 'pending'].includes(item.contact.status))
@@ -224,6 +234,7 @@ Page(live({
       resumePrivate: me.resumePrivate === true,
       sharedResume: !!(conv.need && (me.resumeGrants || []).includes(conv.need.company_id)),
       canInvite: me.role === 'client' && !busy && !conv.blocked,
+      agreementCard: msgs.find(item => item.id === this.data.agreementId && item.trial?.agreement) || null,
       progress: progress || null,
       focused: !!selected,
       deliveryMissing: false,
@@ -448,6 +459,8 @@ Page(live({
   /* ---------- 试测邀请 ---------- */
 
   onAcceptTrial (event) {
+    const card = this.data.msgs.find(item => item.id === Number(event.currentTarget.dataset.id))
+    if (card?.trial?.agreement) return this.readAgreement(event)
     return this.answerTrial(event, true)
   },
 
@@ -455,12 +468,13 @@ Page(live({
     return this.answerTrial(event, false)
   },
 
-  async answerTrial (event, accept) {
+  async answerTrial (event, accept, confirmAgreement = false) {
     const msgId = Number(event.currentTarget.dataset.id)
     if (this.data.saving || !this.data.msgs.some(item => item.id === msgId && item.canAnswer)) return
     this.setData({ saving: true })
     try {
-      if (!await store.execute('answer', { cid: this.cid, msgId, accept })) return
+      if (!await store.execute('answer', { cid: this.cid, msgId, accept, confirmAgreement })) return
+      this.setData({ sheetType: '', agreementId: 0, agreementCard: null })
       wx.showToast({ title: accept ? '已接受' : '已婉拒', icon: accept ? 'success' : 'none' })
       this.refresh()
     } finally { this.setData({ saving: false }) }
@@ -474,10 +488,59 @@ Page(live({
     const sampleRow = provides.find(p => p.k.indexOf('样品') >= 0)
     this.setData({
       sheetType: 'trial',
+      detailed: false, extraStages: [], fee: '', rights: '', changes: '',
       tSamples: sampleRow ? sampleRow.v : '',
       tDate: '',
       tCriteria: ''
     })
+  },
+
+  toggleAgreement () {
+    if (!this.data.saving) this.setData({ detailed: !this.data.detailed })
+  },
+
+  editAgreement (event) {
+    if (this.data.saving) return
+    const { field, index } = event.currentTarget.dataset
+    const value = event.detail.value
+    if (['fee', 'rights', 'changes'].includes(field)) return this.setData({ [field]: value })
+    if (!['samples', 'criteria', 'date'].includes(field)) return
+    const extraStages = this.data.extraStages.map((entry, position) => position === Number(index) ? { ...entry, [field]: value } : entry)
+    this.setData({ extraStages })
+  },
+
+  addStage () {
+    const { extraStages, saving } = this.data
+    if (saving || extraStages.length >= 2) return
+    this.setData({ extraStages: [...extraStages, { number: extraStages.length + 2, samples: '', criteria: '', date: '' }] })
+  },
+
+  removeStage () {
+    if (!this.data.saving) this.setData({ extraStages: this.data.extraStages.slice(0, -1) })
+  },
+
+  readAgreement (event) {
+    const agreementId = Number(event.currentTarget.dataset.id)
+    const agreementCard = this.data.msgs.find(item => item.id === agreementId && item.trial?.agreement)
+    if (agreementCard && !this.data.saving) this.setData({ sheetType: 'agreement', agreementId, agreementCard })
+  },
+
+  confirmAgreement (event) {
+    if (this.data.sheetType !== 'agreement' || this.data.agreementId !== Number(event.currentTarget.dataset.id)) return
+    return this.answerTrial(event, true, true)
+  },
+
+  async withdrawAgreement () {
+    const { agreementCard, saving, role } = this.data
+    if (saving || role !== 'client' || agreementCard?.trial.status !== 'pending') return
+    this.setData({ saving: true })
+    try {
+      if (!await confirmContact('撤回这份约定？', '对方将不能再确认。记录保留，可以重新发起。', '撤回约定') || this.disposed) return
+      if (await store.execute('withdrawAgreement', { cid: this.cid, msgId: agreementCard.id })) {
+        this.setData({ sheetType: '', agreementId: 0, agreementCard: null })
+        this.refresh()
+      }
+    } finally { this.setData({ saving: false }) }
   },
 
   onNewCase () {
@@ -498,7 +561,7 @@ Page(live({
 
   closeSheet () {
     if (this.data.saving || this.data.mediaBusy || this.picking) return
-    this.setData({ sheetType: '', choices: [], selectedFiles: [], previewLink: '', stepDelivery: null })
+    this.setData({ sheetType: '', agreementId: 0, agreementCard: null, choices: [], selectedFiles: [], previewLink: '', stepDelivery: null })
   },
 
   jumpTrial () {
@@ -529,7 +592,9 @@ Page(live({
       scores: [], scoreLabels: step === 'rate' ? reviewFields[this.data.role] : [],
       choices: step === 'deliver' ? deliveryChoices(this.data.msgs, card.id, []) : [], selectedFiles: [], previewLink: '',
       stepDelivery: ['accept', 'revise'].includes(step) ? card.latestDelivery || null : null,
-      stepVersion: card.trial.version, stepTitle: prompts[step][0], stepHint: prompts[step][1],
+      stepVersion: card.trial.version, stepStage: card.stage,
+      stepTitle: step === 'accept' && card.nextStage ? '通过本阶段' : prompts[step][0],
+      stepHint: step === 'accept' && card.nextStage ? '确认后进入下一阶段。本次不计入整体验收，也不代表付款。' : prompts[step][1],
       stepCriteria: card.trial.criteria, stepSamples: card.trial.samples,
       stepRound: card.trial.round || 0, stepPrevious: step === 'rate' && card.trial.phase === 'rated' ? '' : card.trial.lastNote || '' })
   },
@@ -596,6 +661,7 @@ Page(live({
       return
     }
     const input = { cid: this.cid, msgId: stepId, version: stepVersion, step, note: stepNote, stars }
+    if (card.trial.agreement) input.stageIndex = card.trial.stageIndex
     if (step === 'rate') {
       if (!card.canRate) return wx.showToast({ title: '当前无法评价', icon: 'none' })
       if (this.data.scores.includes(0)) return wx.showToast({ title: '请打完三项或清空分项', icon: 'none' })
@@ -673,14 +739,17 @@ Page(live({
       wx.showToast({ title: this.data.preview ? '请填写试做内容' : '填一下样品数量', icon: 'none' })
       return
     }
+    const { tSamples, tDate, tCriteria, detailed, extraStages, fee, rights, changes } = this.data
+    const first = { samples: tSamples.trim(), date: tDate.trim() || '待定', criteria: tCriteria.trim() }
+    const input = detailed ? { fee, rights, changes, stages: [first, ...extraStages] } : first
+    if (detailed) {
+      try { proposal(input, Date.now()) } catch (error) {
+        return wx.showToast({ title: error.message, icon: 'none' })
+      }
+    }
     this.setData({ saving: true })
     try {
-      const result = await store.execute('trial', {
-        cid: this.cid,
-        samples: this.data.tSamples.trim(),
-        date: (this.data.tDate || '').trim() || '待定',
-        criteria: (this.data.tCriteria || '').trim()
-      })
+      const result = await store.execute(detailed ? 'proposeAgreement' : 'trial', { cid: this.cid, ...input })
       if (!result) return
       this.setData({ sheetType: '' })
       this.showLatest()

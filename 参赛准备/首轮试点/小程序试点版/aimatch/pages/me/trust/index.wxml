@@ -17,10 +17,16 @@
     </view>
   </view>
   <view class="trust-note" wx:if="{{restricted}}">账号已限制发布与沟通，请联系平台复核。</view>
-  <view class="trust-section" wx:if="{{reports.length}}">我的举报</view>
+  <view class="trust-section" wx:if="{{reports.length}}">我的举报与申诉</view>
   <view class="trust-card" wx:for="{{reports}}" wx:key="id">
     <view class="trust-row"><view class="trust-label">{{item.category}}</view><text>{{item.status === 'pending' ? '待处理' : item.status === 'handling' ? '核实中' : item.status === 'resolved' ? '已处理' : '未采纳'}}</text></view>
-    <view class="trust-note">{{item.title}}</view><view class="trust-note" wx:if="{{item.note}}">平台回复：{{item.note}}</view>
+    <view class="trust-note">{{item.title}}</view>
+    <block wx:if="{{item.trialId}}">
+      <view class="trust-note">我的说明：{{item.detail}}</view>
+      <view class="trust-note">提交时记录：{{item.evidence}}</view>
+      <view class="trust-label" data-id="{{item.id}}" bindtap="viewClaim" aria-role="button">查看试做卡 ›</view>
+    </block>
+    <view class="trust-note" wx:if="{{item.note}}">平台回复：{{item.note}}</view>
   </view>
   <view class="trust-section">申请认证</view>
   <view wx:if="{{isClient}}" class="trust-note">企业 AI 定制需先认证。小型 AI 定制免企业认证。认证失效时，企业需求暂停招募，重新通过后恢复未撤销的需求。</view>

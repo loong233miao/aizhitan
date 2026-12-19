@@ -37,7 +37,7 @@ const columns = { users: ['用户名称', '身份', '认证情况', '注册时�
   needs: ['需求名称', '发布企业', '定制类型', '预算', '发布时间', '状态'], reviews: ['申请主体', '认证类型', '提交时间', '状态'],
   reports: ['关联需求', '举报对象', '问题类型', '提交时间', '状态'], audit: ['处理对象', '操作', '操作员', '操作时间', '处理结果'] }
 const descriptions = { users: '固定联调档案不计入注册用户数，B2 不允许限制这两个账号。', needs: '已下架的需求不再公开招募，企业不能自行重新发布。',
-  reviews: '请独立核实凭证和申请人权限。旧文字认证需补交材料；审核后删除凭证和申请说明。', reports: '仅显示用户主动提交的说明。结案不会自动限制账号或下架需求。',
+  reviews: '请独立核实凭证和申请人权限。旧文字认证需补交材料；审核后删除凭证和申请说明。', reports: '履约申诉仅附提交时的进度摘要，不包含原始材料。结案不会自动限制账号或下架需求。',
   audit: '最近 50 条电脑端操作，按时间倒序排列。' }
 const readOnlyHints = { users: '标有「联调」的档案不计入注册用户数。', needs: '这里也列出联调档案发布的需求，可搜索手机上的需求标题核对。',
   reviews: '仅显示申请说明和审核状态，不提供凭证图片或审核操作。', reports: '仅显示举报人提交的反馈和处理状态，不展示聊天正文。',
@@ -253,6 +253,7 @@ function detail (section, id) {
     reports: [['举报对象', row.name], ['举报来源', row.kind === 'chat' ? '会话' : '需求'], ['问题类型', row.category], ['举报说明', row.detail], ['平台回复', row.note || '尚未回复']],
     audit: [['操作', actions[row.action]], ['操作员', row.operator], ['变更', `${label(row.before, ['handling', 'resolved', 'dismissed'].includes(row.action) ? 'reports' : '')} → ${labels[row.after]}`], ['理由', row.note]]
   }[section]
+  if (section === 'reports' && row.evidence) entries.splice(4, 0, ['申诉时的履约摘要', row.evidence])
   const related = (type, target, caption) => `<button class="link" data-open="${type}" data-id="${escapeText(target)}">${caption}${icon('right')}</button>`
   const links = section === 'reports' ? related('users', row.subject, '查看被举报账号') + related('needs', row.needId, '查看关联需求') : ''
   if (data.mode === 'test' && section !== 'audit') entries.push(['记录 ID', row.id], ['数据版本', `v${data.revision}`])

@@ -706,6 +706,80 @@ test('未配置审核员禁止收集材料；退回、重提、取消和撤销�
   assert.ok((await review(last, 'approved')).error)
 })
 
+const agreement = {
+  fee: '免费试用', rights: '内部评估专用', changes: '每阶段修改一次',
+  stages: [
+    { samples: '交付界面草图', criteria: '核对信息层级', date: '2099-01-03' },
+    { samples: '交付可操作页面', criteria: '手机浏览', date: '2099-01-05' },
+    { samples: '交付操作说明', criteria: '逐步复现', date: '2099-01-06' }
+  ]
+}
+
+test('合作约定只可由企业发起，校验条款和日期，接收人须明确确认，撤回后不能重放', async () => {
+  const { company, talent, outsider, cid } = await exchangeRoom()
+  const draft = { cid, ...agreement }
+  const [first, second] = draft.stages
+  for (const invalid of [{ fee: '' }, { rights: {} }, { changes: ' ' }, { stages: [] }, { stages: [null] },
+    { stages: [second, first] }, { stages: [{ ...first, date: '2099-02-29' }] }, { stages: [...draft.stages, second] },
+    { stages: [{ ...first, criteria: '' }] }, { stages: [{ ...first, date: '2001-01-01' }] }]) {
+    assert.ok((await company('proposeAgreement', { ...draft, ...invalid })).error)
+  }
+  assert.ok((await talent('proposeAgreement', draft)).error)
+  const proposal = await company('proposeAgreement', draft)
+  const msgId = proposal.view.convs[0].messages.at(-1).id
+  const response = { cid, msgId, accept: true, confirmAgreement: true }
+  assert.ok((await talent('answer', { cid, msgId, accept: true })).error)
+  assert.ok((await outsider('answer', response)).error)
+  assert.ok((await talent('withdrawAgreement', response)).error)
+  assert.ok((await company('withdrawAgreement', response)).view)
+  assert.ok((await talent('answer', response)).error)
+  const next = await company('proposeAgreement', draft)
+  const confirm = { ...response, msgId: next.view.convs[0].messages.at(-1).id }
+  assert.ok((await talent('answer', confirm)).view)
+  assert.ok((await company('withdrawAgreement', confirm)).error)
+  assert.doesNotMatch(JSON.stringify((await outsider('sync')).view), /内部评估专用|核对信息层级/)
+})
+
+test('分阶段交付支持修改、延期，禁止跳阶段及抢先评价，末阶段才累计一次信用', async () => {
+  const { company, talent, cid } = await exchangeRoom()
+  const proposal = await company('proposeAgreement', { cid, ...agreement })
+  const msgId = proposal.view.convs[0].messages.at(-1).id
+  const input = { cid, msgId, stageIndex: 0, note: '按本阶段复核' }
+  await talent('answer', { ...input, accept: true, confirmAgreement: true })
+  const schedule = { ...input, decision: 'propose', date: '2099-01-04', version: 0 }
+  assert.ok((await talent('reschedule', { ...schedule, date: '2099-01-06' })).error)
+  await talent('reschedule', schedule)
+  await company('reschedule', { ...schedule, version: 1, decision: 'approve' })
+  const deliver = { ...input, step: 'deliver', version: 2 }
+  assert.ok((await talent('milestone', { ...deliver, stageIndex: 1 })).error)
+  assert.ok((await talent('milestone', deliver)).view)
+  await company('milestone', { ...input, step: 'revise', version: 3 })
+  await talent('milestone', { ...deliver, version: 4 })
+  const accepted = await company('milestone', { ...input, step: 'accept', version: 5 })
+  const job = accepted.view.convs[0].messages.find(message => message.id === msgId).payload
+  assert.equal(job.agreement.stages[0].date, '2099-01-03')
+  assert.equal(job.samples, '交付可操作页面')
+  assert.equal(job.date, '2099-01-05')
+  assert.equal(job.phase, 'working')
+  assert.equal(accepted.view.companies[0].completed, 0)
+  assert.ok((await company('reviewTrial', { ...input, step: 'rate', stars: 5, version: 6 })).error)
+  assert.ok((await talent('milestone', { ...deliver, version: 6 })).error)
+  assert.ok((await company('milestone', { ...input, step: 'accept', version: 5 })).error)
+  for (const stageIndex of [1, 2]) {
+    const version = 4 + stageIndex * 2
+    await talent('milestone', { ...deliver, stageIndex, version })
+    const done = await company('milestone', { ...input, step: 'accept', stageIndex, version: version + 1 })
+    assert.equal(done.view.companies[0].completed, stageIndex === 2 ? 1 : 0)
+  }
+  const { collectProjects } = require('../aimatch/utils/projects')
+  const view = (await talent('sync')).view
+  const row = collectProjects(view.convs, false)[0]
+  assert.equal(row.pendingReview, true)
+  assert.deepEqual(row.history.filter(record => record.state === 'stageAccepted').map(record => record.stage), ['阶段 1/3', '阶段 2/3'])
+  assert.equal(row.history.at(-1).round, 4)
+  assert.equal(view.providers[0].completed, 1)
+})
+
 test('验收后双方各记一次，评价不重复累计，也不对第三人泄露评价内容', async () => {
   const { company, talent, cid, outsider } = await exchangeRoom()
   const trial = await company('trial', { cid, samples: '页面预览', criteria: '打开页面' })

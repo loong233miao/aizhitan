@@ -244,6 +244,11 @@
   font-size: 22rpx;
   color: var(--brand);
 }
+.agreement-toggle { display: flex; justify-content: space-between; align-items: center; padding: 18rpx 22rpx; border-radius: 18rpx; background: var(--brand-weak); margin: 12rpx 0; }
+.agreement-link { color: var(--brand); padding: 20rpx 0 12rpx; font-size: 27rpx; font-weight: 600; }
+.plan-title { color: var(--ink); font-size: 30rpx; font-weight: 600; padding: 12rpx 0; overflow-wrap: anywhere; }
+.plan-row { font-size: 28rpx; line-height: 1.65; padding: 10rpx 22rpx 22rpx; border-left: 6rpx solid var(--line); margin-bottom: 20rpx; overflow-wrap: anywhere; }
+.plan-current { background: var(--brand-weak); border-color: var(--brand); }
 .tcard__row {
   display: flex;
   padding-top: 12rpx;

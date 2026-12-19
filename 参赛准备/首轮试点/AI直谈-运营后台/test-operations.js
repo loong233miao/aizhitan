@@ -90,6 +90,41 @@ test('后台响应只包含必要字段，不带联系人、定位、聊天内�
   assert.doesNotMatch(result, /13812345678|54\.12345|privateContacts|internalOnly|仅沟通者可见|att_private_data|abc@example|135 0000/)
 })
 
+test('申诉须本人明确同意，进度快照由服务端核验，已屏蔽仍可提交且不会公开私密材料', () => {
+  const { evidence } = require('../小程序试点版/aimatch/utils/cooperation')
+  const { room, company, talent, stranger, cid } = fixture()
+  const thread = room.convs.find(item => item.id === cid)
+  accounts.apply(room, company, 'trial', { cid, samples: '私密交付内容', criteria: '私密验收细则' })
+  const msgId = thread.messages.at(-1).id
+  assert.equal(evidence(thread, msgId), null)
+  accounts.apply(room, talent, 'answer', { cid, msgId, accept: true })
+  const claim = { kind: 'chat', target: cid, msgId, category: '履约申诉', issue: '验收分歧', detail: '申请重新复核试做结果', consent: true, evidence: evidence(thread, msgId) }
+  accounts.apply(room, talent, 'deliverResult', { cid, msgId, version: 0, step: 'deliver', note: '绝密交付说明', url: 'https://example.org/secret' })
+  const report = (patch, who = talent) => accounts.apply(room, who, 'report', { ...claim, ...patch })
+  assert.throws(() => report({}), /记录已变化/)
+  claim.evidence = evidence(thread, msgId)
+  for (const patch of [{ consent: false }, { msgId: 1 }, { issue: '未知问题' }, { evidence: '伪造记录' }, { detail: '外链 https://example.org' }]) {
+    assert.throws(() => report(patch))
+  }
+  assert.throws(() => report({}, stranger))
+  accounts.apply(room, company, 'blockPeer', { cid, block: true })
+  report({})
+  assert.throws(() => report({}), /重复/)
+  const entry = project(room).reports[0]
+  assert.match(entry.evidence, /待验收.*累计交付 1 版/)
+  assert.doesNotMatch(JSON.stringify(entry), /私密|绝密|example.org|仅沟通者可见/)
+  accounts.apply(room, talent, 'milestone', { cid, msgId, step: 'stop', version: 1 })
+  assert.equal(project(room).reports[0].evidence, claim.evidence)
+  assert.notEqual(evidence(thread, msgId), claim.evidence)
+  change(room, 'handling', entry.id)
+  change(room, 'resolved', entry.id)
+  const own = accounts.snapshot(room, talent).me.reports[0]
+  assert.equal(own.note, '材料已复查确认')
+  assert.equal(own.detail, claim.detail)
+  assert.equal(own.evidence, claim.evidence)
+  for (const other of [company, stranger]) assert.deepEqual(accounts.snapshot(room, other).me.reports, [])
+})
+
 test('举报限本人可见对象，不得重复提交；仅举报人能查看平台处理进度', () => {
   const { room, company, talent, stranger, needId, cid } = fixture()
   const chat = { kind: 'chat', target: cid, category: '骚扰或广告', detail: '收到多次无关的课程广告' }
