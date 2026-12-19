@@ -126,7 +126,7 @@ dialog .row{flex-wrap:wrap}
 blockquote{margin:12px 0;background:#f5f7fa;padding:13px;border-radius:8px}
 #confirm .row{margin-top:22px;justify-content:flex-end}
 #invalid,#alert{color:#ac3925;background:#ffede9;padding:10px 14px;border-radius:8px}
-#alert{margin:0 0 20px}
+#alert{margin:0 0 20px;overflow-wrap:anywhere}
 #toast{position:fixed;bottom:34px;left:50%;transform:translateX(-50%);background:#122139;color:white;border-radius:10px;padding:14px 22px;box-shadow:0 5px 20px #11274536}
 @media(max-width:1280px){:root{--nav:190px;--pad:18px;--space:16px}main{padding-inline:22px}th,td{padding-inline:8px}td .row{gap:7px}td:first-child .clip{max-width:17vw}.metric b{font-size:32px}.metric small{font-size:12px}.middle{grid-template-columns:minmax(0,1.9fr) minmax(280px,1fr)}.task{padding-block:10px}.ratio{padding-top:14px}.plot{margin:auto 0}}
 @media(max-width:1050px){:root{--nav:166px;--pad:14px;--space:12px}aside{padding-inline:10px}main{padding-inline:16px}header{padding:20px 0}#clock{display:none}.metric .split{font-size:14px}.metric .disc{width:29px;height:29px}.metric .icon{width:17px}.brand{padding-inline:4px}#profile small{font-size:11px}.middle{grid-template-columns:minmax(0,1.7fr) minmax(255px,1fr)}.legend{gap:10px}.plot text{font-size:16px}table{font-size:13px}.task{font-size:14px}}

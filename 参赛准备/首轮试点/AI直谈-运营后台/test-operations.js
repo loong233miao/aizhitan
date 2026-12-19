@@ -1,7 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { once } = require('node:events')
-const { examples, cloudSource, demoSource, connect } = require('./source.js')
+const { examples, cloudSource, demoSource, connect, writeScope } = require('./source.js')
 const { createDesk } = require('./server.js')
 const { moderate, project } = require('./operations.js')
 const accounts = require('../小程序试点版/cloudfunctions/aimatch/utils/accounts.js')
@@ -250,6 +250,88 @@ test('B2 模拟事务：过期审核不取图，凭证删除或日志保存失�
   assert.deepEqual(room.restrictedUsers, [])
   assert.deepEqual(audit.map(log => log.action), ['rejected', 'handling', 'resolved', 'restrict', 'release'])
   assert.doesNotMatch(JSON.stringify(audit), /vrp_|proofRef/)
+})
+
+test('B2 隔离演练仅使用随机命名的虚构记录，事务中强制回滚，拒绝错误环境', () => {
+  const { rollbackCheck } = require('./check-b2.js')
+  for (const env of ['prod', '', undefined, "aizhitan-test-1'", 'aizhitan-test-1;']) assert.throws(() => rollbackCheck(env), /测试环境/)
+  const { sql, prefix, actions } = rollbackCheck('aizhitan-test-fixture')
+  assert.equal(actions.length, 10)
+  assert.equal(new Set(actions).size, actions.length)
+  assert.doesNotMatch(sql, /pilot_v1|ops_v1_|privateContacts|TENCENTCLOUD|OPENID|CREATE TABLE|DROP TABLE/i)
+  assert.match(sql, /RAISE SQLSTATE 'ZB201' USING MESSAGE = 'B2_ROLLBACK'/)
+  assert.equal(sql.match(/B2_NOT_EMPTY/g).length, 2)
+  const commands = JSON.parse(sql.match(/jsonb_array_elements\('(.+?)'::jsonb\) LOOP/)[1])
+  for (const { command } of commands) {
+    assert.equal(command.insert || command.update || command.delete, 'aimatch_rooms')
+    for (const row of command.documents || command.updates || command.deletes) assert.ok((row.q || row)._id.startsWith(prefix))
+  }
+  assert.notEqual(rollbackCheck('aizhitan-test-fixture').prefix, prefix)
+})
+
+test('B2 单条授权要求备份版本和指定记录，不允许固定档案、多个编号或简称', () => {
+  const config = { AIMATCH_TARGET: 'n33_1800000000000', AIMATCH_BACKUP_REVISION: '33' }
+  assert.deepEqual(writeScope(config), { target: config.AIMATCH_TARGET, revision: 33 })
+  for (const id of ['co1', 'p1', 'n33', 'pilot_v1', 'n33_1800000000000,co1', '*', '']) {
+    assert.throws(() => writeScope({ ...config, AIMATCH_TARGET: id }), /记录 ID/)
+  }
+  for (const revision of ['0', '1.3', '', '-1', '9007199254740992']) {
+    assert.throws(() => writeScope({ ...config, AIMATCH_BACKUP_REVISION: revision }), /版本/)
+  }
+})
+
+test('B2 对非目标、原有需求、本人、意外变更和日志失败均停止，只有提交成功后才推进版本', async () => {
+  const { room, company, talent, needId } = fixture()
+  room.deskVersion = 2
+  const scope = writeScope({ AIMATCH_TARGET: needId, AIMATCH_BACKUP_REVISION: String(room.revision) })
+  const original = structuredClone(room.convs)
+  const get = async () => ({ data: { room: structuredClone(room) } })
+  let fail = true
+  const database = { collection: () => ({ doc: () => ({ get }) }), runTransaction: async apply => {
+    let patch
+    const value = await apply({ collection: () => ({ doc: () => ({ get, update: async change => { patch = change; return { updated: 1 } },
+      create: async () => ({ inserted: fail ? 0 : 1 }) }) }) })
+    for (const [key, field] of Object.entries(patch)) room[key.slice(5)] = field
+    return value
+  } }
+  const desk = cloudSource(database, agent, scope)
+  const send = () => desk.write(command(room, 'hide', needId))
+  await assert.rejects(send(), /标题/)
+  room.needs[0].title = '【B2测试】网页版样例'
+  await assert.rejects(cloudSource(database, { ...agent, id: company.id }, scope).read(), /本人/)
+  await assert.rejects(cloudSource(database, { ...agent, id: 'missing' }, scope).read(), /不存在/)
+  await assert.rejects(desk.write(command(room, 'restrict', talent.id)), /授权/)
+  await assert.rejects(desk.inspect('vr_fixture'), /授权/)
+  await assert.rejects(send(), /日志未保存/)
+  assert.equal(scope.revision, room.revision)
+  fail = false
+  assert.equal((await send()).needs[0].status, 'moderated')
+  assert.equal(scope.revision, room.revision)
+  assert.equal((await desk.write(command(room, 'restore', needId))).needs[0].status, 'open')
+  assert.deepEqual(room.convs, original)
+  room.revision++
+  await assert.rejects(desk.read(), /备份版本/)
+  await assert.rejects(send(), /备份版本/)
+  assert.equal(room.opsLog.length, 2)
+})
+
+test('B2 指定举报、账号和认证仍要求测试标记，本人相关举报和重复凭证不会放行', async () => {
+  const { room, company, talent, needId } = fixture()
+  room.deskVersion = 2
+  accounts.apply(room, talent, 'report', { kind: 'need', target: needId, category: '其他问题', detail: '演练处理流程' })
+  const report = room.reports[0]
+  const review = room.verifications[0]
+  review.id = 'vr_22_1800000000000'
+  const database = { collection: () => ({ doc: () => ({ get: async () => ({ data: { room } }) }) }) }
+  const read = (id, actor = agent) => cloudSource(database, actor, writeScope({ AIMATCH_TARGET: id, AIMATCH_BACKUP_REVISION: String(room.revision) })).read()
+  for (const id of [report.id, company.id, review.id]) await assert.rejects(read(id), /仅允许/)
+  report.detail = '【B2测试】演练处理流程'
+  room.companies.find(row => row.id === company.id).name = review.subject = '【B2测试】虚构企业'
+  for (const id of [report.id, company.id, review.id]) assert.equal((await read(id)).deskReady, true)
+  await assert.rejects(read(report.id, { ...agent, id: talent.id }), /本人/)
+  review.proofRef = 'vrp_' + 'a'.repeat(24)
+  room.verifications.push({ ...review, id: 'another' })
+  await assert.rejects(read(review.id), /凭证关联/)
 })
 
 test('B1 只查询测试主文档的看板字段，刷新重读，不取聊天正文、联系人、附件或凭证', async () => {

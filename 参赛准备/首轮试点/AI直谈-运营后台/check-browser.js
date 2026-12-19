@@ -92,6 +92,64 @@ async function verifyReadOnly (browser) {
   }
 }
 
+async function verifyScoped (browser) {
+  const room = examples()
+  room.deskVersion = 2
+  const target = 'n33_1800000000000'
+  Object.assign(room.needs.find(row => row.id === 'demo0'), { id: target, title: '【B2测试】单条授权' })
+  const demo = demoSource(room)
+  let submissions = 0
+  const source = { ...demo, mode: 'test', target, async write (input) {
+    submissions++
+    assert.equal(input.id, target)
+    if (submissions === 2) throw new Error('模拟网络中断')
+    return demo.write(input)
+  } }
+  const { server, key } = createDesk(source)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const page = await browser.newPage()
+  page.setDefaultTimeout(5000)
+  try {
+    await page.goto(`http://127.0.0.1:${server.address().port}/#${key}`)
+    await page.waitForSelector('.metric')
+    assert.equal(await page.locator('#mode').innerText(), '测试云 · 单条可写')
+    assert.ok((await page.locator('#alert').innerText()).includes(target))
+    await page.click('nav [data-page="reviews"]')
+    await page.click('[data-id="vr_0"]')
+    assert.equal(await page.locator('#inspect,#note,[data-action]').count(), 0)
+    assert.match(await page.locator('#drawer .hint').innerText(), /本条只读/)
+    await page.click('#drawer [data-close]')
+    await page.click('nav [data-page="needs"]')
+    await page.click('[data-id="demo1"]')
+    assert.equal(await page.locator('[data-action]').count(), 0)
+    await page.click('#drawer [data-close]')
+    for (const action of ['hide', 'restore']) {
+      await page.click(`[data-id="${target}"]`)
+      assert.match(await page.locator('#drawer dl').innerText(), /记录 ID/)
+      await page.fill('#note', '仅用于模拟测试')
+      await page.click(`[data-action="${action}"]`)
+      assert.ok((await page.locator('#confirm small').innerText()).includes(target))
+      await page.click('#submit')
+      if (action === 'hide') await page.waitForSelector('#drawer', { state: 'hidden' })
+    }
+    await page.waitForSelector('#invalid:not([hidden])')
+    assert.equal(await page.locator('#submit').isDisabled(), true)
+    await page.click('#confirm [data-close]')
+    assert.equal(await page.locator('[data-action="restore"]').isDisabled(), true)
+    await page.click('#drawer [data-close]')
+    await page.click('#refresh')
+    await page.waitForSelector('#refresh:enabled')
+    assert.equal((await source.read()).audit.length, 1)
+    assert.equal(submissions, 2)
+    assert.equal(await page.locator('#mode').innerText(), '测试云 · 单条可写')
+    console.log('Edge B2 (mock): single target, other records read-only, interrupted submission and refresh passed')
+  } finally {
+    await page.close()
+    server.close()
+  }
+}
+
 async function verify () {
   const source = demoSource()
   const { server } = createDesk(source)
@@ -194,6 +252,7 @@ async function verify () {
     assert.deepEqual(errors, [])
     console.log('Edge: 10 actions, 6 sections, 5 widths, confirmation, filters, pagination and CSV passed')
     await verifyReadOnly(browser)
+    await verifyScoped(browser)
   } finally {
     await browser?.close()
     server.close()

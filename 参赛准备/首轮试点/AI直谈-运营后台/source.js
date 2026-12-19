@@ -71,7 +71,46 @@ function pilotRoom (data) {
   return room
 }
 
-function cloudSource (database, actor) {
+function writeScope (env) {
+  const target = env.AIMATCH_TARGET || ''
+  const revision = Number(env.AIMATCH_BACKUP_REVISION)
+  if (!/^(?:(?:vr_|rp_|n)\d+_\d{13}|(?:co_|p_)[a-f0-9]{24})$/.test(target)) {
+    throw new OperationError('请指定一条新建的测试记录 ID，不可选择固定联调账号')
+  }
+  if (!/^[1-9]\d*$/.test(env.AIMATCH_BACKUP_REVISION || '') || !Number.isSafeInteger(revision)) {
+    throw new OperationError('请先备份并确认对应的试点版本号')
+  }
+  return { target, revision }
+}
+
+function checkScope (room, actor, scope, id) {
+  if (!scope) return
+  if (id !== scope.target) throw new OperationError('不是本次授权的测试记录')
+  if (room.revision !== scope.revision) throw new OperationError('数据已更新，请停止写入并重新核对备份版本')
+  const profiles = [...room.companies, ...room.providers]
+  if (actor.id !== 'desk-only' && (!profiles.some(profile => profile.id === actor.id) || (room.restrictedUsers || []).includes(actor.id))) {
+    throw new OperationError('操作员档案不存在或已受限')
+  }
+  const groups = [room.needs, room.verifications || [], room.reports || [], profiles]
+  const matches = groups.map(rows => rows.filter(item => item.id === id))
+  if (matches.flat().length !== 1) throw new OperationError('测试记录不存在或编号重复')
+  const [[need], [review], [report], [user]] = matches
+  if (need && !need.title?.startsWith('【B2测试】')) throw new OperationError('仅允许处理标题以【B2测试】开头的需求')
+  if (report && !report.detail?.startsWith('【B2测试】')) throw new OperationError('仅允许处理说明以【B2测试】开头的举报')
+  if (user && !user.name?.startsWith('【B2测试】')) throw new OperationError('仅允许处理名称以【B2测试】开头的独立账号')
+  if (review && (!review.subject?.startsWith('【B2测试】') || !profiles.some(profile => profile.id === review.owner &&
+    /^(?:co_|p_)[a-f0-9]{24}$/.test(profile.id) && profile.name?.startsWith('【B2测试】')))) {
+    throw new OperationError('仅允许处理独立测试档案的认证申请')
+  }
+  if (review?.proofRef && room.verifications.some(row => row !== review && row.proofRef === review.proofRef)) {
+    throw new OperationError('凭证关联异常，请先核对申请')
+  }
+  if ([need?.company_id, review?.owner, report?.subject, report?.reporter, user?.id].includes(actor.id)) {
+    throw new OperationError('不能处理本人相关记录，请由独立操作员核对')
+  }
+}
+
+function cloudSource (database, actor, scope) {
   const doc = connection => connection.collection('aimatch_rooms').doc('pilot_v1')
   async function get (ref) {
     return pilotRoom((await ref.get()).data)
@@ -85,16 +124,25 @@ function cloudSource (database, actor) {
       return { ...proof.inspect(row, file, actor.id), application: id, labels: trust.proofLabels[row.type] }
     } catch { throw new OperationError('凭证不可用或无查看权限，请刷新后重试') }
   }
-  return { mode: 'test', actor,
-    async read () { return project(await get(doc(database))) },
-    async inspect (id) { return inspect(database, await get(doc(database)), id) },
+  return { mode: 'test', actor, target: scope?.target,
+    async read () {
+      const room = await get(doc(database))
+      if (scope && room.deskVersion === 2) checkScope(room, actor, scope, scope.target)
+      return project(room)
+    },
+    async inspect (id) {
+      const room = await get(doc(database))
+      checkScope(room, actor, scope, id)
+      return inspect(database, room, id)
+    },
     async write (input) {
       if (!actor.writable) throw new OperationError('当前工作台只读')
-      return database.runTransaction(async transaction => {
+      const committed = await database.runTransaction(async transaction => {
         const ref = doc(transaction)
         const room = await get(ref)
         if (room.deskVersion !== 2) throw new OperationError('请先部署配套云函数，并在小程序完成一次写入后再操作')
         if (input?.revision !== room.revision) throw new OperationError('数据已更新，请刷新后重新确认')
+        checkScope(room, actor, scope, input.id)
         const row = (room.verifications || []).find(item => item.id === input?.id)
         const proofRef = row?.proofRef
         const inspected = input?.action === 'approved' ? await inspect(transaction, room, input.id) : null
@@ -105,17 +153,19 @@ function cloudSource (database, actor) {
           const removed = await transaction.collection('aimatch_rooms').doc(proofRef).remove()
           if (removed.code || removed.deleted !== 1) throw new OperationError('凭证清理失败，操作已取消')
         }
-        const saved = await transaction.collection('aimatch_rooms').doc('ops_v1_' + room.revision).create(log)
+        const saved = await transaction.collection('aimatch_rooms').doc('ops_v1_' + room.revision).create({ ...log })
         if (saved.inserted !== 1) throw new OperationError('日志未保存，操作已取消')
         return project(room)
       })
+      if (scope) scope.revision = committed.revision
+      return committed
     } }
 }
 
 function connect (env) {
   if (env.AIMATCH_MODE === 'demo' || !env.AIMATCH_MODE) return demoSource()
   const { env: testEnvironment } = require('../AI直谈-双机联调版/aimatch/config/cloud.js')
-  if (!['test-read', 'test-write'].includes(env.AIMATCH_MODE) || !testEnvironment || !testEnvironment.startsWith('aizhitan-test-') ||
+  if (!['test-read', 'test-write'].includes(env.AIMATCH_MODE) || !/^aizhitan-test-[a-z0-9]+$/.test(testEnvironment || '') ||
     env.AIMATCH_ENV !== testEnvironment) throw new OperationError('仅允许明确指定双机联调测试环境')
   const name = env.AIMATCH_OPERATOR?.trim()
   if (!name || !/^[\u4e00-\u9fa5a-zA-Z0-9_-]{2,16}$/.test(name)) throw new OperationError('请配置 2–16 字的操作员代号')
@@ -123,12 +173,13 @@ function connect (env) {
   if (writable && !/^(?:co_|p_)[a-f0-9]{24}$|^(?:co1|p1|desk-only)$/.test(env.AIMATCH_OPERATOR_PROFILE || '')) {
     throw new OperationError('写入模式需指定操作员对应的档案编号或专职后台身份')
   }
+  const scope = writable ? writeScope(env) : null
   const { TENCENTCLOUD_SECRETID: secretId, TENCENTCLOUD_SECRETKEY: secretKey, TENCENTCLOUD_SESSIONTOKEN: sessionToken } = env
   if (!secretId || !secretKey || !sessionToken) throw new OperationError('未配置测试环境的临时授权，无法连接')
   let sdk
   try { sdk = require('@cloudbase/node-sdk') } catch { throw new OperationError('请先安装后台的 CloudBase 依赖') }
   const app = sdk.init({ env: testEnvironment, secretId, secretKey, sessionToken, throwOnCode: true })
-  return cloudSource(app.database(), { name, writable, id: env.AIMATCH_OPERATOR_PROFILE || 'viewer' })
+  return cloudSource(app.database(), { name, writable, id: env.AIMATCH_OPERATOR_PROFILE || 'viewer' }, scope)
 }
 
-module.exports = { demoSource, cloudSource, examples, connect, pilotRoom }
+module.exports = { demoSource, cloudSource, examples, connect, pilotRoom, writeScope }

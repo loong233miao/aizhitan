@@ -36,13 +36,14 @@ const choices = { users: ['normal', 'restricted'], needs: ['open', 'closed', 'mo
 const columns = { users: ['用户名称', '身份', '认证情况', '注册时间', '账号状态'],
   needs: ['需求名称', '发布企业', '定制类型', '预算', '发布时间', '状态'], reviews: ['申请主体', '认证类型', '提交时间', '状态'],
   reports: ['关联需求', '举报对象', '问题类型', '提交时间', '状态'], audit: ['处理对象', '操作', '操作员', '操作时间', '处理结果'] }
-const descriptions = { users: '联调档案可管理，但不计入注册用户数。', needs: '已下架的需求不再公开招募，企业不能自行重新发布。',
+const descriptions = { users: '固定联调档案不计入注册用户数，B2 不允许限制这两个账号。', needs: '已下架的需求不再公开招募，企业不能自行重新发布。',
   reviews: '请独立核实凭证和申请人权限。旧文字认证需补交材料；审核后删除凭证和申请说明。', reports: '仅显示用户主动提交的说明。结案不会自动限制账号或下架需求。',
   audit: '最近 50 条电脑端操作，按时间倒序排列。' }
 const readOnlyHints = { users: '标有「联调」的档案不计入注册用户数。', needs: '这里也列出联调档案发布的需求，可搜索手机上的需求标题核对。',
   reviews: '仅显示申请说明和审核状态，不提供凭证图片或审核操作。', reports: '仅显示举报人提交的反馈和处理状态，不展示聊天正文。',
   audit: descriptions.audit }
 const hint = section => data.writable ? descriptions[section] : '测试云只读 · ' + readOnlyHints[section]
+const canHandle = row => data.writable && (!data.target || data.target === row.id)
 const metrics = { users: '注册用户', needs: '发布需求', chats: '有效会话', accepted: '试做验收' }
 const colors = ['blue', 'teal', 'purple', 'orange']
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
@@ -92,6 +93,12 @@ async function load (input) {
   } catch (error) {
     const region = input ? element('invalid') : element('alert')
     region.textContent = error.message.includes('Failed to fetch') || error.name === 'TimeoutError' ? '连接失败，请检查本机服务并刷新核实结果。' : error.message
+    if (input && data?.target) {
+      region.textContent += ' 请取消并刷新核实，勿重复提交。'
+      data.writable = false
+      element('mode').textContent = '测试云 · 待刷新'
+      for (const button of drawer.querySelectorAll('button[data-action], #inspect')) button.disabled = true
+    }
     region.hidden = false
     if (!input) {
       data = null
@@ -105,7 +112,7 @@ async function load (input) {
   } finally {
     busy = false
     element('refresh').disabled = false
-    if (submit) submit.disabled = false
+    if (submit && !data?.target) submit.disabled = false
   }
 }
 
@@ -125,13 +132,16 @@ function render () {
   element('nav').innerHTML = `<small>工作台</small>${nav('home')}${nav('users')}${nav('needs')}<small>审核与安全</small>${nav('reviews')}${nav('reports')}${nav('audit')}`
   element('title').textContent = names[page]
   document.title = `${names[page]} · AI直谈运营后台`
-  element('mode').textContent = demo ? '本机演示 · 模拟数据' : '测试云 · ' + (data.writable ? '可写入' : '只读')
+  element('mode').textContent = demo ? '本机演示 · 模拟数据' : '测试云 · ' + (data.writable ? (data.target ? '单条可写' : '可写入') : '只读')
   element('mode').className = demo ? 'sample' : 'cloud'
   if (!demo && !data.deskReady) {
     element('alert').textContent = '当前数据未标记新版审核协议，仅供查看。只读核对无需新增或修改记录。'
     element('alert').hidden = false
+  } else if (data.target) {
+    element('alert').textContent = `B2 · 仅允许处理记录 ${data.target}，其余记录只读。`
+    element('alert').hidden = false
   }
-  element('clock').textContent = stamp(data.updated) + ' 更新'
+  element('clock').textContent = (demo ? '' : `v${data.revision} · `) + stamp(data.updated) + ' 更新'
   element('profile').innerHTML = `<div class="avatar">${escapeText(data.operator.slice(0, 1))}</div><div><strong>${escapeText(data.operator)}</strong><small>${demo ? '重启后还原演示数据' : '测试环境 · ' + (data.writable ? '允许修改' : '仅可查看')}</small></div>`
   if (page === 'home') return overview()
   const options = (keys, current) => keys.map(value => `<option value="${value}" ${current === value ? 'selected' : ''}>${escapeText(label(value, page))}</option>`).join('')
@@ -175,7 +185,7 @@ function table (section, rows) {
     if (section === 'audit') fields = [text(row.target), text(actions[row.action]), text(row.operator), time]
     const status = section === 'audit' ? row.after : row.status
     fields.push(badge(status, section))
-    const todo = ['reviews', 'reports'].includes(section) && ['pending', 'handling'].includes(status) && data.writable
+    const todo = canHandle(row) && (data.target ? available(section, row).length > 0 : ['reviews', 'reports'].includes(section) && ['pending', 'handling'].includes(status))
     return `<tr>${fields.map(field => `<td>${field}</td>`).join('')}<td><button class="link" data-open="${section}" data-id="${escapeText(row.id)}">${todo ? '处理' : '详情'}</button></td></tr>`
   }
   return `<div class="scroll"><table><thead><tr>${[...columns[section], '操作'].map(name => `<th>${name}</th>`).join('')}</tr></thead><tbody>${rows.map(renderRow).join('')}</tbody></table></div>` + (rows.length ? '' : `<div class="empty">${icon(section)}${keyword || filter || kind ? '没有符合筛选条件的记录' : '暂无记录'}</div>`)
@@ -245,13 +255,14 @@ function detail (section, id) {
   }[section]
   const related = (type, target, caption) => `<button class="link" data-open="${type}" data-id="${escapeText(target)}">${caption}${icon('right')}</button>`
   const links = section === 'reports' ? related('users', row.subject, '查看被举报账号') + related('needs', row.needId, '查看关联需求') : ''
-  const options = available(section, row)
+  if (data.mode === 'test' && section !== 'audit') entries.push(['记录 ID', row.id], ['数据版本', `v${data.revision}`])
+  const options = canHandle(row) ? available(section, row) : []
   const buttons = options.map(action => `<button data-action="${action}" ${action === 'approved' ? 'disabled' : ''} class="${['restrict', 'hide', 'revoked'].includes(action) ? 'danger' : action === options[0] ? 'primary' : ''}">${actions[action]}</button>`).join('')
   drawer.innerHTML = `<div class="split"><h2 id="drawer-title">${names[section]} · 详情</h2><button class="close" aria-label="关闭" data-close>${icon('close')}</button></div>
     <h2 class="subject">${escapeText(title)}</h2><div class="row">${badge(row.status || row.after, section)}<small>${stamp(row.createdAt)}</small></div>
     <dl>${entries.map(([key, value]) => `<dt>${key}</dt><dd>${escapeText(value || '—')}</dd>`).join('')}</dl>
     ${options.includes('approved') && data.writable ? '<div id="proof"><button id="inspect">查看脱敏凭证</button><p role="alert" id="proof-error"></p></div>' : ''}
-    <div class="row">${links}</div><p class="hint">${hint(section)}</p>
+    <div class="row">${links}</div><p class="hint">${data.target && !canHandle(row) && section !== 'audit' ? '本条只读，不在本次授权范围内。' : hint(section)}</p>
     ${options.length && data.writable ? `<div class="actionbar"><label for="note">${section === 'reports' ? '回复举报人' : section === 'reviews' ? '给申请人的审核意见' : '内部操作理由'}</label>
       <textarea id="note" maxlength="100" placeholder="请填写 4–100 字，不包含私人信息"></textarea><div class="row">${buttons}</div></div>` : ''}`
   if (!drawer.open) drawer.showModal()
@@ -303,7 +314,7 @@ function confirmAction (action) {
     needs: action === 'hide' ? '停止公开招募，不删除历史会话。' : row.original === 'paused' ? '企业认证失效，解除后仍暂停招募。' : row.original === 'closed' ? '原发布者已撤销，解除后仍不公开。' : '将恢复原有招募状态。',
     reviews: action === 'revoked' && row.type === 'company' ? '企业需求将暂停招募，小型需求不受影响。' : '意见将向申请人展示，凭证和待审核说明将被删除。', reports: '回复将向举报人展示，不自动处罚被举报对象。' }
   confirmBox.innerHTML = `<h2 id="confirm-title">确认${actions[action]}？</h2><p>${escapeText(row.title || row.name)}</p><p>${effects[section]}</p><blockquote>${escapeText(note)}</blockquote>
-    <small>${data.mode === 'demo' ? '只修改本机演示数据' : '将写入双机联调测试环境'}</small><p id="invalid" role="alert" hidden></p><div class="row"><button data-close>取消</button><button class="primary" id="submit">确认${actions[action]}</button></div>`
+    <small>${data.mode === 'demo' ? '只修改本机演示数据' : `将写入双机联调测试环境 · ${escapeText(row.id)} · v${revision}`}</small><p id="invalid" role="alert" hidden></p><div class="row"><button data-close>取消</button><button class="primary" id="submit">确认${actions[action]}</button></div>`
   element('submit').onclick = () => load({ action, id: row.id, note, revision, confirmed: true, ...checks })
   confirmBox.showModal()
 }

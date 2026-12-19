@@ -59,7 +59,7 @@ function createDesk (source) {
       else if (method === 'POST' && url === '/api/moderate') view = await source.write(await body(request))
       else return send(404, { error: '未找到此接口' })
       const { writable, name } = source.actor
-      send(200, { ...view, mode: source.mode, writable: writable && (source.mode === 'demo' || view.deskReady), operator: name })
+      send(200, { ...view, mode: source.mode, writable: writable && (source.mode === 'demo' || view.deskReady), operator: name, target: source.target })
     } catch (error) {
       if (error instanceof OperationError) return send(400, { error: error.message })
       send(503, { error: '服务暂不可用，请检查连接与授权。请刷新核实处理结果。' })
@@ -72,13 +72,20 @@ function openDesk (url) {
   execFile('explorer.exe', [url], { windowsHide: true }, () => {})
 }
 
-if (require.main === module) {
+async function start () {
   try {
     const readOnly = process.argv.includes('--test-read')
+    const b2 = process.argv.includes('--b2')
+    if (b2 && (readOnly || process.env.AIMATCH_MODE !== 'test-write')) throw new OperationError('B2 需要独立的测试写入配置，未启动工作台。')
     const source = readOnly
       ? require('./read-only.js').cliReader(require('../AI直谈-双机联调版/aimatch/config/cloud.js').env)
       : connect(process.env)
     if (readOnly && process.argv.includes('--login')) require('./read-only.js').login()
+    if (source.target) {
+      const view = await source.read()
+      if (!view.deskReady) throw new OperationError('请先用新版双机联调小程序提交一条虚构测试记录，再核对版本并备份。')
+      console.log(`B2 · 仅允许处理 ${source.target}，已核对试点版本 v${view.revision}。`)
+    }
     const { server, key } = createDesk(source)
     const demo = source.mode === 'demo'
     const open = (demo || readOnly) && process.argv.includes('--open') && process.platform === 'win32'
@@ -99,7 +106,7 @@ if (require.main === module) {
       console.log(demo ? 'AI直谈 · 本机演示，重启还原数据。核对手机数据请改用「双击连接测试云只读.cmd」。' : 'AI直谈 · 测试云，' + (source.actor.writable ? '允许写入' : '只读') + '。下方地址仅限本人使用，4 小时有效，禁止转发。')
       console.log(url)
       console.log('按 Ctrl+C 停止工作台。')
-      if (readOnly) setTimeout(() => server.close(), 4 * 3600000).unref()
+      if (!demo) setTimeout(() => server.close(), 4 * 3600000).unref()
       if (open) openDesk(url)
       if (demo && process.argv.includes('--temporary')) {
         const stop = setTimeout(() => server.close(), 2 * 3600000)
@@ -111,5 +118,7 @@ if (require.main === module) {
     process.exitCode = 1
   }
 }
+
+if (require.main === module) start()
 
 module.exports = { createDesk }
