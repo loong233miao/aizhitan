@@ -35,7 +35,7 @@ Page(live({
 
     const list = this.data.kind === 'providers'
       ? store.getProviders('all').filter(item => {
-          if (me.role === 'provider' && item.id === me.provider_id) return false
+          if (item.communicationPaused || (me.role === 'provider' && item.id === me.provider_id)) return false
           if (!item.locationVisible || item.distanceKm === null || item.distanceKm > this.data.radius) return false
           if (this.data.onsiteOnly && (!item.canVisit || item.distanceKm > (item.travelKm || 0))) return false
           return true
@@ -43,7 +43,7 @@ Page(live({
           distanceLabel: Math.max(1, Math.round(item.distanceKm)) + ' km'
         }))
       : store.getCompanies('').filter(item => {
-          if (me.role === 'client' && item.id === me.company_id) return false
+          if (item.communicationPaused || (me.role === 'client' && item.id === me.company_id)) return false
           if (!item.locationVisible || item.distanceKm === null || item.distanceKm > this.data.radius) return false
           return !this.data.onsiteOnly || item.onsiteMeeting
         }).map(item => Object.assign({}, item, {

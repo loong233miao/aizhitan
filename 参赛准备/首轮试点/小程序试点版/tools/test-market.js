@@ -1358,6 +1358,44 @@ test('双向推荐优先同类案例，预算和交付冲突降序但保留，�
   assert.equal(suggestions([skill], [{ ...brief, status: 'closed' }], 'client')[0].match, null)
 })
 
+test('相关技能核验和验收经历仅作辅助，重复合作不刷排名，分数与私有字段不参与', () => {
+  const { talentMatch, suggestions } = require('../aimatch/utils/search')
+  const need = { title: '新业务试做', desc: '制作一份企业官网', techs: ['web_dev', 'rag'], budgetMax: 800, terms: { period: '1周内' } }
+  const sample = { title: '网页样稿', scenes: ['web'], techs: ['web_dev'], result: 'preview' }
+  const delivered = { ...sample, result: 'delivered', title: '已有网站' }
+  const person = { cases: [sample, delivered], quote: 980, partnerCount: 1, visible: false }
+  const match = talentMatch(person, need)
+  assert.equal(match.leadCase.title, delivered.title)
+  assert.match(match.reason, /同类项目案例.*自述已交付.*平台验收/)
+  assert.match(match.check, /未标明.*本周排期.*超预算 180 元/)
+  assert.equal(talentMatch({ ...person, verifiedSkill: 'ocr' }, need).points, match.points)
+  assert.equal(talentMatch({ ...person, partnerCount: 88, completed: 500, stars: 1, school: '示例', review: '评语' }, need).points, match.points)
+  assert.ok(talentMatch({ ...person, verifiedSkill: 'web_dev' }, need).points > match.points)
+  assert.equal(talentMatch({ partnerCount: 30, verifiedSkill: 'web_dev' }, need).points, 0)
+  assert.equal(talentMatch({ ...person, communicationPaused: true }, need).points, 0)
+  const orders = [need, { ...need, companyVerified: true, companyPartners: 2 }]
+  assert.equal(suggestions(orders, [person], 'provider')[0].item, orders[1])
+  assert.equal(suggestions(orders, [person], 'provider', true)[0].item, need)
+})
+
+test('双向屏蔽后推荐列表不再展示对方，旧会话保留，解除后恢复', async context => {
+  await resetVerified(context)
+  const home = page('needs/list')
+  await home.onShow()
+  assert.ok(home.data.list.some(row => row.id === 'p1'))
+  await store.execute('blockPeer', { cid: 'c1', block: true })
+  await home.onShow()
+  assert.ok(!home.data.list.some(row => row.id === 'p1'))
+  await store.execute('switchRole', { role: 'provider' })
+  await home.onShow()
+  assert.ok(!home.data.list.some(row => row.company_id === 'co1'))
+  assert.ok(store.getConv('c1').blocked)
+  await store.execute('switchRole', { role: 'client' })
+  await store.execute('blockPeer', { cid: 'c1', block: false })
+  await home.onShow()
+  assert.ok(home.data.list.some(row => row.id === 'p1'))
+})
+
 test('隐私中心注册前不读取个人资料，推荐开关区分身份，删除仅作用于当前企业草稿', async context => {
   await resetVerified(context)
   const privacy = page('privacy')

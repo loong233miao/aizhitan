@@ -4,6 +4,7 @@ const C = require('../../../config/constants.js')
 const { collectProjects } = require('../../../utils/projects.js')
 const { clockTime } = require('../../../utils/format.js')
 const { readWorkspace, saveEntry } = require('../../../utils/workspace.js')
+const { canReview } = require('../../../utils/trust.js')
 
 const kinds = [
   { key: 'all', label: '全部记录' }, { key: 'image', label: '图片' }, { key: 'file', label: 'PDF' },
@@ -66,7 +67,7 @@ function followUp (thread, isClient) {
     if (!isClient && payload.status === 'pending' && !message.mine) return '待确认邀约'
     if (!isClient && ['working', 'revision'].includes(payload.phase)) return payload.phase === 'working' ? '待交付' : '待修改'
     if (isClient && payload.phase === 'submitted') return '待验收'
-    if (isClient && payload.phase === 'accepted') return '待评价'
+    if (canReview(payload, isClient ? 'client' : 'provider')) return '待评价'
   }
   const last = messages[messages.length - 1]
   return last && !last.mine && !last.payload?.recalled ? '待回复' : ''

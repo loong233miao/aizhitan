@@ -22,12 +22,14 @@
     <view class="detail">约定时间：{{item.date}}</view>
     <view wx:if="{{item.due}}" class="detail {{item.due.urgent ? 'due-soon' : ''}}">{{item.due.label}}</view>
     <view class="detail" wx:if="{{item.criteria}}">验收标准：{{item.criteria}}</view>
-    <view class="note" wx:if="{{item.lastNote}}">{{item.round ? '第 ' + item.round + ' 版 · ' : ''}}{{item.stars ? item.stars + ' 星 · ' : ''}}{{item.lastNote}}</view>
+    <view class="note" wx:if="{{item.lastNote}}">{{item.round ? '第 ' + item.round + ' 版 · ' : ''}}{{item.stars ? '企业评价 ' + item.stars + ' 星 · ' : ''}}{{item.lastNote}}</view>
+    <view class="detail" wx:if="{{item.providerStars}}">求职者评价 {{item.providerStars}} 星 · 展开查看评语</view>
     <view wx:if="{{expanded === item.key}}" class="history">
       <view class="event"><view class="line"><text>发出邀请</text><text class="time">{{item.started}}</text></view></view>
       <view class="event" wx:for="{{history}}" wx:for-item="entry" wx:key="id">
         <view class="line"><text>{{entry.round ? '第 ' + entry.round + ' 版 · ' : ''}}{{entry.label}}</text><text class="time">{{entry.time}}</text></view>
-        <view class="detail">{{entry.note}}</view>
+        <view class="detail">{{entry.stars ? entry.stars + ' 星 · ' : ''}}{{entry.note}}</view>
+        <view wx:if="{{entry.detail}}" class="caption">{{entry.detail}}</view>
         <view wx:if="{{entry.fileCount || entry.hasPreview}}" class="link" bindtap="openCard" data-key="{{item.key}}" data-delivery="{{entry.id}}" aria-role="button">查看本版成果{{entry.fileCount ? ' · ' + entry.fileCount + ' 份附件' : ''}}{{entry.hasPreview ? ' · 网页链接' : ''}} ›</view>
       </view>
       <view class="caption" wx:if="{{!history.length}}">{{item.state === 'legacy' ? '旧邀约没有版本记录，请回到会话核对。' : '暂无交付记录'}}</view>

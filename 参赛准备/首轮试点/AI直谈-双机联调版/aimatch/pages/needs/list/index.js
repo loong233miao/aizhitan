@@ -89,7 +89,7 @@ Page(live({
       ...s,
       kw: ''
     })
-    const ranked = search.rank(this.data.kw, list, n => [
+    const ranked = search.rank(this.data.kw, list.filter(need => !need.communicationPaused), n => [
       n.title, n.desc, n.company, n.companyInfo, n.city, n.code, n.termLabels,
       n.categoryLabel, n.industryLabel, n.sceneLabels, n.techLabels, n.provisionLabels,
       n.provides && n.provides.map(item => item.k + ' ' + item.v)

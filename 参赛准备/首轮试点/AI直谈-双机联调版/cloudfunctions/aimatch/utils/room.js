@@ -205,6 +205,7 @@ function snapshot (room, role, currentLocation) {
     companies: room.companies.map(item => {
       const copy = Object.assign({}, item, {
         ...reputation(item.id),
+        communicationPaused: !client && connection(item, profile, client).blocked,
         locationVisible: !!item.locationVisible,
         distanceKm: item.locationVisible && origin ? distanceKm(origin, item.location) : null
       })
@@ -215,6 +216,7 @@ function snapshot (room, role, currentLocation) {
     providers: room.providers.map(item => {
       const copy = Object.assign({}, item, {
         ...reputation(item.id),
+        communicationPaused: client && connection(company, item, client).blocked,
         locationVisible: !!item.locationVisible,
         canVisit: (item.provisions || []).indexOf('onsite') >= 0,
         distanceKm: item.locationVisible && origin ? distanceKm(origin, item.location) : null
@@ -257,7 +259,6 @@ const steps = {
   deliver: { role: 'provider', from: ['working', 'revision'], next: 'submitted', label: '提交试做结果' },
   revise: { role: 'client', from: ['submitted'], next: 'revision', label: '要求修改' },
   accept: { role: 'client', from: ['submitted'], next: 'accepted', label: '试做验收通过' },
-  rate: { role: 'client', from: ['accepted'], next: 'rated', label: '试做评价' },
   stop: { role: 'either', from: ['working', 'revision', 'submitted'], next: 'stopped', label: '终止试做' }
 }
 
@@ -533,7 +534,8 @@ function apply (room, role, action, input, now = Date.now()) {
     thread.unread[other]++
     if (thread.stage === 'new') thread.stage = 'talking'
   }
-  switch (action) {
+  const command = action === 'milestone' && input.step === 'rate' ? 'reviewTrial' : action
+  switch (command) {
     case 'shareResume': {
       check(!client && profile.resumePrivate && typeof input.allow === 'boolean', '仅求职者本人可以授权')
       const companyId = pair.need.company_id
@@ -665,6 +667,27 @@ function apply (room, role, action, input, now = Date.now()) {
       })
       break
     }
+    case 'reviewTrial': {
+      const card = thread.messages.find(item => item.kind === 'trial' && item.id === input.msgId)
+      const job = card?.payload
+      check(input.step === 'rate' && (action === 'reviewTrial' || client), '当前身份不可评价')
+      check(trust.canReview(job, role) && job.version === input.version, '进度已变化或已评价，请刷新')
+      check(input.files === undefined && input.url === undefined, '评价不能附带交付材料')
+      const note = text(input.note, 240, 1)
+      const review = trust.reviewInput(role, input.stars, input.scores)
+      if (client) {
+        job.phase = 'rated'
+        job.stars = review.stars
+        job.lastNote = note
+      } else {
+        job.providerStars = review.stars
+      }
+      job.version++
+      const label = client ? '企业评价' : '求职者评价'
+      push('text', `【试做 #${card.id} · 第 ${job.round} 版】${label} · ${review.stars} 星：${note}`,
+        { trialId: card.id, phase: client ? 'rated' : 'providerRated', round: job.round, version: job.version, review })
+      break
+    }
     case 'deliverResult':
     case 'milestone': {
       const card = thread.messages.find(message => message.id === input.msgId && message.kind === 'trial')
@@ -677,18 +700,15 @@ function apply (room, role, action, input, now = Date.now()) {
       check(withMaterials ? input.step === 'deliver' : input.files === undefined && input.url === undefined, '请使用正确的交付入口')
       const delivery = withMaterials ? media.delivery(thread, card, input) : null
       const note = suspended ? '暂停沟通后终止试做' : text(input.note, 240, 1)
-      const rating = input.step === 'rate'
-      if (rating) check(Number.isInteger(input.stars) && input.stars >= 1 && input.stars <= 5, '请选择 1 至 5 星')
+      check(input.scores === undefined, '仅在评价时填写分项')
       if (input.step === 'deliver') job.round++
       delete job.extension
       job.phase = step.next
       job.version++
       job.lastNote = note
-      if (rating) job.stars = input.stars
-      if (!rating) thread.stage = job.phase
-      const score = rating ? ' · ' + input.stars + ' 星' : ''
+      thread.stage = job.phase
       const round = job.round ? ' · 第 ' + job.round + ' 版' : ''
-      push('text', '【试做 #' + card.id + round + '】' + step.label + score + '：' + note,
+      push('text', '【试做 #' + card.id + round + '】' + step.label + '：' + note,
         { trialId: card.id, phase: job.phase, round: job.round, version: job.version, ...(delivery ? { delivery } : {}) })
       break
     }

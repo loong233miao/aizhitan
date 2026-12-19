@@ -721,6 +721,55 @@ test('验收后双方各记一次，评价不重复累计，也不对第三人�
   assert.doesNotMatch(JSON.stringify((await outsider('sync')).view), /只给对方的评价说明/)
 })
 
+test('双方独立评价只允许验收后各一次，分项与评语不公开，合作方按账号去重', async () => {
+  const { company, talent, outsider, cid, record } = await exchangeRoom()
+  const { collectProjects } = require('../aimatch/utils/projects')
+  const accept = async () => {
+    const trial = await company('trial', { cid, samples: '网页样稿', criteria: '独立核对' })
+    const msgId = trial.view.convs[0].messages.at(-1).id
+    await talent('answer', { cid, msgId, accept: true })
+    await talent('milestone', { cid, msgId, step: 'deliver', version: 0, note: '模拟交付' })
+    assert.ok((await talent('reviewTrial', { cid, msgId, step: 'rate', version: 1, stars: 4, note: '未验收' })).error)
+    await company('milestone', { cid, msgId, step: 'accept', version: 1, note: '已复核' })
+    return msgId
+  }
+  const msgId = await accept()
+  const input = { cid, msgId, step: 'rate', version: 2, stars: 4, scores: [4, 5, 3], note: '仅供双方核对的说明' }
+  const revision = record.room.revision
+  for (const scores of [[5], [1, 2, 0], [1, 2, 6], [1, 2.5, 3], [1, '2', 4], { stars: 5 }]) {
+    assert.ok((await talent('reviewTrial', { ...input, scores })).error)
+  }
+  assert.ok((await outsider('reviewTrial', input)).error)
+  assert.ok((await talent('milestone', input)).error)
+  assert.equal(record.room.revision, revision)
+  const first = await talent('reviewTrial', { ...input, role: 'client' })
+  const thread = first.view.convs[0]
+  assert.equal(thread.messages.at(-1).payload.review.role, 'provider')
+  assert.equal(thread.messages[0].payload.phase, 'accepted')
+  assert.equal(thread.messages[0].payload.lastNote, '已复核')
+  assert.equal(collectProjects([thread], false)[0].group, 'done')
+  assert.equal(collectProjects([thread], true)[0].action, '去评价')
+  assert.ok((await talent('reviewTrial', { ...input, version: 3 })).error)
+  assert.ok((await company('reviewTrial', input)).error)
+  const second = await company('reviewTrial', { ...input, version: 3, stars: 5, scores: [5, 5, 4] })
+  const row = collectProjects(second.view.convs, true)[0]
+  assert.equal(row.stars, 5)
+  assert.equal(row.providerStars, 4)
+  assert.match(row.history.at(-2).detail, /需求清晰度 4 星/)
+  assert.match(row.history.at(-1).detail, /交付质量 5 星/)
+  assert.ok((await company('reviewTrial', { ...input, version: 4 })).error)
+  const nextId = await accept()
+  await company('milestone', { cid, msgId: nextId, step: 'rate', version: 2, stars: 3, note: '旧端评价' })
+  const reverse = await talent('reviewTrial', { ...input, msgId: nextId, version: 3 })
+  assert.ok(reverse.value, reverse.error)
+  for (const profile of [reverse.view.companies[0], reverse.view.providers[0]]) {
+    assert.equal(profile.completed, 2)
+    assert.equal(profile.partnerCount, 1)
+    assert.doesNotMatch(JSON.stringify(profile), /仅供双方|providerStars|"scores"|"stars"/)
+  }
+  assert.doesNotMatch(JSON.stringify((await outsider('sync')).view), /仅供双方|旧端评价|providerStars|"scores"/)
+})
+
 test('交换仅限会话双方及指定字段；双方同意后按需读取，不将明文写入消息或同步结果', async () => {
   const { company, talent, outsider, cid, save, record } = await exchangeRoom()
   const key = 'wechat'

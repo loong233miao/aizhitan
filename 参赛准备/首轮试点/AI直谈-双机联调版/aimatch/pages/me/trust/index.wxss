@@ -8,6 +8,8 @@
 .trust-card { padding: 32rpx; margin-bottom: 22rpx; border-radius: 26rpx; background: #fff; }
 .trust-row, .trust-actions { display: flex; align-items: center; justify-content: space-between; gap: 18rpx; }
 .trust-row text, .skill-choice { color: #006b65; font-size: 28rpx; }
+.feedback { margin-top: 24rpx; padding-top: 24rpx; border-top: 2rpx solid var(--line); font-size: 30rpx; }
+.feedback .trust-row text { flex: none; font-weight: 600; }
 .trust-label { font-size: 34rpx; font-weight: 600; color: #173b51; }
 .skill-choice { padding: 20rpx 0; }
 .trust-actions { margin-top: 26rpx; }

@@ -12,6 +12,7 @@
   <view class="trust-line">
     <text class="trust-badge" wx:for="{{p.badges}}" wx:key="*this">{{item}}</text>
     <text>{{p.completed ? '试做验收 ' + p.completed + ' 次' : '暂无试做验收记录'}}</text>
+    <text wx:if="{{p.partnerCount}}">合作企业 {{p.partnerCount}} 家</text>
   </view>
   <view class="strip">
     <view class="strip__i">

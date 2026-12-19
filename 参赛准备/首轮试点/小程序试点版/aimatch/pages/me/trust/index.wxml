@@ -2,7 +2,19 @@
   <view class="trust-head">
     <view class="trust-title">{{name}}</view>
     <view class="trust-score"><text>{{completed}}</text> 次试做通过验收</view>
+    <view class="trust-note">合作方 {{partnerCount}} 个 · 收到评价 {{received.length}} 条 · 待我评价 {{reviewTodo}} 项</view>
     <view class="trust-note">{{online ? '仅统计平台内的验收记录，不代表付款或信用担保。' : '本机演示，不授予真实认证。'}}</view>
+  </view>
+  <navigator class="trust-card trust-row" url="/pages/projects/index"><view class="trust-label">我的履约记录</view><text>{{reviewTodo ? '处理待评价项目' : '查看试做进度'}} ›</text></navigator>
+  <view class="trust-section">收到的评价</view>
+  <view class="trust-card">
+    <view class="trust-note">{{received.length ? '总评、分项和评语仅对合作双方可见，不参与推荐排序。' : '暂无评价。验收后双方都可以在试做卡上评价对方。'}}</view>
+    <view class="feedback" wx:for="{{received}}" wx:key="key" data-key="{{item.key}}" bindtap="viewTrial" aria-role="button">
+      <view class="trust-row"><view>{{item.title}}</view><text>{{item.stars}} 星 ›</text></view>
+      <view class="trust-note">{{item.peer}} · {{item.time}}</view>
+      <view wx:if="{{item.detail}}" class="trust-note">{{item.detail}}</view>
+      <view class="trust-note">{{item.note}}</view>
+    </view>
   </view>
   <view class="trust-note" wx:if="{{restricted}}">账号已限制发布与沟通，请联系平台复核。</view>
   <view class="trust-section" wx:if="{{reports.length}}">我的举报</view>

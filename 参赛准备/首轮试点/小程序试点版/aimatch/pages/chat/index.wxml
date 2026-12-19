@@ -72,6 +72,7 @@
         <!-- 普通文字 -->
         <view wx:if="{{item.replyTo}}" class="reply-context" bindtap="locateQuote" data-id="{{item.replyTo}}">引用：{{item.replyText}}</view>
         <view wx:if="{{item.kind === 'text'}}" class="bubble" bindlongpress="messageActions" data-id="{{item.id}}">{{item.text}}</view>
+        <view wx:if="{{item.reviewLine}}" class="review-line">{{item.reviewLine}}</view>
         <view wx:if="{{item.kind === 'recalled'}}" class="recall-note">{{item.mine ? '你' : '对方'}}撤回了一条消息</view>
         <view wx:if="{{item.delivery}}" class="material-bubble">
           <template is="delivery-materials" data="{{delivery: item.delivery}}"/>
@@ -175,8 +176,9 @@
             <view class="tcard__btn tcard__btn--ghost" data-id="{{item.id}}" data-step="revise" bindtap="openStep">要求修改</view>
             <view class="tcard__btn" data-id="{{item.id}}" data-step="accept" bindtap="openStep">验收通过</view>
           </view>
-          <view wx:if="{{!conv.blocked && role === 'client' && item.trial.phase === 'accepted'}}" class="tcard__acts">
-            <view class="tcard__btn" data-id="{{item.id}}" data-step="rate" bindtap="openStep">评价本次试做</view>
+          <view wx:if="{{item.trial.providerStars}}" class="material-meta">求职者给企业的评价：{{item.trial.providerStars}} 星</view>
+          <view wx:if="{{item.canRate}}" class="tcard__acts">
+            <view class="tcard__btn" data-id="{{item.id}}" data-step="rate" bindtap="openStep">{{isClient ? '评价交付表现' : '评价合作企业'}}</view>
           </view>
           <view wx:if="{{item.trial.phase === 'working' || item.trial.phase === 'submitted' || item.trial.phase === 'revision'}}" class="stop" data-id="{{item.id}}" data-step="stop" bindtap="openStep">终止试做</view>
         </view>
@@ -298,9 +300,17 @@
     <view class="scope">验收：{{stepCriteria}}</view>
     <view wx:if="{{stepPrevious}}" class="scope">{{stepRound ? '第 ' + stepRound + ' 版 · ' : ''}}{{step === 'deliver' ? '修改要求' : step === 'rate' ? '验收说明' : step === 'stop' ? '上次记录' : '交付说明'}}：{{stepPrevious}}</view>
     <block wx:if="{{stepDelivery}}"><template is="delivery-materials" data="{{delivery: stepDelivery}}"/></block>
+    <view wx:if="{{step === 'rate'}}" class="scope">{{isClient ? '求职者的交付表现' : '企业的合作表现'}} · 总评（必填）</view>
     <view wx:if="{{step === 'rate'}}" class="stars">
       <view wx:for="{{starOptions}}" wx:key="*this" class="star {{stars === item ? 'star--selected' : ''}}" data-value="{{item}}" bindtap="onStars">{{item}} 星</view>
     </view>
+    <block wx:if="{{step === 'rate'}}">
+      <view class="review-heading"><text>分项评价（选填）</text><text class="drop-quote" bindtap="clearScores">清空分项</text></view>
+      <view class="review-detail" wx:for="{{scoreLabels}}" wx:for-index="axis" wx:key="*this">
+        <text>{{item}}</text>
+        <view wx:for="{{starOptions}}" wx:for-item="score" wx:key="*this" class="score-option {{scores[axis] === score ? 'star--selected' : ''}}" data-index="{{axis}}" data-value="{{score}}" bindtap="scoreDetail" aria-role="button" aria-label="{{item}} {{score}} 星">{{score}}</view>
+      </view>
+    </block>
     <view class="sheet__hint">{{stepHint}}</view>
     <textarea class="fld__ta" maxlength="240" cursor-spacing="28" disabled="{{saving}}" value="{{stepNote}}" placeholder="填写说明（必填，最多 240 字）" bindinput="onStepNote"></textarea>
     <block wx:if="{{step === 'deliver'}}">

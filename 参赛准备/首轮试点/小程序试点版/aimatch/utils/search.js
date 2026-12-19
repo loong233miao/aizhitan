@@ -194,18 +194,23 @@ function projectScenes (text) {
 }
 
 function target (need) {
-  const scenes = new Set(need.scenes?.length ? need.scenes : projectScenes(need.title))
+  const declared = need.scenes?.length ? need.scenes : projectScenes(need.title || '')
+  const scenes = new Set(declared.length ? declared : projectScenes(need.desc || ''))
   const techs = new Set(need.techs || [])
   for (const scene of scenes) if (deliveryTechs[scene]) techs.add(deliveryTechs[scene])
   return { need, scenes, techs }
 }
 
-function compare (provider, { need, scenes, techs }) {
+function compare (provider, { need, scenes, techs }, forClient = true) {
+  if (provider.communicationPaused || need.communicationPaused || need.status === 'closed' || need.moderated || need.verificationPaused) {
+    return { points: 0, leadCase: null, reason: '', check: '当前无法发起合作' }
+  }
   const modes = need.provisions || []
   const overlap = (values, wanted) => Array.from(new Set(values || [])).filter(value => wanted.has(value))
   const cases = (provider.cases || []).map(item => ({ item,
     scenes: overlap(item.scenes, scenes), techs: overlap(item.techs, techs) }))
-  const best = cases.map(entry => ({ ...entry, weight: (entry.scenes.length ? 6 : 0) + Math.min(3, entry.techs.length) }))
+  const best = cases.map(entry => ({ ...entry, weight: (entry.scenes.length ? 10 : 0) + Math.min(4, entry.techs.length) * 2 +
+    ((entry.scenes.length || entry.techs.length) && ['delivered', 'online'].includes(entry.item.result) ? 1 : 0) }))
     .sort((first, second) => second.weight - first.weight)[0]
   const leadCase = best && best.weight ? best.item : null
   const skills = overlap(Array.from(new Set(cases.reduce((all, entry) => all.concat(entry.techs), provider.techs || []))), techs)
@@ -216,6 +221,10 @@ function compare (provider, { need, scenes, techs }) {
   if (leadCase) {
     reasons.push(best.scenes.length ? '有同类项目案例' : '有相关技术案例')
     points += best.scenes.length ? 14 : 4
+    if (['delivered', 'online'].includes(leadCase.result)) {
+      reasons.push('案例自述' + C.labelOf(C.RESULTS, leadCase.result))
+      points++
+    }
   } else if (overlap(provider.scenes, scenes).length) {
     reasons.push('业务方向相符')
     points += 3
@@ -223,6 +232,15 @@ function compare (provider, { need, scenes, techs }) {
   if (skills.length) {
     reasons.push(C.labelsOf(C.TECHS, skills).slice(0, 3).join('、'))
     points += Math.min(3, skills.length) * 2
+    if (skills.includes(provider.verifiedSkill)) {
+      reasons.push(C.labelOf(C.TECHS, provider.verifiedSkill) + '已核验')
+      points += 2
+    }
+  }
+  const missing = C.labelsOf(C.TECHS, [...new Set(need.techs || [])].filter(value => !skills.includes(value)))
+  if (relevant && missing.length) {
+    checks.push('未标明' + missing.join('、') + '经验')
+    points -= Math.min(3, missing.length)
   }
   if (modes.includes('onsite')) {
     if (provider.canVisit || (provider.provisions || []).includes('onsite')) {
@@ -234,13 +252,44 @@ function compare (provider, { need, scenes, techs }) {
       checks.push('能否到厂')
       points -= 2
     }
-  } else if (modes.includes('remote') && relevant && (provider.provisions || []).includes('remote')) {
-    reasons.push('可远程')
+  } else if (modes.includes('remote') && relevant) {
+    if ((provider.provisions || []).includes('remote')) {
+      reasons.push('可远程')
+      points++
+    } else checks.push('远程配合方式')
+  }
+  if (relevant && modes.includes('nda')) checks.push('保密协议范围')
+  if (relevant && modes.includes('sample') && (provider.provisions || []).includes('sample')) {
+    reasons.push('可寄样验证')
     points++
   }
-  if (need.budgetMax && Number(provider.quote) > Number(need.budgetMax)) {
-    checks.push('起报价超预算')
-    points -= 3
+  if (relevant && need.terms?.mode === '驻场') checks.push('驻场时长及地点')
+  if (relevant && need.terms?.period === '1周内') {
+    if (provider.visible === true) reasons.push('本周可接单')
+    else {
+      checks.push('本周排期')
+      points--
+    }
+  }
+  if (relevant && !need.negotiable && Number(need.budgetMax) > 0) {
+    const quote = Number(provider.quote)
+    if (!Number.isFinite(quote) || quote <= 0) checks.push('具体报价')
+    else if (quote > Number(need.budgetMax)) {
+      checks.push(`起报价超预算 ${quote - Number(need.budgetMax)} 元`)
+      points -= 4
+    } else {
+      reasons.push('起报价未超预算')
+      points++
+    }
+  }
+  if (relevant && !forClient && need.companyVerified) {
+    reasons.push('企业已核验')
+    points++
+  }
+  const partners = forClient ? provider.partnerCount : need.companyPartners
+  if (relevant && partners > 0) {
+    reasons.push((forClient ? '人才' : '企业') + '有平台验收记录')
+    points++
   }
   if (relevant && !leadCase) checks.push('相关案例')
   if (!relevant) checks.unshift('暂无对应技能或案例')
@@ -258,7 +307,7 @@ function suggestions (items, profiles, role, keepOrder = false) {
     const project = client ? null : target(item)
     let match = null
     for (const candidate of targets) {
-      const result = client ? compare(item, candidate) : compare(candidate, project)
+      const result = client ? compare(item, candidate) : compare(candidate, project, false)
       if (result.points > (match?.points || 0)) match = { ...result, title: client ? candidate.need.title : item.title }
     }
     return { item, index, match }

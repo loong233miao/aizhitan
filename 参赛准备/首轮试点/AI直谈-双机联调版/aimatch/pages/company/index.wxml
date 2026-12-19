@@ -9,6 +9,7 @@
   <view class="trust-line">
     <text class="vbadge {{co.verified ? '' : 'vbadge--neutral'}}">{{co.verificationLabel}}</text>
     <text>{{co.completed ? '试做验收 ' + co.completed + ' 次' : '暂无试做验收记录'}}</text>
+    <text wx:if="{{co.partnerCount}}">合作方 {{co.partnerCount}} 个</text>
   </view>
 
   <view class="blk">

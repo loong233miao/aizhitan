@@ -29,6 +29,8 @@ function decorateNeed (n) {
     location: company ? company.location : null,
     onsiteMeeting: !!(company && company.onsiteMeeting),
     companyVerified: !!(company && company.verified && !company.example),
+    communicationPaused: !!company?.communicationPaused,
+    companyPartners: company?.partnerCount || 0,
     timeText: relativeTime(n.created_at)
   })
 }

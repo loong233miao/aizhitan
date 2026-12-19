@@ -4,6 +4,7 @@ const media = require('../../utils/chat-media.js')
 const { formatSize, previewUrl } = require('../../utils/attachment.js')
 const { readWorkspace, saveEntry, workspaceKey } = require('../../utils/workspace.js')
 const { dayString, deadline } = require('../../utils/projects.js')
+const { reviewFields, reviewLine, canReview } = require('../../utils/trust.js')
 const emojiGroups = [
   { label: '常用', items: Array.from('😊😄😁😂😉😍🥳🤩👍👏🤝👌🙏💪🙌👋✅🎉🌹💯🚀💡📌📎') },
   { label: '心情', items: Array.from('😀😆😅🤣🙂😌😎🤗🤔🧐😮😲😳😇🥺😢😭😓😴😬🙃😋😜🤭') },
@@ -62,7 +63,7 @@ const prompts = {
   deliver: ['提交试做结果', '写明版本、复核结果与例外，只写脱敏摘要，不上传原始数据。'],
   revise: ['要求修改', '哪一项没达到约定？请指出具体问题和复测办法。'],
   accept: ['验收通过', '记录复核人角色和复核结果。仅确认这次试做，不代表付款或正式上线。'],
-  rate: ['评价本次试做', '请评价沟通和交付表现。只对本会话双方可见。'],
+  rate: ['评价本次试做', '只对本会话双方可见，不计入公开推荐。提交后不可修改。'],
   stop: ['终止试做', '请说明终止原因。终止后不能再交付或验收，可重新邀约。']
 }
 
@@ -98,6 +99,7 @@ Page(live({
     stepNote: '',
     choices: [], selectedFiles: [], previewLink: '', stepDelivery: null,
     stars: 0,
+    scoreLabels: [], scores: [],
     starOptions: [1, 2, 3, 4, 5],
     saving: false,
     cases: [],
@@ -193,6 +195,8 @@ Page(live({
       contact: m.kind === 'contact' ? contactCard(m) : null,
       note: (m.payload && m.payload.note) || '',
       trial: m.trial || null,
+      canRate: !conv.blocked && canReview(m.trial, me.role),
+      reviewLine: reviewLine(m.payload?.review),
       // 对方发来的待确认试测邀请，我这边才能接
       canAnswer: m.kind === 'trial' && !m.mine && m.trial && m.trial.status === 'pending'
     }))
@@ -514,6 +518,7 @@ Page(live({
     const { id, step } = event.currentTarget.dataset
     const card = this.data.msgs.find(item => item.id === Number(id) && item.trial)
     if (!card || !prompts[step] || this.data.saving) return
+    if (step === 'rate' && !card.canRate) return
     if (this.data.conv.blocked && step === 'stop') {
       return confirmContact('终止这次试做？', '双方已暂停沟通。终止后不能继续交付，不会发送自定义内容。', '终止').then(async confirmed => {
         if (!confirmed || this.disposed) return
@@ -521,11 +526,12 @@ Page(live({
       })
     }
     this.setData({ sheetType: 'step', step, stepNote: '', stars: 0, stepId: card.id,
+      scores: [], scoreLabels: step === 'rate' ? reviewFields[this.data.role] : [],
       choices: step === 'deliver' ? deliveryChoices(this.data.msgs, card.id, []) : [], selectedFiles: [], previewLink: '',
       stepDelivery: ['accept', 'revise'].includes(step) ? card.latestDelivery || null : null,
       stepVersion: card.trial.version, stepTitle: prompts[step][0], stepHint: prompts[step][1],
       stepCriteria: card.trial.criteria, stepSamples: card.trial.samples,
-      stepRound: card.trial.round || 0, stepPrevious: card.trial.lastNote || '' })
+      stepRound: card.trial.round || 0, stepPrevious: step === 'rate' && card.trial.phase === 'rated' ? '' : card.trial.lastNote || '' })
   },
 
   onStepNote (event) {
@@ -566,6 +572,17 @@ Page(live({
     this.setData({ stars: Number(event.currentTarget.dataset.value) })
   },
 
+  scoreDetail (event) {
+    if (this.data.step !== 'rate' || this.data.saving) return
+    const { index, value } = event.currentTarget.dataset
+    if (!this.data.scoreLabels[index] || !this.data.starOptions.includes(Number(value))) return
+    const scores = this.data.scoreLabels.map((label, position) => this.data.scores[position] || 0)
+    scores[Number(index)] = Number(value)
+    this.setData({ scores })
+  },
+
+  clearScores () { if (!this.data.saving) this.setData({ scores: [] }) },
+
   async submitStep () {
     const { saving, step, stepId, stepVersion, stars, stepNote } = this.data
     if (saving || this.data.mediaBusy || this.picking || this.openingMedia || this.data.sheetType !== 'step') return
@@ -579,6 +596,11 @@ Page(live({
       return
     }
     const input = { cid: this.cid, msgId: stepId, version: stepVersion, step, note: stepNote, stars }
+    if (step === 'rate') {
+      if (!card.canRate) return wx.showToast({ title: '当前无法评价', icon: 'none' })
+      if (this.data.scores.includes(0)) return wx.showToast({ title: '请打完三项或清空分项', icon: 'none' })
+      input.scores = this.data.scores
+    }
     if (step === 'deliver' && (this.data.selectedFiles.length || this.data.previewLink.trim())) {
       try { input.url = previewUrl(this.data.previewLink) } catch (error) {
         return wx.showToast({ title: error.message, icon: 'none' })
@@ -588,7 +610,7 @@ Page(live({
     }
     this.setData({ saving: true })
     try {
-      const result = await store.execute(input.files ? 'deliverResult' : 'milestone', input)
+      const result = await store.execute(step === 'rate' ? 'reviewTrial' : input.files ? 'deliverResult' : 'milestone', input)
       if (!result) return
       this.setData({ sheetType: '', choices: [], selectedFiles: [], previewLink: '', stepDelivery: null })
       this.refresh()

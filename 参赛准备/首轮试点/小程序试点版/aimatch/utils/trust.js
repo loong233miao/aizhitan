@@ -4,6 +4,30 @@ const labels = { company: '企业认证', student: '学生认证', skill: '技�
 const statuses = { pending: '待审核', approved: '已通过', rejected: '未通过', revoked: '已撤销' }
 const proofLabels = { company: ['脱敏营业执照', '企业发布授权书'], student: ['脱敏在读证明'], skill: ['脱敏作品或证书证明'] }
 const proofPattern = /^vrp_[a-f0-9]{24}$/
+const reviewFields = {
+  client: ['交付质量', '沟通响应', '进度把控'],
+  provider: ['需求清晰度', '沟通响应', '验收反馈']
+}
+
+function canReview (job, role) {
+  if (!job || job.status !== 'confirmed') return false
+  if (role === 'client') return job.phase === 'accepted' && !job.stars
+  return role === 'provider' && ['accepted', 'rated'].includes(job.phase) && !job.providerStars
+}
+
+function reviewInput (role, stars, scores = []) {
+  const valid = value => Number.isInteger(value) && value >= 1 && value <= 5
+  if (!valid(stars)) throw new Error('请选择 1 至 5 星')
+  if (!Array.isArray(scores) || (scores.length && (scores.length !== reviewFields[role].length || !Array.from(scores).every(valid)))) {
+    throw new Error('分项请全部打分或全部留空')
+  }
+  return { role, stars, scores: scores.slice() }
+}
+
+function reviewLine (review) {
+  if (!review || !reviewFields[review.role] || !review.scores?.length) return ''
+  return reviewFields[review.role].map((label, index) => label + ' ' + review.scores[index] + ' 星').join(' · ')
+}
 
 function validCreditCode (code) {
   const alphabet = '0123456789ABCDEFGHJKLMNPQRTUWXY'
@@ -101,20 +125,29 @@ function summary (room, owner, me) {
   const records = room.verifications || []
   const publicLabels = {}
   const completed = {}
+  const partners = new Map()
+  const skills = new Map()
   const companies = new Map(room.needs.map(need => [need.id, need.company_id]))
   for (const thread of room.convs) {
     const company = companies.get(thread.need_id)
     if (!company) continue
     for (const message of thread.messages) {
-      if (message.kind !== 'trial' || !['accepted', 'rated'].includes(message.payload.phase)) continue
-      for (const participant of [company, thread.provider_id]) completed[participant] = (completed[participant] || 0) + 1
+      if (message.kind !== 'trial' || message.payload?.status !== 'confirmed' || !['accepted', 'rated'].includes(message.payload.phase)) continue
+      for (const [participant, peer] of [[company, thread.provider_id], [thread.provider_id, company]]) {
+        completed[participant] = (completed[participant] || 0) + 1
+        if (!partners.has(participant)) partners.set(participant, new Set())
+        partners.get(participant).add(peer)
+      }
     }
   }
   me.verifications = []
   me.reviewQueue = []
   for (const row of records) {
-    if (approved(row) && (row.type !== 'company' || room.companies.some(item => item.id === row.owner && item.name === row.subject))) {
+    const skill = row.type === 'skill' && C.TECHS.find(item => item.label === row.skill)
+    const validSkill = row.type !== 'skill' || (skill && room.providers.some(item => item.id === row.owner && item.techs?.includes(skill.value)))
+    if (approved(row) && validSkill && (row.type !== 'company' || room.companies.some(item => item.id === row.owner && item.name === row.subject))) {
       if (!publicLabels[row.owner]) publicLabels[row.owner] = []
+      if (skill) skills.set(row.owner, skill.value)
       publicLabels[row.owner].push(row.type === 'skill' ? row.skill + '已核验' : labels[row.type] + '通过')
     }
     const status = statusOf(row)
@@ -123,7 +156,9 @@ function summary (room, owner, me) {
     if (row.owner === owner) me.verifications.push(card)
     else if (me.reviewer && ['pending', 'approved'].includes(status)) me.reviewQueue.push({ ...card, evidence: row.evidence || '' })
   }
-  return id => ({ badges: publicLabels[id] || [], verified: !!(publicLabels[id] || []).includes('企业认证通过'), completed: completed[id] || 0 })
+  return id => ({ badges: publicLabels[id] || [], verified: !!(publicLabels[id] || []).includes('企业认证通过'),
+    verifiedSkill: skills.get(id) || '', completed: completed[id] || 0, partnerCount: partners.get(id)?.size || 0 })
 }
 
-module.exports = { change, summary, invalidate, labels, approved, companyApproved, paused, validCreditCode, binding, proofLabels, proofPattern, statusOf }
+module.exports = { change, summary, invalidate, labels, approved, companyApproved, paused, validCreditCode, binding, proofLabels, proofPattern, statusOf,
+  reviewFields, canReview, reviewInput, reviewLine }

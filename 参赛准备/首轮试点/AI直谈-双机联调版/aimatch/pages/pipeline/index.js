@@ -38,7 +38,7 @@ function buildRows (me, isClient) {
       name: isClient ? item.name : item.title, subtitle: isClient ? item.role : item.company,
       price: isClient ? item.price || '面议' : item.budget, skills: (item.techLabels || []).join('、') || '待沟通',
       service: (item.provisionLabels || []).join('、') || '待确认', availability: isClient ? item.availability : item.statusLabel,
-      proof: isClient ? `${item.caseCount} 个案例 · ${item.completed || 0} 次验收` : item.categoryLabel })
+      proof: isClient ? `${item.caseCount} 个案例 · ${item.completed || 0} 次验收 · ${item.partnerCount || 0} 家合作企业` : item.categoryLabel })
   }
   return rows.sort((first, second) => Number(second.level === 1) - Number(first.level === 1))
 }

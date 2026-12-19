@@ -75,7 +75,7 @@
     <view class="pcard__role">{{item.team ? '团队方向' : '期望方向'}} · {{item.role}}</view>
     <view class="trust-line" wx:if="{{item.badges.length || item.completed}}">
       <text class="trust-badge" wx:for="{{item.badges}}" wx:for-item="badge" wx:key="*this">{{badge}}</text>
-      <text wx:if="{{item.completed}}">试做验收 {{item.completed}} 次</text>
+      <text wx:if="{{item.completed}}">试做验收 {{item.completed}} 次{{item.partnerCount ? ' · 合作企业 ' + item.partnerCount + ' 家' : ''}}</text>
     </view>
     <view class="match-detail" wx:if="{{item.suggestion}}">
       <view><text class="match-label">适合需求</text>{{item.suggestion.title}}</view>

@@ -274,6 +274,11 @@
 .stars { margin-bottom: 18rpx; }
 .star { padding: 14rpx 20rpx; border-radius: 8rpx; background: var(--brand-weak); }
 .star--selected { background: var(--brand); color: white; }
+.review-line { margin: 8rpx 16rpx; max-width: 470rpx; color: #295e58; font-size: 25rpx; line-height: 1.65; }
+.review-heading, .review-detail { display: flex; justify-content: space-between; align-items: center; gap: 12rpx; font-size: 27rpx; }
+.review-detail { margin: 0 0 16rpx; }
+.review-detail text { flex: 1; }
+.score-option { width: 82rpx; text-align: center; line-height: 72rpx; border-radius: 14rpx; border: 2rpx solid #cae5e1; }
 .scope { font-size: 26rpx; line-height: 1.5; margin-bottom: 16rpx; word-break: break-all; }
 .stop { color: var(--t3); text-align: center; font-size: 24rpx; padding: 22rpx 0 6rpx; }
 .tcard__acts {

@@ -2,6 +2,7 @@ const live = require('../../../utils/live.js')
 const store = require('../../../utils/store.js')
 const { labels, proofLabels, validCreditCode, binding } = require('../../../utils/trust.js')
 const { TECHS } = require('../../../config/constants.js')
+const { collectProjects } = require('../../../utils/projects.js')
 
 const hints = {
   company: '提交执照和发布授权书。企业名称须与登记全称一致，授权书须写明本账号标识、授权范围、日期并加盖企业公章。',
@@ -47,9 +48,22 @@ Page(live({
     if (this.owner !== owner) this.closeEditor()
     if (this.data.inspected && (this.owner !== owner || !(me.reviewQueue || []).some(row => row.id === this.data.inspected && row.status === 'pending'))) this.clearProof()
     this.owner = owner
+    const projects = collectProjects(store.getConvs(), client)
+    const received = []
+    for (const project of projects) {
+      const event = project.history.find(entry => entry.state === (client ? 'providerRated' : 'rated'))
+      if (event) received.push({ key: project.key, title: project.title, peer: project.peer, id: project.id,
+        cid: project.cid, time: event.time, stars: event.stars, detail: event.detail, note: event.note })
+    }
+    this.setData({ received, partnerCount: profile.partnerCount || 0, reviewTodo: projects.filter(row => row.pendingReview).length })
     this.setData({ rows, name: profile.name, completed: profile.completed || 0, reviewer: !!me.reviewer,
       enabled: store.online && !!me.reviewEnabled && me.proofVersion === 2, bindingCode: binding(owner), queue: me.reviewQueue || [],
       skills: TECHS.filter(item => (profile.techs || []).includes(item.value)) })
+  },
+
+  viewTrial (event) {
+    const record = this.data.received.find(item => item.key === event.currentTarget.dataset.key)
+    if (record) wx.navigateTo({ url: '/pages/chat/index?cid=' + encodeURIComponent(record.cid) + '&trialId=' + record.id })
   },
 
   onLeave (unload) {

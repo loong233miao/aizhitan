@@ -11,7 +11,7 @@ const data = {
 
 const methods = {
   refreshTalent () {
-    let list = store.getProviders(this.data.fkey)
+    let list = store.getProviders(this.data.fkey).filter(person => !person.communicationPaused)
     const bookmarks = store.getMe().savedTalents || []
     if (this.data.kind === 'saved') list = list.filter(person => bookmarks.includes(person.id))
     else if (this.data.kind !== 'all') list = list.filter(person => person.team === (this.data.kind === 'team'))

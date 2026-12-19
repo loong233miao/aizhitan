@@ -86,6 +86,7 @@
       <text wx:if="{{item.companyInfo}}">{{item.companyInfo}}</text>
       <text wx:if="{{item.example}}">示例</text>
       <text wx:elif="{{item.companyVerified}}" class="trust-badge">企业已核验</text>
+      <text wx:if="{{item.companyPartners}}">已与 {{item.companyPartners}} 个合作方完成试做</text>
     </view>
     <view class="card__tags">
       <view class="tag tag--brand">{{item.categoryLabel}}</view>
