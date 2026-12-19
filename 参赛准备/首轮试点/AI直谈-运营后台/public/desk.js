@@ -60,7 +60,7 @@ const pageSize = 10
 async function request (input, endpoint) {
   const response = await fetch(endpoint || (input ? '/api/moderate' : '/api/overview'), {
     method: input ? 'POST' : 'GET', headers: { 'X-Desk-Key': key, 'Content-Type': 'application/json' },
-    body: input ? JSON.stringify(input) : undefined, signal: AbortSignal.timeout(20000)
+    body: input ? JSON.stringify(input) : undefined, signal: AbortSignal.timeout(input ? 20000 : 36000)
   })
   const result = await response.json()
   if (!response.ok) throw new Error(result.error)

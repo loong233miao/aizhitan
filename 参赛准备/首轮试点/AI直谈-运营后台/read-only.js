@@ -47,20 +47,53 @@ async function query (args) {
 
 function numberValue (key, value) {
   if (value && typeof value === 'object' && Object.keys(value).length === 1) {
-    const number = value.$numberLong ?? value.$numberInt
-    if (typeof number === 'string' && /^-?\d+$/.test(number) && Number.isSafeInteger(Number(number))) return Number(number)
+    const number = value.$numberLong ?? value.$numberInt ?? value.$numberDouble
+    if (typeof number === 'string' && /^-?\d+(?:\.0+)?$/.test(number) && Number.isSafeInteger(Number(number))) return Number(number)
   }
   return value
+}
+
+function requiresPgDocument (error) {
+  if (error.code !== 3 || error.killed) return false
+  try {
+    const failure = JSON.parse(error.stdout || error.stderr).error
+    return failure?.code === 'CAPABILITY_UNAVAILABLE' && /PostgreSQL/i.test(failure.message)
+  } catch { return false }
+}
+
+function pgDocuments (data, env) {
+  if (data?.Columns?.length !== 1 || data.Columns[0] !== 'result' || !Array.isArray(data.Rows) || data.Rows.length !== 1) return null
+  const row = JSON.parse(data.Rows[0])
+  if (!Array.isArray(row) || row.length !== 1) return null
+  const page = JSON.parse(row[0], numberValue)
+  if (page?.ok !== 1 || page.cursor?.ns !== `${env}.aimatch_rooms`) return null
+  return page.cursor.firstBatch
 }
 
 function cliReader (env, run = query) {
   if (typeof env !== 'string' || !/^aizhitan-test-[a-z0-9]+$/.test(env)) throw new OperationError('请先核对双机联调版的测试环境 ID')
   const find = { find: 'aimatch_rooms', filter: { _id: 'pilot_v1' }, projection, limit: 1 }
-  const command = JSON.stringify([{ TableName: find.find, CommandType: 'QUERY', Command: JSON.stringify(find) }])
+  const findJson = JSON.stringify(find)
+  const command = JSON.stringify([{ TableName: find.find, CommandType: 'QUERY', Command: findJson }])
+  const sql = `SELECT pgdoc_core.bson_to_json_string(cursorpage)::text AS result FROM pgdoc.find_cursor_first_page((SELECT DISTINCT database_name FROM pgdoc_catalog.collections WHERE collection_name = 'aimatch_rooms'), pgdoc_core.bson_json_to_bson('${findJson}'))`
+  let pg = false
+  async function fetchPage () {
+    if (!pg) {
+      try {
+        const stdout = await run(['db', 'nosql', 'execute', '--env-id', env, '--command', command, '--json'])
+        return { stdout, postgres: false }
+      } catch (error) {
+        if (!requiresPgDocument(error)) throw error
+        pg = true
+      }
+    }
+    const stdout = await run(['db', 'execute', '--env-id', env, '--sql', sql, '--json'])
+    return { stdout, postgres: true }
+  }
   async function read () {
-    let stdout
+    let page
     try {
-      stdout = await run(['db', 'nosql', 'execute', '--env-id', env, '--command', command, '--json'])
+      page = await fetchPage()
     } catch (error) {
       if (error instanceof OperationError) throw error
       if (error.killed) throw new OperationError('测试云查询超时，请检查网络后点击「刷新」。')
@@ -71,12 +104,13 @@ function cliReader (env, run = query) {
       throw new OperationError('测试云未连接，请检查腾讯云登录授权、测试环境查询权限及网络。未切换到演示数据。')
     }
     try {
-      const response = JSON.parse(stdout, numberValue)
+      const response = JSON.parse(page.stdout, numberValue)
       const results = response?.data?.results
-      if (response.error || !Array.isArray(results) || results.length !== 1 || !Array.isArray(results[0]) || results[0].length !== 1) {
+      const documents = page.postgres ? pgDocuments(response.data, env) : Array.isArray(results) && results.length === 1 && results[0]
+      if (response.error || !Array.isArray(documents) || documents.length !== 1) {
         throw new OperationError('未取得唯一的试点数据，请核对测试环境、集合和 pilot_v1。')
       }
-      return project(pilotRoom(results[0]))
+      return project(pilotRoom(documents))
     } catch (error) {
       if (error instanceof OperationError) throw error
       throw new OperationError('测试云响应格式异常，请核对 CloudBase CLI 版本和试点数据。')

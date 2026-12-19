@@ -291,6 +291,57 @@ test('B1 只查询测试主文档的看板字段，刷新重读，不取聊天�
   assert.equal(calls, 2)
 })
 
+test('B1 PostgreSQL 文档模式复用原有字段限制，解析腾讯云行格式，刷新时直接重查', async () => {
+  const { cliReader } = require('./read-only.js')
+  const env = 'aizhitan-test-fixture'
+  const room = examples()
+  const calls = []
+  let find
+  const run = async args => {
+    calls.push(args[1])
+    if (args[1] === 'nosql') {
+      find = JSON.parse(JSON.parse(args[6])[0].Command)
+      throw Object.assign(new Error(), { code: 3, stdout: JSON.stringify({ error: { code: 'CAPABILITY_UNAVAILABLE', message: 'PostgreSQL enabled' } }) })
+    }
+    assert.deepEqual(args.slice(0, 5), ['db', 'execute', '--env-id', env, '--sql'])
+    assert.deepEqual(args.slice(6), ['--json'])
+    assert.match(args[5], /^SELECT pgdoc_core\.bson_to_json_string\(cursorpage\)::text AS result FROM pgdoc\.find_cursor_first_page\(/)
+    assert.ok(args[5].includes("collection_name = 'aimatch_rooms'"))
+    assert.ok(args[5].includes(`pgdoc_core.bson_json_to_bson('${JSON.stringify(find)}')`))
+    assert.doesNotMatch(args[5], /;|\b(?:UPDATE|INSERT|DELETE|CREATE|ALTER|DROP)\b/i)
+    const projected = { ...room, revision: { $numberInt: String(room.revision) }, deskVersion: { $numberDouble: '2.0' } }
+    const cursor = { firstBatch: [{ room: projected }], ns: env + '.aimatch_rooms' }
+    return JSON.stringify({ data: { Columns: ['result'], Rows: [JSON.stringify([JSON.stringify({ cursor, ok: { $numberDouble: '1.0' } })])] } })
+  }
+  const source = cliReader(env, run)
+  const view = await source.read()
+  assert.equal(view.deskReady, true)
+  assert.deepEqual(view.totals, project(room).totals)
+  assert.doesNotMatch(JSON.stringify(view), /vrp_|privateContacts|"messages"|"accounts"/)
+  room.revision++
+  assert.equal((await source.read()).revision, room.revision)
+  await assert.rejects(source.inspect('vr_0'), /只读/)
+  await assert.rejects(source.write({}), /只读/)
+  assert.deepEqual(calls, ['nosql', 'execute', 'execute'])
+})
+
+test('B1 PostgreSQL 查询异常不显示原始响应，权限错误不改用另一种命令', async () => {
+  const { cliReader } = require('./read-only.js')
+  const env = 'aizhitan-test-fixture'
+  for (const code of ['UnauthorizedOperation', 'CAPABILITY_UNAVAILABLE']) {
+    for (const result of [null, { ok: 0 }, { ok: 1, cursor: { firstBatch: [] } }, { ok: 1, cursor: { ns: 'another.rooms', firstBatch: [{ room: examples() }] } }]) {
+      const calls = []
+      const source = cliReader(env, async args => {
+        calls.push(args[1])
+        if (args[1] === 'nosql') throw Object.assign(new Error(), { code: 3, stdout: JSON.stringify({ error: { code, message: 'PostgreSQL enabled' } }) })
+        return JSON.stringify({ data: { Columns: ['result'], Rows: [JSON.stringify([result ? JSON.stringify(result) : 'private-response'])] } })
+      })
+      await assert.rejects(source.read(), error => /权限|数据|响应/.test(error.message) && !error.message.includes('private-response'))
+      assert.deepEqual(calls, code === 'UnauthorizedOperation' ? ['nosql'] : ['nosql', 'execute'])
+    }
+  }
+})
+
 test('B1 拒绝非测试环境、缺少授权、空数据和意外响应，绝不返回演示数据', async () => {
   const { cliReader } = require('./read-only.js')
   for (const env of ['', 'prod-example', 'aizhitan-test-123 --other', undefined]) {
