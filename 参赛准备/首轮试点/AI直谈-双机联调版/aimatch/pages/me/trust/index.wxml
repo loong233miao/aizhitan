@@ -17,7 +17,7 @@
     </view>
   </view>
   <view class="trust-note" wx:if="{{restricted}}">账号已限制发布与沟通，请联系平台复核。</view>
-  <view class="trust-section" wx:if="{{reports.length}}">我的举报与申诉</view>
+  <view class="trust-section" wx:if="{{reports.length}}">我的举报、申诉与资料申请</view>
   <view class="trust-card" wx:for="{{reports}}" wx:key="id">
     <view class="trust-row"><view class="trust-label">{{item.category}}</view><text>{{item.status === 'pending' ? '待处理' : item.status === 'handling' ? '核实中' : item.status === 'resolved' ? '已处理' : '未采纳'}}</text></view>
     <view class="trust-note">{{item.title}}</view>

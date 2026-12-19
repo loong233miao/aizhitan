@@ -2,6 +2,35 @@ const store = require('./store.js')
 const voice = require('./chat-voice.js')
 const { attachment, pdfInfo, formatSize, validatePart, partBytes, inlineLimit } = require('./attachment.js')
 const { pickerUrl } = require('../config/pdf.js')
+const { workspaceKey } = require('./workspace.js')
+
+function pendingKey () {
+  return workspaceKey(store.getMe()) + ':pendingPdf'
+}
+
+function rememberUpload (key, ref, cid) {
+  try {
+    const pending = wx.getStorageSync(key) || {}
+    if (cid) pending[ref] = { cid, time: Date.now() }
+    else delete pending[ref]
+    if (Object.keys(pending).length) wx.setStorageSync(key, pending)
+    else wx.removeStorageSync(key)
+  } catch { return false }
+  return true
+}
+
+async function retryCleanup () {
+  if (!store.online || !store.getMe()?.role) return
+  const key = pendingKey()
+  let pending
+  try { pending = wx.getStorageSync(key) || {} } catch { return }
+  for (const [ref, item] of Object.entries(pending).filter(([id, entry]) => /^att_[a-f0-9]{24}$/.test(id) &&
+    typeof entry?.cid === 'string' && Date.now() - entry.time > 31 * 60 * 1000).slice(0, 3)) {
+    if (!store.getMe()?.role || pendingKey() !== key) return
+    const result = await store.execute('cleanExpiredPdf', { cid: item.cid, ref })
+    if (result?.finished) rememberUpload(key, ref)
+  }
+}
 
 function invoke (api, options) {
   return new Promise((resolve, reject) => api({ ...options, success: resolve, fail: reject }))
@@ -56,6 +85,8 @@ async function uploadPdf (page, file, cid) {
     { ref: 'att_' + Date.now().toString(16).padStart(16, '0') + Math.floor(Math.random() * 4294967296).toString(16).padStart(8, '0') }
   if (!upload || !upload.ref) return
   const ref = upload.ref
+  const key = store.online && pendingKey()
+  if (key) rememberUpload(key, ref, cid)
   const filePath = wx.env.USER_DATA_PATH + '/' + ref + '.pdf'
   let finished
   try {
@@ -78,10 +109,9 @@ async function uploadPdf (page, file, cid) {
     finished = await store.execute(store.online ? 'finishPdf' : 'saveLocalPdf', { cid, ref, name, bytes })
     return finished
   } finally {
-    if (!finished) {
-      if (store.online) await store.execute('cancelPdf', { cid, ref })
-      else fs.unlink({ filePath, fail () {} })
-    }
+    if (key) {
+      if (finished || (await store.execute('cancelPdf', { cid, ref }))?.cancelled) rememberUpload(key, ref)
+    } else if (!finished) fs.unlink({ filePath, fail () {} })
   }
 }
 
@@ -249,4 +279,4 @@ const methods = {
   }
 }
 
-module.exports = { methods, cleanup }
+module.exports = { methods, cleanup, retryCleanup }

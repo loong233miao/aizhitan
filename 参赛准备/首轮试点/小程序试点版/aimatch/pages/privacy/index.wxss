@@ -8,3 +8,7 @@
 .terms { font-size: 29rpx; line-height: 1.8; color: #40535b; padding-bottom: 36rpx; }
 .topic { font-size: 32rpx; font-weight: 650; color: #142e33; padding: 32rpx 0 8rpx; }
 .official { padding-top: 32rpx; }
+.setting { gap: 20rpx; overflow-wrap: anywhere; }
+.setting text:last-child { min-width: 0; max-width: 64%; text-align: right; }
+.danger, .danger text:last-child { color: #a53d33; }
+.section > .explain:last-child { padding-bottom: 22rpx; }

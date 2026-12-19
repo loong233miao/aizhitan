@@ -1,4 +1,5 @@
 const store = require('../../utils/store.js')
+const { PRIVACY_VERSION } = require('../../config/constants.js')
 const { saveAvatar, selectedAvatar } = require('../../utils/avatar.js')
 const nav = require('../../utils/nav.js')
 
@@ -84,7 +85,7 @@ Page({
     if (!client && !direction.trim()) return warn('请填写期望方向')
     if (!accepted) return warn('请先阅读并确认试用协议与隐私说明')
     this.setData({ submitting: true })
-    const result = await store.execute('register', { role, name, direction: client ? '' : direction.trim(), accepted })
+    const result = await store.execute('register', { role, name, direction: client ? '' : direction.trim(), accepted, policy: PRIVACY_VERSION })
     if (!result) return this.setData({ submitting: false })
     if (avatar && !result.existing && !await saveAvatar(avatar)) {
       wx.showModal({ title: '注册成功，头像暂未保存', content: '进入「我的」点头像，可以重新上传。', showCancel: false, complete: () => this.enter() })

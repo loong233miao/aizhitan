@@ -186,6 +186,7 @@ function avaColor (key) {
 }
 
 module.exports = {
+  PRIVACY_VERSION: '2026-12-19.2',
   FINANCING,
   TERM_GROUPS,
   termLabels,

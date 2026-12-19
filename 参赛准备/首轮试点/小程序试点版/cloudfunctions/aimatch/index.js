@@ -28,6 +28,11 @@ exports.main = async event => {
     return asr.handle(db, process.env, key, legacyRole, data)
   }
   const mode = process.env.AIMATCH_STORAGE
+  const snapshot = (state, account, level = storage.capacity(state, mode)) => {
+    const view = accounts.snapshot(state, account, event.origin)
+    view.me.capacity = level
+    return view
+  }
   let avatar = ''
   let mime = ''
   try {
@@ -71,7 +76,7 @@ exports.main = async event => {
       }
       if (revision === state.revision && !event.origin && (!event.viewer || event.viewer === account.id) &&
         !!event.reviewer === account.reviewer && !!event.reviewEnabled === account.reviewEnabled) return { unchanged: true }
-      return { view: accounts.snapshot(state, account, event.origin) }
+      return { view: snapshot(state, account) }
     }
     if (action === 'setAvatar' && data.remove !== true) {
       if (typeof data.image !== 'string' || data.image.length > 349528) return { error: '头像过大，请换一张图片' }
@@ -88,7 +93,7 @@ exports.main = async event => {
       let value
       let attachment
       let previousAvatar = ''
-      if (['startPdf', 'uploadPdfPart', 'cancelPdf'].includes(action)) {
+      if (['startPdf', 'uploadPdfPart', 'cancelPdf', 'cleanExpiredPdf'].includes(action)) {
         if (!account) return { registrationRequired: true }
         try {
           return { value: await pdf.transfer(transaction, state, account, action, data) }
@@ -106,7 +111,7 @@ exports.main = async event => {
           value = { registered: true }
         } else {
           if (!account) return { registrationRequired: true }
-          if (action === 'setAvatar') {
+          if (['setAvatar', 'clearPrivate', 'closeAccount'].includes(action)) {
             const profiles = account.role === 'client' ? state.companies : state.providers
             previousAvatar = profiles.find(profile => profile.id === account.id).avatar || ''
           }
@@ -127,14 +132,18 @@ exports.main = async event => {
               input.proofVerified = data.receipt === proof.inspect(row, file, account.id).receipt
             }
           }
-          value = accounts.apply(state, account, action === 'finishPdf' ? 'sendAttachment' : action, input)
+          if (['acceptPolicy', 'requestExit', 'closeAccount'].includes(action)) {
+            value = accounts.manage(state, key, account, action, input)
+            if (!value.closed) account = authorize(accounts.resolve(state, key, legacyRole))
+          } else value = accounts.apply(state, account, action === 'finishPdf' ? 'sendAttachment' : action, input)
         }
       } catch (err) {
         return { error: err.message }
       }
       state.deskVersion = 2
       state.revision++
-      if (mode !== 'isolated-v2' && Buffer.byteLength(JSON.stringify(state)) > 300000) return { error: '体验数据已满，请管理员归档' }
+      const level = storage.capacity(state, mode)
+      if (level === 'full') return { error: '体验数据已满，请管理员归档' }
       if (attachment) {
         const thread = state.convs.find(item => item.id === attachment.cid)
         const storage = attachment.segmented ? { parts: Math.ceil(attachment.bytes / media.partBytes), bytes: attachment.bytes } : { content: data.content }
@@ -150,11 +159,12 @@ exports.main = async event => {
         if (!state.verifications.some(item => item.proofRef === refId)) await photo(transaction, refId).remove()
       }
       await commit(state)
-      return { value, view: accounts.snapshot(state, account, event.origin) }
+      if (value?.closed) return { value, registrationRequired: true }
+      return { value, view: snapshot(state, account, level) }
     })
     return result
   } catch (err) {
-    console.error('aimatch', err.message)
+    console.error('aimatch', 'transaction failed')
     if (action === 'setAvatar') return { error: '头像保存失败，请重新进入后确认' }
     return { error: '请检查云数据库配置后重试' }
   }

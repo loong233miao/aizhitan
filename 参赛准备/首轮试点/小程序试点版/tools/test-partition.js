@@ -59,6 +59,28 @@ test('拆分超过旧容量的虚构试点，双端视图和任务版本可还�
   await assert.rejects(storage.read(db, 'unexpected'), /未知数据版本/)
 })
 
+test('隔离恢复演练：备份独立于写入，连续多页交付不改旧快照，模拟并发只允许一个版本提交', async () => {
+  const { state, cid } = fixture()
+  const db = database(state)
+  const backup = db.inspect()
+  await db.runTransaction(async tx => {
+    const pending = await Promise.all(Array.from({ length: 10 }, () => storage.open(tx, 'isolated-v2')))
+    for (const [index, session] of pending.entries()) {
+      room.apply(session.state, 'client', 'milestone', { cid, msgId: 202, step: 'accept', version: 1, note: '模拟验收' + index })
+      session.state.revision++
+      if (index === 0) await session.commit(session.state)
+      else await assert.rejects(session.commit(session.state), /版本不一致/)
+    }
+  })
+  const updated = await storage.read(db, 'isolated-v2')
+  assert.equal(updated.revision, state.revision + 1)
+  assert.equal(updated.convs[0].messages.at(-1).payload.phase, 'accepted')
+  assert.equal(updated.convs[0].messages.length, state.convs[0].messages.length + 1)
+  const recovered = await restore(key => structuredClone(backup.get(key)))
+  assert.deepEqual(recovered, state)
+  assert.deepEqual(await storage.read(database(recovered), 'isolated-v2'), state)
+})
+
 test('缺页、错会话、错消息序号和重复标识均拒绝还原', async () => {
   const { state, cid } = fixture()
   const key = `msg_${cid}_1`

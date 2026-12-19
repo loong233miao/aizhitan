@@ -1,3 +1,5 @@
 {
-  "navigationBarTitleText": "隐私与协议"
+  "navigationBarTitleText": "隐私与协议",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark"
 }

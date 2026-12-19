@@ -15,6 +15,7 @@
       <view class="arw" bindtap="onProfile"></view>
     </view>
     <view wx:if="{{online && !uploading && me.avatar}}" class="reset-photo" bindtap="onRemoveAvatar">{{failedAvatar === me.avatar ? '头像暂时无法显示 · ' : ''}}恢复默认头像</view>
+    <view wx:if="{{me.capacity === 'warning' || me.capacity === 'critical' || me.capacity === 'full'}}" class="capacity">{{me.capacity === 'warning' ? '内测数据已达容量的 80%，请提醒负责人安排归档。' : '内测数据已接近上限，请暂停新增内容并联系负责人。'}}</view>
     <view class="grid quick">
       <view class="action" hover-class="pressed" aria-role="button" bindtap="onMessages">
         <view class="symbol"><image src="/assets/me/chat.svg"/><text wx:if="{{unread}}" class="dot"></text></view>

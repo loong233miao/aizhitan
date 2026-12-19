@@ -1,5 +1,6 @@
 page { background: var(--bg); }
 .profile { padding-bottom: 52rpx; }
+.capacity { margin: 0 32rpx 24rpx; padding: 18rpx 24rpx; font-size: 26rpx; line-height: 1.6; background: #fff3da; color: #88511d; border-radius: 16rpx; }
 .hero {
   background: linear-gradient(165deg, #d4f4ee 0%, #e4f5f6 58%, #f2f6f7 95%);
 }

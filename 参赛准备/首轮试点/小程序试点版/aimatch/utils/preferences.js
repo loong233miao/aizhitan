@@ -13,4 +13,4 @@ function setPersonalized (me, enabled) {
   wx.setStorageSync(preferenceKey(me), enabled ? 'on' : 'off')
 }
 
-module.exports = { personalized, setPersonalized }
+module.exports = { personalized, setPersonalized, preferenceKey }

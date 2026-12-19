@@ -50,7 +50,7 @@ test('慢连接满 1.5 秒结束开屏，注册必须确认身份与资料展示
   welcome.onAccept({ detail: { value: ['public'] } })
   await Promise.all([welcome.onRegister(), welcome.onRegister()])
   assert.equal(register.mock.callCount(), 1)
-  assert.deepEqual(register.mock.calls[0].arguments, ['register', { name: '小凡', role: 'provider', direction: '网页设计', accepted: true }])
+  assert.deepEqual(register.mock.calls[0].arguments, ['register', { name: '小凡', role: 'provider', direction: '网页设计', accepted: true, policy: require('../aimatch/config/constants').PRIVACY_VERSION }])
   assert.deepEqual(routes, ['/pages/needs/list/index'])
 })
 

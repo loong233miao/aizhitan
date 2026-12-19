@@ -254,8 +254,9 @@ function detail (section, id) {
     audit: [['操作', actions[row.action]], ['操作员', row.operator], ['变更', `${label(row.before, ['handling', 'resolved', 'dismissed'].includes(row.action) ? 'reports' : '')} → ${labels[row.after]}`], ['理由', row.note]]
   }[section]
   if (section === 'reports' && row.evidence) entries.splice(4, 0, ['申诉时的履约摘要', row.evidence])
+  if (section === 'reports' && row.kind === 'privacy') entries.splice(0, 4, ['申请人', row.name], ['申请来源', '隐私与协议'], ['事项', row.category], ['处理范围', '只记录回复，不执行注销或删除。不得当作违规举报处罚申请人。'])
   const related = (type, target, caption) => `<button class="link" data-open="${type}" data-id="${escapeText(target)}">${caption}${icon('right')}</button>`
-  const links = section === 'reports' ? related('users', row.subject, '查看被举报账号') + related('needs', row.needId, '查看关联需求') : ''
+  const links = section === 'reports' && row.kind !== 'privacy' ? related('users', row.subject, '查看被举报账号') + related('needs', row.needId, '查看关联需求') : ''
   if (data.mode === 'test' && section !== 'audit') entries.push(['记录 ID', row.id], ['数据版本', `v${data.revision}`])
   const options = canHandle(row) ? available(section, row) : []
   const buttons = options.map(action => `<button data-action="${action}" ${action === 'approved' ? 'disabled' : ''} class="${['restrict', 'hide', 'revoked'].includes(action) ? 'danger' : action === options[0] ? 'primary' : ''}">${actions[action]}</button>`).join('')

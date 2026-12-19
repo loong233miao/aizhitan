@@ -489,6 +489,44 @@ test('未发送的分段可清理，不能跨会话提交，限制账号不能�
   assert.equal(record.room.convs[0].messages.length, 0)
 })
 
+test('断线清理只移除本人过期且未提交的 PDF，未过期、已发布及他人的文件不受影响', async () => {
+  const { talent, company, cid, uploads } = await exchangeRoom()
+  const content = Buffer.from('%PDF-1.4\n模拟未完成文件\n%%EOF')
+  const start = async () => {
+    const ref = (await talent('startPdf', { cid, name: '模拟.pdf', bytes: content.length })).value.ref
+    await talent('uploadPdfPart', { cid, ref, index: 0, content: content.toString('base64') })
+    return { cid, ref }
+  }
+  const unfinished = await start()
+  assert.equal((await talent('cleanExpiredPdf', unfinished)).value.finished, false)
+  const sent = await start()
+  const result = await talent('finishPdf', sent)
+  const msgId = result.view.convs[0].messages.at(-1).id
+  uploads.get(unfinished.ref).created -= 1900000
+  await company('cleanExpiredPdf', unfinished)
+  await talent('cleanExpiredPdf', { ...unfinished, cid: 'wrong' })
+  assert.equal(uploads.size, 4)
+  assert.ok((await talent('cleanExpiredPdf', unfinished)).value.finished)
+  assert.ok((await talent('cleanExpiredPdf', sent)).value.finished)
+  assert.equal(uploads.size, 2)
+  assert.equal((await company('getAttachment', { cid, msgId, index: 0 })).value.content, content.toString('base64'))
+})
+
+test('容量按 UTF-8 字节预警，超限写入保留原状态', async () => {
+  const { record, talent, cid } = await exchangeRoom()
+  const size = () => Buffer.byteLength(JSON.stringify(record.room))
+  record.room.filler = '字'.repeat(80000)
+  assert.equal((await talent('sync')).view.me.capacity, 'warning')
+  record.room.filler += '字'.repeat(15000)
+  assert.equal((await talent('sync')).view.me.capacity, 'critical')
+  record.room.filler += 'a'.repeat(299999 - size())
+  const before = structuredClone(record.room)
+  const rejected = await talent('send', { cid, text: '超过容量不应保留' })
+  assert.match(rejected.error, /已满/)
+  assert.deepEqual(record.room, before)
+  assert.equal((await talent('sync')).view.me.capacity, 'critical')
+})
+
 test('企业公开选址独立于附近定位，仅企业本人可选址、公开和撤下', async () => {
   const { company, talent, record } = await exchangeRoom()
   const form = { name: '测试包装厂', city: '南昌', industry: 'print', verified: true }
@@ -935,6 +973,93 @@ test('线下面谈不强制定位，更新简历不丢上门、毕业年份、�
   assert.ok((await maker('updateResume', { ...basic, honors: '奖'.repeat(601) })).error)
   assert.equal((await maker('updateResume', { ...basic, honors: '' })).view.providers[0].honors, '')
   assert.equal((await maker('updateResume', { ...basic, degree: '' })).view.providers[0].degree, '')
+})
+
+test('新版登记真实协议版本与服务端时间，旧账号不代签，重新确认只作用于自己', async () => {
+  const { device } = mockCloud()
+  const { PRIVACY_VERSION: policy } = require('../aimatch/config/constants')
+  const member = device('consent-test')
+  const registration = { role: 'provider', name: '试用档案', direction: '设计', accepted: true }
+  assert.match((await member('register', { ...registration, policy: 'unknown' })).error, /协议已更新/)
+  const joined = (await member('register', { ...registration, policy, at: 1 })).view
+  assert.equal(joined.me.consent.version, policy)
+  assert.ok(joined.me.consent.at > 1)
+  const legacy = device('mock-A')
+  const previous = (await legacy('sync')).view
+  assert.equal(previous.me.consent, null)
+  const input = { owner: previous.me.id, confirm: true, revision: previous.revision, policy }
+  assert.ok((await member('acceptPolicy', input)).error)
+  assert.ok((await legacy('acceptPolicy', { ...input, policy: 'wrong' })).error)
+  assert.equal((await legacy('acceptPolicy', input)).view.me.consent.version, policy)
+  assert.equal((await device('mock-B')('sync')).view.me.consent, null)
+  assert.equal((await member('sync')).view.me.consent.at, joined.me.consent.at)
+})
+
+test('注销仅限本人无关联普通账号，必须二次确认，清除档案、联系方式、头像和账号映射', async () => {
+  const { device, uploads, record } = mockCloud()
+  const person = device('empty-profile')
+  const registration = { role: 'provider', name: '待退出测试者', direction: '设计', accepted: true }
+  const joined = (await person('register', registration)).view
+  const image = fs.readFileSync(path.join(__dirname, '../aimatch/assets/tab-me.png')).toString('base64')
+  await person('setAvatar', { image })
+  const view = (await person('setContact', { key: 'wechat', value: 'sample_test' })).view
+  const input = { owner: view.me.id, revision: view.revision, confirm: true, phrase: '确认注销' }
+  assert.equal(view.me.closeReason, '')
+  assert.equal(uploads.size, 1)
+  for (const patch of [{ owner: 'other' }, { revision: joined.revision }, { confirm: false }, { phrase: '' }]) {
+    assert.ok((await person('closeAccount', { ...input, ...patch })).error)
+  }
+  assert.equal(uploads.size, 1)
+  const result = await person('closeAccount', input)
+  assert.equal(result.value.closed, true)
+  assert.equal(result.registrationRequired, true)
+  assert.equal(uploads.size, 0)
+  assert.ok(!JSON.stringify(record.room).includes(view.me.id))
+  assert.ok(!JSON.stringify(record.room).includes('sample_test'))
+  assert.ok((await person('sync')).registrationRequired)
+  assert.notEqual((await person('register', registration)).view.me.id, view.me.id)
+})
+
+test('固定或有业务的账号不得直接注销，隐私申请与举报隔离，重复操作和越权失败', async () => {
+  const { company, talent, outsider, cid } = await exchangeRoom()
+  await talent('send', { cid, text: '需保留的会话' })
+  for (const member of [company, talent]) {
+    const current = (await member('sync')).view
+    const input = { owner: current.me.id, revision: current.revision, confirm: true, phrase: '确认注销' }
+    assert.ok(current.me.closeReason)
+    assert.ok((await member('closeAccount', input)).error)
+    assert.ok((await outsider('requestExit', { ...input, reason: '删除个人资料' })).error)
+    const apply = await member('requestExit', { ...input, reason: '退出内测并注销' })
+    assert.equal(apply.view.me.reports.length, 1)
+    assert.equal(apply.view.me.reports[0].privacy, true)
+    assert.equal(apply.view.convs[0].messages.at(-1).text, '需保留的会话')
+    assert.match((await member('requestExit', { ...input, revision: apply.view.revision, reason: '更正资料' })).error, /已有申请/)
+  }
+  assert.equal((await outsider('sync')).view.me.reports.length, 0)
+})
+
+test('一键清除私密资料撤销已有交换、简历授权及坐标，保留对方资料和项目', async () => {
+  const { company, talent, cid, save, record } = await exchangeRoom()
+  const key = 'wechat'
+  const version = await save(talent, key, 'fiction_maker')
+  const peer = await save(company, key, 'fiction_peer')
+  const sent = await talent('requestContact', { cid, key, version })
+  const msgId = sent.view.convs[0].messages.at(-1).id
+  const accepted = await company('respondContact', { cid, key, msgId, decision: 'accept', version: peer })
+  assert.ok(accepted.view)
+  await talent('resumePrivacy', { restricted: true })
+  await talent('shareResume', { cid, allow: true })
+  const state = (await talent('setLocation', { city: '南昌', visible: true, travelKm: 30, onsite: true, location: { latitude: 28, longitude: 116 } })).view
+  const input = { owner: state.me.id, revision: state.revision, confirm: true }
+  assert.ok((await company('clearPrivate', input)).error)
+  const cleared = (await talent('clearPrivate', input)).view
+  assert.equal(cleared.me.resumeGrants.length, 0)
+  assert.equal(cleared.providers[0].location, null)
+  assert.ok(!record.room.privateContacts[input.owner])
+  assert.ok((await company('revealContact', { key, cid, msgId })).error)
+  assert.ok((await company('sync')).view.me.contactSummary.wechat)
+  assert.equal(cleared.convs.length, 1)
+  assert.ok((await talent('clearPrivate', input)).error)
 })
 
 test('头像只由当前账号上传、更新和移除，资料和列表读回一致', async () => {

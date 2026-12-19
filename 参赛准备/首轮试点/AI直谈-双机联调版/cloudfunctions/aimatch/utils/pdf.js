@@ -1,6 +1,7 @@
 const crypto = require('crypto')
 const media = require('./attachment.js')
 const accounts = require('./accounts.js')
+const uploadLifetime = 30 * 60 * 1000
 
 function doc (database, ref) {
   return database.collection('aimatch_rooms').doc(ref)
@@ -23,20 +24,31 @@ async function pending (transaction, account, data) {
 }
 
 async function transfer (transaction, state, account, action, data) {
-  if (action !== 'cancelPdf') checkSender(state, account, data.cid)
+  const cleanup = action === 'cleanExpiredPdf'
+  if (!cleanup && action !== 'cancelPdf') checkSender(state, account, data.cid)
   if (action === 'startPdf') {
     const info = media.pdfInfo(data.name, data.bytes)
     const ref = 'att_' + crypto.randomBytes(12).toString('hex')
     await doc(transaction, ref).set({ data: { ...info, owner: account.id, cid: data.cid, next: 0, created: Date.now() } })
     return { ref }
   }
+  if (cleanup) {
+    if (!/^att_[a-f0-9]{24}$/.test(data.ref || '') || typeof data.cid !== 'string') throw new Error('文件标识不可用')
+    const { data: current } = await doc(transaction, data.ref).get()
+    if (!current || current.msgId || current.owner !== account.id || current.cid !== data.cid) return { finished: true }
+    if (!Number.isSafeInteger(current.created) || Date.now() - current.created <= uploadLifetime) return { finished: false }
+  }
   const file = await pending(transaction, account, data)
-  if (action === 'cancelPdf') {
+  if (cleanup || action === 'cancelPdf') {
+    if (!Number.isInteger(file.next) || file.next < 0 || file.next > media.pdfInfo(file.name, file.bytes).parts ||
+      state.convs.some(thread => thread.messages.some(message => message.kind === 'attachment' && message.payload?.ref === data.ref))) {
+      throw new Error('文件状态异常，请管理员核对')
+    }
     for (let index = 0; index < file.next; index++) await doc(transaction, partId(data.ref, index)).remove()
     await doc(transaction, data.ref).remove()
-    return { cancelled: true }
+    return cleanup ? { finished: true } : { cancelled: true }
   }
-  if (Date.now() - file.created > 1800000) throw new Error('传输超时，请重选文件')
+  if (Date.now() - file.created > uploadLifetime) throw new Error('传输超时，请重选文件')
   if (action === 'finishPdf') {
     if (file.next !== file.parts) throw new Error('文件尚未传输完成')
     return { cid: file.cid, name: file.name, bytes: file.bytes, type: 'file', ref: data.ref, segmented: true }

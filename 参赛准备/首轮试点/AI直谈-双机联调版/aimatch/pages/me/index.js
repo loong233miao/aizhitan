@@ -23,6 +23,10 @@ Page(live({
 
   onShow () {
     const me = store.getMe()
+    if (store.online && !this.cleaning) {
+      this.cleaning = true
+      require('../../utils/chat-media.js').retryCleanup().finally(() => { this.cleaning = false })
+    }
     const isClient = me.role !== 'provider'
     const profile = isClient ? store.getCompany(me.company_id) : store.getProvider(me.provider_id)
     this.setData({

@@ -315,7 +315,7 @@ function stats () {
 }
 
 module.exports = {
-  init: backend.init, online: backend.online, sync: backend.sync, execute: backend.execute,
+  init: backend.init, online: backend.online, sync: backend.sync, execute: backend.execute, revision: () => read().revision,
   getMe, getNeeds, getNeed, myNeeds, toggleNeed, getCompany, getCompanies, getProviders,
   getProvider, getCase, getCasesByProvider, favNeeds, getConvs, getConv, totalUnread, stats
 }

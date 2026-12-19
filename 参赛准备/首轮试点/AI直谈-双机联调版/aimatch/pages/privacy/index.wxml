@@ -12,10 +12,21 @@
       <view class="setting" bindtap="clearWorkspace">聊天草稿、置顶与跟进备注<text>清除 ›</text></view>
       <view class="explain">这些信息仅保存在本机当前身份下，不同步给对方。请勿在草稿和备注中存放敏感资料。</view>
       <view class="setting" bindtap="onPermissions">微信权限<text>去设置 ›</text></view>
+      <view class="setting" data-action="clearPrivate" bindtap="onManage" aria-role="button">清除私密资料<text>{{online ? '核对清除范围' : '本机演示'}} ›</text></view>
+    </view>
+    <view class="heading" wx:if="{{online}}">账号与资料</view>
+    <view class="section" wx:if="{{online}}">
+      <view class="setting">当前账号<text>{{accountName}}</text></view>
+      <view class="explain">{{receipt ? '最近确认：' + receipt : '暂无带版本的协议确认记录。请阅读下方说明后确认。'}}</view>
+      <view class="setting" wx:if="{{!pending}}" bindtap="requestHelp" aria-role="button">更正、删除或退出申请<text>选择事项 ›</text></view>
+      <view class="explain" wx:for="{{requests}}" wx:key="id">{{item.category}} · {{item.status === 'pending' ? '已提交' : item.status === 'handling' ? '核实中' : item.status === 'resolved' ? '平台已回复' : '未采纳'}}{{item.note ? '：' + item.note : ''}}</view>
+      <view class="setting danger" wx:if="{{!closeReason}}" data-action="closeAccount" bindtap="onManage" aria-role="button">注销测试账号<text>核对条件 ›</text></view>
+      <view class="explain" wx:else>{{closeReason}}。请使用资料申请或联系邀请人。</view>
+      <view class="explain">申请和回复不等于已删除。内测期间请同时通过原邀请渠道联系负责人。{{busy ? '正在处理，请勿重复提交。' : ''}}</view>
     </view>
   </block>
   <view class="heading">试用协议与隐私说明</view>
-  <view class="version">AI直谈内测试用版　2026 年 12 月 19 日</view>
+  <view class="version">AI直谈内测试用版　{{policy}}</view>
   <view class="section terms">
     <view class="topic">试用范围</view>
     仅限受邀测试者使用虚构资料和有权使用的素材。不得上传身份证原件、商业秘密或他人隐私，不得冒用身份、骚扰或发布违法内容。合作约定和交付记录供双方核对，不提供电子签章、履约担保或代收款。可在需求或聊天中举报，也可从「项目进度 → 查看记录」发起履约申诉。提交申诉会向平台提供关联需求、对方账号、争议说明和核对过的进度摘要，不附聊天、条款正文、评分、文件或外链。回复仅申诉人可见。
@@ -28,7 +39,8 @@
     <view class="topic">可选云服务</view>
     选择云端整理并确认后，需求描述会发送至腾讯云混元。开通语音识别后，主动选择转文字会将对应语音提交腾讯云识别。也可选择本机整理或直接听语音。
     <view class="topic">保存与退出</view>
-    本机演示数据和草稿保存在当前设备。认证材料仅供授权审核，审核结束或撤回时删除。撤销需求不等于删除历史记录。内测尚未开放自助销号；如需更正、删除云端记录或退出，请通过原邀请渠道联系邀请你参加内测的项目成员。不要在公开区域提交个人证件。
+    本机演示数据和草稿保存在当前设备。认证材料仅供授权审核，审核结束或撤回时删除。撤销需求不等于删除历史记录。符合条件且无关联业务记录的普通测试账号可自行注销。涉及会话、项目、审核、安全记录或联调身份的账号需提交申请，联系邀请人核对保留范围，不会自动删除对方持有的记录。不要在公开区域提交个人证件。
+    <view class="official" wx:if="{{signedIn && online && !confirmed}}" data-action="acceptPolicy" bindtap="onManage" aria-role="button">我已阅读，确认当前版本 ›</view>
     <view class="official" bindtap="onOfficial">查看微信小程序隐私保护指引 ›</view>
   </view>
 </view>

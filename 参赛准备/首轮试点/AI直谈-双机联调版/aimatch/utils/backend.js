@@ -120,9 +120,11 @@ async function remote (action, data) {
   if (result.registrationRequired) {
     view = { registrationRequired: true, revision: 0 }
     nearbyOrigin = null
+    if (action === 'closeAccount' && result.value?.closed) return result.value
     if (action !== 'sync') throw new Error('请先完成注册')
     return
   }
+  if (action === 'clearPrivate') nearbyOrigin = null
   if (result.view) view = displayView(result.view)
   if (!view) throw new Error('请重新进入小程序')
   return result.value || { ok: true }

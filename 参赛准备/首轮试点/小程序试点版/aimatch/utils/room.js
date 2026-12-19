@@ -170,6 +170,7 @@ function snapshot (room, role, currentLocation) {
   me.restricted = (room.restrictedUsers || []).includes(owner)
   me.reports = (room.reports || []).filter(item => item.reporter === owner).map(item => ({
     id: item.id, title: item.title, category: item.category, status: item.status, note: item.note || '',
+    ...(item.kind === 'privacy' ? { privacy: true, createdAt: item.createdAt } : {}),
     ...(item.trialId ? { trialId: item.trialId, cid: item.target, evidence: item.evidence, detail: item.detail } : {})
   }))
   const contacts = (room.privateContacts && room.privateContacts[owner]) || {}
@@ -276,7 +277,7 @@ function apply (room, role, action, input, now = Date.now()) {
   const id = String(room.revision + 1) + '_' + now
   const actor = client ? company.id : profile.id
   if ((room.restrictedUsers || []).includes(actor)) {
-    const safe = ['markRead', 'report', 'withdrawVerification', 'toggleFav', 'toggleTalent', 'blockPeer', 'recallText'].includes(action) ||
+    const safe = ['markRead', 'report', 'withdrawVerification', 'toggleFav', 'toggleTalent', 'blockPeer', 'recallText', 'clearPrivate'].includes(action) ||
       (action === 'resumePrivacy' && input.restricted === true) ||
       (action === 'respondContact' && ['cancel', 'revoke', 'decline'].includes(input.decision)) ||
       (action === 'setNeedStatus' && input.status === 'closed') || (action === 'shareResume' && input.allow === false) ||
@@ -327,6 +328,21 @@ function apply (room, role, action, input, now = Date.now()) {
   }
   if (['applyVerification', 'withdrawVerification', 'reviewVerification'].includes(action)) {
     return trust.change(room, client ? company : profile, role, action, input, id, now)
+  }
+  if (action === 'clearPrivate') {
+    check(input.confirm === true && input.owner === actor && input.revision === room.revision, '身份或数据已变化，请刷新后重新确认')
+    const owner = client ? company : profile
+    if (room.privateContacts) delete room.privateContacts[actor]
+    for (const key of ['phone', 'wechat']) expireExchanges(room, actor, key, client)
+    Object.assign(owner, { avatar: '', location: null, locationVisible: false, meetingConfigured: true })
+    if (client) {
+      delete company.publicSite
+      company.onsiteMeeting = false
+    } else {
+      Object.assign(profile, { resumePrivate: true, resumeGrants: [], visible: false, travelKm: 0,
+        provisions: (profile.provisions || []).filter(value => value !== 'onsite') })
+    }
+    return { cleared: true }
   }
   if (action === 'setContact') {
     const owner = client ? company.id : profile.id
