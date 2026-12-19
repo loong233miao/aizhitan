@@ -113,21 +113,31 @@ function rollbackCheck (env) {
   return { sql, prefix, actions: logs.map(log => log.action) }
 }
 
+function readiness (view) {
+  const candidates = view.needs.filter(row => row.category === 'small' && (row.title.startsWith('【B2测试】') ||
+    /^(?:【B2测试】|\[B2测试\]|B2测试)\s*网页制作联调$/i.test(row.title.normalize('NFKC').trim())))
+  if (!candidates.length) return '没找到 B2 小型测试需求，请先在「需求管理」核对标题和草稿，不要重复发布。'
+  if (candidates.length > 1) return '找到多条同类测试需求，请在只读后台按记录 ID 核对，不要重复提交。'
+  if (!view.deskReady) return '已有测试需求，但审核协议未就绪。请核对云函数版本，不要重发。'
+  const [need] = candidates
+  if (need.status !== 'open') return '已找到测试需求，当前不在招。请核对撤销或下架状态，不要重复发布。'
+  const summary = need.title.startsWith('【B2测试】')
+    ? `找到一条在招的 B2 小型需求，记录 ID：${need.id}。请在只读后台核对后再备份。`
+    : '发现标题写法不同的在招测试需求。仅供只读核对，不能直接下架或恢复；核对后可测举报，无需重发。'
+  const reports = view.reports.filter(row => row.kind === 'need' && row.needId === need.id)
+  if (!reports.length) return summary + '\n尚未收到该需求的举报，请用求职者身份在详情底部选择「举报这条需求 → 其他问题」。'
+  if (reports.length !== 1 || !reports[0].detail.startsWith('【B2测试】')) {
+    return summary + '\n已有关联举报，请在只读后台核对记录和测试标记，勿重复提交。'
+  }
+  return summary + '\n已收到一条带测试标记的需求举报，请在只读后台核对举报状态，勿重复提交。'
+}
+
 async function status () {
   const env = require('../AI直谈-双机联调版/aimatch/config/cloud.js').env
   const view = await cliReader(env).read()
   console.log(`测试云 · 只读检查 v${view.revision} · 新版审核协议${view.deskReady ? '已就绪' : '未就绪'}`)
   console.log(`联调档案 ${view.pilot.profiles}，需求 ${view.pilot.needs}，有消息会话 ${view.pilot.chats}。只核对统计，不输出聊天或用户资料。`)
-  const matches = view.needs.filter(row => row.title.startsWith('【B2测试】') && row.category === 'small' && row.status === 'open')
-  if (matches.length === 1 && view.deskReady) {
-    console.log(`找到一条在招的 B2 小型需求，记录 ID：${matches[0].id}。请在只读后台核对后再备份。`)
-  } else if (matches.length > 1) {
-    console.log('找到多条同类测试需求，请在只读后台按记录 ID 核对，不要重复提交。')
-  } else if (!matches.length) {
-    console.log('未找到在招的 B2 小型测试需求。请先核对需求管理，再按说明用双机联调版提交一次。')
-  } else {
-    console.log('已有测试需求，但审核协议未就绪。请核对云函数版本，不要重发。')
-  }
+  console.log(readiness(view))
   console.log('本次未写入，未验证备份、操作员、SDK 授权或企业申请开关。')
 }
 
@@ -168,4 +178,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { rollbackCheck }
+module.exports = { rollbackCheck, readiness }

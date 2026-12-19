@@ -269,6 +269,37 @@ test('B2 隔离演练仅使用随机命名的虚构记录，事务中强制回�
   assert.notEqual(rollbackCheck('aizhitan-test-fixture').prefix, prefix)
 })
 
+test('B2 只读检查识别测试标题的常见输入差异，核对同一需求的举报，不放开写入', async () => {
+  const { readiness } = require('./check-b2.js')
+  const { room, needId } = fixture()
+  room.deskVersion = 2
+  const need = room.needs[0]
+  need.category = 'small'
+  for (const title of ['Ｂ２测试　网页制作联调', '[B2测试]网页制作联调', 'b2测试 网页制作联调']) {
+    need.title = title
+    assert.match(readiness(project(room)), /仅供只读核对.*无需重发/)
+  }
+  const scope = writeScope({ AIMATCH_TARGET: needId, AIMATCH_BACKUP_REVISION: String(room.revision) })
+  const database = { collection: () => ({ doc: () => ({ get: async () => ({ data: { room } }) }) }) }
+  await assert.rejects(cloudSource(database, agent, scope).read(), /标题/)
+  const view = project(room)
+  view.reports = [{ kind: 'need', needId: 'other', detail: '【B2测试】其他需求' }, { kind: 'chat', needId, detail: '【B2测试】会话' }]
+  assert.match(readiness(view), /尚未收到/)
+  view.reports.push({ kind: 'need', needId, detail: '非测试说明' })
+  assert.match(readiness(view), /已有关联举报/)
+  view.reports.at(-1).detail = '【B2测试】不展示具体说明'
+  assert.match(readiness(view), /已收到一条/)
+  assert.doesNotMatch(readiness(view), /不展示具体说明/)
+  view.needs[0].title = 'b2测试 网页制作联调之外的需求'
+  assert.match(readiness(view), /没找到/)
+  view.needs[0].title = '【B2测试】网页制作联调'
+  assert.ok(readiness(view).includes(needId))
+  view.needs[0].status = 'closed'
+  assert.match(readiness(view), /不在招/)
+  view.needs.push({ ...view.needs[0], id: 'other', status: 'open' })
+  assert.match(readiness(view), /多条/)
+})
+
 test('B2 单条授权要求备份版本和指定记录，不允许固定档案、多个编号或简称', () => {
   const config = { AIMATCH_TARGET: 'n33_1800000000000', AIMATCH_BACKUP_REVISION: '33' }
   assert.deepEqual(writeScope(config), { target: config.AIMATCH_TARGET, revision: 33 })
