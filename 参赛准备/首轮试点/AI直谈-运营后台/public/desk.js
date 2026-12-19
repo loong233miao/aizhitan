@@ -132,7 +132,7 @@ function render () {
   element('nav').innerHTML = `<small>工作台</small>${nav('home')}${nav('users')}${nav('needs')}<small>审核与安全</small>${nav('reviews')}${nav('reports')}${nav('audit')}`
   element('title').textContent = names[page]
   document.title = `${names[page]} · AI直谈运营后台`
-  element('mode').textContent = demo ? '本机演示 · 模拟数据' : '测试云 · ' + (data.writable ? (data.target ? '单条可写' : '可写入') : '只读')
+  element('mode').textContent = demo ? '本机演示 · 模拟数据' : data.operator === '多人内测观察员' && !data.writable ? '多人内测 · 只读' : '测试云 · ' + (data.writable ? (data.target ? '单条可写' : '可写入') : '只读')
   element('mode').className = demo ? 'sample' : 'cloud'
   if (!demo && !data.deskReady) {
     element('alert').textContent = '当前数据未标记新版审核协议，仅供查看。只读核对无需新增或修改记录。'

@@ -70,9 +70,10 @@ function pgDocuments (data, env) {
   return page.cursor.firstBatch
 }
 
-function cliReader (env, run = query) {
+function cliReader (env, run = query, beta = false) {
   if (typeof env !== 'string' || !/^aizhitan-test-[a-z0-9]+$/.test(env)) throw new OperationError('请先核对双机联调版的测试环境 ID')
-  const find = { find: 'aimatch_rooms', filter: { _id: 'pilot_v1' }, projection, limit: 1 }
+  const find = { find: 'aimatch_rooms', filter: { _id: beta ? 'beta_v1' : 'pilot_v1' },
+    projection: beta ? { ...projection, schema: 1 } : projection, limit: 1 }
   const findJson = JSON.stringify(find)
   const command = JSON.stringify([{ TableName: find.find, CommandType: 'QUERY', Command: findJson }])
   const sql = `SELECT pgdoc_core.bson_to_json_string(cursorpage)::text AS result FROM pgdoc.find_cursor_first_page((SELECT DISTINCT database_name FROM pgdoc_catalog.collections WHERE collection_name = 'aimatch_rooms'), pgdoc_core.bson_json_to_bson('${findJson}'))`
@@ -107,6 +108,11 @@ function cliReader (env, run = query) {
       const response = JSON.parse(page.stdout, numberValue)
       const results = response?.data?.results
       const documents = page.postgres ? pgDocuments(response.data, env) : Array.isArray(results) && results.length === 1 && results[0]
+      if (beta) {
+        if (response.error || !Array.isArray(documents) || documents.length > 1) throw new OperationError('多人内测记录读取失败，不切换到双机版。')
+        if (!documents.length) return project({ revision: 0, companies: [], providers: [], needs: [], convs: [], accounts: {} })
+        if (documents[0].schema !== 'aizhitan-beta-v1') throw new OperationError('多人内测数据版本不匹配，未切换到其他版本。')
+      }
       if (response.error || !Array.isArray(documents) || documents.length !== 1) {
         throw new OperationError('未取得唯一的试点数据，请核对测试环境、集合和 pilot_v1。')
       }
@@ -117,7 +123,7 @@ function cliReader (env, run = query) {
     }
   }
   async function deny () { throw new OperationError('当前工作台只读') }
-  return { mode: 'test', actor: { name: '联调观察员', writable: false }, read, inspect: deny, write: deny }
+  return { mode: 'test', actor: { name: beta ? '多人内测观察员' : '联调观察员', writable: false }, read, inspect: deny, write: deny }
 }
 
 module.exports = { cliReader, login }
