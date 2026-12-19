@@ -48,6 +48,7 @@ function collectProjects (threads, isClient) {
       const text = message.text || ''
       const separator = text.indexOf('：')
       row.history.push({ id: message.id, state: payload.phase, label: event, round: payload.round || 0,
+        fileCount: payload.delivery?.ids?.length || 0, hasPreview: !!payload.delivery?.url,
         note: separator < 0 ? text : text.slice(separator + 1), time: stamp(message.ts) })
       row.updated = message.ts || row.updated
     }

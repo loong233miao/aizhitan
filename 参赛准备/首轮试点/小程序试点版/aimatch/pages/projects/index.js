@@ -42,7 +42,15 @@ Page(live({
 
   openCard (event) {
     const row = this.data.list.find(item => item.key === event.currentTarget.dataset.key)
-    if (row) wx.navigateTo({ url: '/pages/chat/index?cid=' + encodeURIComponent(row.cid) + '&trialId=' + row.id })
+    if (!row) return
+    const delivery = event.currentTarget.dataset.delivery
+    let suffix = ''
+    if (delivery !== undefined) {
+      const entry = this.data.history.find(item => item.id === Number(delivery) && (item.fileCount || item.hasPreview))
+      if (row.key !== this.data.expanded || !entry) return
+      suffix = '&deliveryId=' + entry.id
+    }
+    wx.navigateTo({ url: '/pages/chat/index?cid=' + encodeURIComponent(row.cid) + '&trialId=' + row.id + suffix })
   },
 
   openMessages () {

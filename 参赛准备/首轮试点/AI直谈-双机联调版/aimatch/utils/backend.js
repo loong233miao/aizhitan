@@ -107,6 +107,7 @@ async function remote (action, data) {
     reviewer: !!(view && view.me && view.me.reviewer), reviewEnabled: !!(view && view.me && view.me.reviewEnabled),
     viewer: view && view.me ? view.me.id : '', origin: nearbyOrigin } })
   const result = response.result
+  if (action === 'deliverResult' && result?.error === '操作无效') throw new Error('交付未提交，请先更新 aimatch 云函数')
   if (!result || result.error) {
     throw new Error((result && result.error) || '请检查云函数部署')
   }

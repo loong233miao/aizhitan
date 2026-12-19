@@ -27,6 +27,7 @@
       <view class="event" wx:for="{{history}}" wx:for-item="entry" wx:key="id">
         <view class="line"><text>{{entry.round ? '第 ' + entry.round + ' 版 · ' : ''}}{{entry.label}}</text><text class="time">{{entry.time}}</text></view>
         <view class="detail">{{entry.note}}</view>
+        <view wx:if="{{entry.fileCount || entry.hasPreview}}" class="link" bindtap="openCard" data-key="{{item.key}}" data-delivery="{{entry.id}}" aria-role="button">查看本版成果{{entry.fileCount ? ' · ' + entry.fileCount + ' 份附件' : ''}}{{entry.hasPreview ? ' · 网页链接' : ''}} ›</view>
       </view>
       <view class="caption" wx:if="{{!history.length}}">{{item.state === 'legacy' ? '旧邀约没有版本记录，请回到会话核对。' : '暂无交付记录'}}</view>
     </view>

@@ -1,7 +1,7 @@
 const live = require('../../utils/live.js')
 const store = require('../../utils/store.js')
 const media = require('../../utils/chat-media.js')
-const { formatSize } = require('../../utils/attachment.js')
+const { formatSize, previewUrl } = require('../../utils/attachment.js')
 const emojiGroups = [
   { label: '常用', items: Array.from('😊😄😁😂😉😍🥳🤩👍👏🤝👌🙏💪🙌👋✅🎉🌹💯🚀💡📌📎') },
   { label: '心情', items: Array.from('😀😆😅🤣🙂😌😎🤗🤔🧐😮😲😳😇🥺😢😭😓😴😬🙃😋😜🤭') },
@@ -27,6 +27,33 @@ function contactCard (message) {
 function confirmContact (title, content, confirmText) {
   return new Promise(resolve => wx.showModal({ title, content, confirmText, confirmColor: '#008780',
     success: result => resolve(result.confirm), fail: () => resolve(false) }))
+}
+
+function fileLabel (message) {
+  return { id: message.id, name: message.media.name, size: message.media.size, time: message.timeText }
+}
+
+function deliveryChoices (messages, trialId, selected) {
+  return messages.filter(item => item.id > trialId && item.mine && item.kind === 'attachment' && ['image', 'file'].includes(item.media.type))
+    .reverse().map(item => ({ ...fileLabel(item), selected: selected.includes(item.id) }))
+}
+
+function addDeliveries (messages, source) {
+  const byId = new Map(messages.map(item => [item.id, item]))
+  for (const message of source) {
+    const data = message.payload
+    if (message.kind !== 'text' || data?.phase !== 'submitted') continue
+    const card = byId.get(data.trialId)
+    if (!card?.trial) continue
+    const item = byId.get(message.id)
+    item.trialId = card.id
+    if (!data.delivery || !Array.isArray(data.delivery.ids)) continue
+    const files = data.delivery.ids.map(id => byId.get(id)).filter(file => file?.kind === 'attachment' &&
+      file.id > card.id && file.id < message.id && file.mine === message.mine && ['image', 'file'].includes(file.media.type)).map(fileLabel)
+    const url = typeof data.delivery.url === 'string' ? data.delivery.url : ''
+    item.delivery = { files, url, host: url.split(/[/?#]/)[2] || '', round: data.round, id: message.id }
+    if (card.trial.round === data.round) card.latestDelivery = item.delivery
+  }
 }
 
 const prompts = {
@@ -60,6 +87,7 @@ Page(live({
     progress: null,
     step: '',
     stepNote: '',
+    choices: [], selectedFiles: [], previewLink: '', stepDelivery: null,
     stars: 0,
     starOptions: [1, 2, 3, 4, 5],
     saving: false,
@@ -74,6 +102,7 @@ Page(live({
   onLoad (q) {
     this.cid = q.cid
     this.focusTrial = Number(q.trialId) || 0
+    this.focusDelivery = q.deliveryId === undefined ? 0 : Number(q.deliveryId) || -1
   },
 
   onShow () {
@@ -91,7 +120,14 @@ Page(live({
 
     const me = store.getMe()
     const target = this.focusTrial && conv.messages.find(message => message.id === this.focusTrial && message.kind === 'trial')
-    const received = (conv.messages || []).filter(message => !message.mine && (!target || message.id <= target.id))
+    const deliveryTarget = target && this.focusDelivery && conv.messages.find(message => message.id === this.focusDelivery &&
+      message.kind === 'text' && message.payload?.phase === 'submitted' && message.payload.trialId === target.id && message.payload.delivery)
+    if (this.focusDelivery && !deliveryTarget) {
+      this.setData({ conv: null, deliveryMissing: true })
+      return
+    }
+    const readLimit = deliveryTarget || target
+    const received = (conv.messages || []).filter(message => !message.mine && (!readLimit || message.id <= readLimit.id))
     const throughId = received.reduce((latest, message) => {
       return Math.max(latest, Number(message.id) || 0)
     }, 0)
@@ -130,6 +166,7 @@ Page(live({
       canAnswer: m.kind === 'trial' && !m.mine && m.trial && m.trial.status === 'pending'
     }))
 
+    addDeliveries(msgs, conv.messages)
     wx.setNavigationBarTitle({ title: conv.counterpart.name })
 
     const selected = this.focusTrial && msgs.find(item => item.id === this.focusTrial && item.trial)
@@ -152,13 +189,17 @@ Page(live({
       canInvite: me.role === 'client' && !busy,
       progress: progress || null,
       focused: !!selected,
+      deliveryMissing: false,
+      focusedRound: deliveryTarget ? deliveryTarget.payload.round : 0,
       conv,
       preview: C.previewFor(conv.need),
       msgs,
       role: me.role,
       quick: me.role === 'client' ? ['做过类似项目吗？', '多久能交付？', '方便报个价吗？'] : ['可以聊聊具体需求吗？', '有交付期限吗？', '方便确认一下预算吗？'],
       firstTime: msgs.length ? msgs[0].timeText : '',
-      scrollTo: selected ? selected.domId : msgs.length ? msgs[msgs.length - 1].domId : ''
+      ...(this.data.sheetType === 'step' && this.data.step === 'deliver'
+        ? { choices: deliveryChoices(msgs, this.data.stepId, this.data.selectedFiles) } : {}),
+      scrollTo: deliveryTarget ? 'm' + deliveryTarget.id : selected ? selected.domId : msgs.length ? msgs[msgs.length - 1].domId : ''
     })
   },
 
@@ -213,8 +254,7 @@ Page(live({
     this.sending = false
     if (!result) return
     if (text === this.data.draft.trim()) this.setDraft('')
-    this.focusTrial = 0
-    this.refresh()
+    this.showLatest()
   },
 
   onQuick (e) {
@@ -366,17 +406,19 @@ Page(live({
   },
 
   closeSheet () {
-    if (this.data.saving) return
-    this.setData({ sheetType: '' })
+    if (this.data.saving || this.data.mediaBusy || this.picking) return
+    this.setData({ sheetType: '', choices: [], selectedFiles: [], previewLink: '', stepDelivery: null })
   },
 
   jumpTrial () {
+    this.focusDelivery = 0
     const card = this.data.progress
-    if (card) this.setData({ scrollTo: '' }, () => this.setData({ scrollTo: card.domId }))
+    if (card) this.setData({ scrollTo: '', focusedRound: 0 }, () => this.setData({ scrollTo: card.domId }))
   },
 
   showLatest () {
     this.focusTrial = 0
+    this.focusDelivery = 0
     this.refresh()
   },
 
@@ -385,6 +427,8 @@ Page(live({
     const card = this.data.msgs.find(item => item.id === Number(id) && item.trial)
     if (!card || !prompts[step] || this.data.saving) return
     this.setData({ sheetType: 'step', step, stepNote: '', stars: 0, stepId: card.id,
+      choices: step === 'deliver' ? deliveryChoices(this.data.msgs, card.id, []) : [], selectedFiles: [], previewLink: '',
+      stepDelivery: ['accept', 'revise'].includes(step) ? card.latestDelivery || null : null,
       stepVersion: card.trial.version, stepTitle: prompts[step][0], stepHint: prompts[step][1],
       stepCriteria: card.trial.criteria, stepSamples: card.trial.samples,
       stepRound: card.trial.round || 0, stepPrevious: card.trial.lastNote || '' })
@@ -394,13 +438,43 @@ Page(live({
     this.setData({ stepNote: event.detail.value })
   },
 
+  pickDeliveryFile (event) {
+    const { saving, sheetType, step, selectedFiles } = this.data
+    if (saving || sheetType !== 'step' || step !== 'deliver') return
+    if (selectedFiles.length >= 5) return wx.showToast({ title: '已选满，请先取消一份', icon: 'none' })
+    return this.onMedia(event)
+  },
+
+  toggleDeliveryFile (event) {
+    const id = Number(event.currentTarget.dataset.id)
+    const { choices, selectedFiles, saving } = this.data
+    if (saving || !choices.some(file => file.id === id)) return
+    const selected = selectedFiles.includes(id) ? selectedFiles.filter(value => value !== id) : selectedFiles.concat(id)
+    if (selected.length > 5) return wx.showToast({ title: '每版最多 5 份附件', icon: 'none' })
+    this.setData({ selectedFiles: selected, choices: choices.map(file => ({ ...file, selected: selected.includes(file.id) })) })
+  },
+
+  onPreviewLink (event) {
+    this.setData({ previewLink: event.detail.value })
+  },
+
+  async copyPreview (event) {
+    const id = Number(event.currentTarget.dataset.id)
+    const message = this.data.msgs.find(item => item.id === id && item.delivery)
+    if (!message?.delivery.url) return
+    const link = message.delivery.url
+    try { previewUrl(link) } catch { return wx.showToast({ title: '链接格式无效', icon: 'none' }) }
+    const confirmed = await confirmContact('复制外部预览链接？', '请核对域名，勿输入密码或验证码。复制后请在浏览器打开。\n\n' + link, '复制链接')
+    if (confirmed && !this.disposed) wx.setClipboardData({ data: link, fail: () => wx.showToast({ title: '复制失败', icon: 'none' }) })
+  },
+
   onStars (event) {
     this.setData({ stars: Number(event.currentTarget.dataset.value) })
   },
 
   async submitStep () {
     const { saving, step, stepId, stepVersion, stars, stepNote } = this.data
-    if (saving || this.data.sheetType !== 'step') return
+    if (saving || this.data.mediaBusy || this.picking || this.openingMedia || this.data.sheetType !== 'step') return
     const card = this.data.msgs.find(item => item.id === stepId && item.trial)
     if (!card || card.trial.version !== stepVersion) {
       wx.showToast({ title: '进度已变化，请重新打开', icon: 'none' })
@@ -410,11 +484,19 @@ Page(live({
       wx.showToast({ title: step === 'rate' ? '请填写星级和评价' : '请填写说明', icon: 'none' })
       return
     }
+    const input = { cid: this.cid, msgId: stepId, version: stepVersion, step, note: stepNote, stars }
+    if (step === 'deliver' && (this.data.selectedFiles.length || this.data.previewLink.trim())) {
+      try { input.url = previewUrl(this.data.previewLink) } catch (error) {
+        return wx.showToast({ title: error.message, icon: 'none' })
+      }
+      input.files = this.data.selectedFiles.map(id => ({ id, ref: this.data.msgs.find(item => item.id === id)?.media?.ref }))
+      if (input.files.some(file => !file.ref)) return wx.showToast({ title: '请重新选择附件', icon: 'none' })
+    }
     this.setData({ saving: true })
     try {
-      const result = await store.execute('milestone', { cid: this.cid, msgId: stepId, version: stepVersion, step, note: stepNote, stars })
+      const result = await store.execute(input.files ? 'deliverResult' : 'milestone', input)
       if (!result) return
-      this.setData({ sheetType: '' })
+      this.setData({ sheetType: '', choices: [], selectedFiles: [], previewLink: '', stepDelivery: null })
       this.refresh()
     } finally { this.setData({ saving: false }) }
   },

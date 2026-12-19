@@ -551,6 +551,7 @@ function apply (room, role, action, input, now = Date.now()) {
       push('text', input.accept ? '已接受' + invitation + '邀请' : '已婉拒本次' + (preview ? invitation : '试测') + '邀请')
       break
     }
+    case 'deliverResult':
     case 'milestone': {
       const card = thread.messages.find(message => message.id === input.msgId && message.kind === 'trial')
       check(card && card.payload.status === 'confirmed', '请先确认邀请')
@@ -558,6 +559,9 @@ function apply (room, role, action, input, now = Date.now()) {
       const step = Object.prototype.hasOwnProperty.call(steps, input.step) && steps[input.step]
       check(step && (step.role === role || step.role === 'either'), '当前身份不可执行此操作')
       check(job.version === input.version && step.from.includes(job.phase), '进度已变化，请刷新重试')
+      const withMaterials = action === 'deliverResult'
+      check(withMaterials ? input.step === 'deliver' : input.files === undefined && input.url === undefined, '请使用正确的交付入口')
+      const delivery = withMaterials ? media.delivery(thread, card, input) : null
       const note = text(input.note, 240, 1)
       const rating = input.step === 'rate'
       if (rating) check(Number.isInteger(input.stars) && input.stars >= 1 && input.stars <= 5, '请选择 1 至 5 星')
@@ -570,7 +574,7 @@ function apply (room, role, action, input, now = Date.now()) {
       const score = rating ? ' · ' + input.stars + ' 星' : ''
       const round = job.round ? ' · 第 ' + job.round + ' 版' : ''
       push('text', '【试做 #' + card.id + round + '】' + step.label + score + '：' + note,
-        { trialId: card.id, phase: job.phase, round: job.round, version: job.version })
+        { trialId: card.id, phase: job.phase, round: job.round, version: job.version, ...(delivery ? { delivery } : {}) })
       break
     }
     default: throw new Error('操作无效')

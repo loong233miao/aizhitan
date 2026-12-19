@@ -288,6 +288,20 @@
   background: #F2F3F5;
   color: var(--t2);
 }
+.material-bubble { width: 480rpx; max-width: 90%; margin: 0 16rpx; }
+.materials { background: #f0f8f7; border-radius: 16rpx; padding: 18rpx 20rpx 4rpx; margin: 12rpx 0; }
+.materials-title { font-size: 28rpx; font-weight: 600; color: #155750; padding-bottom: 12rpx; }
+.material-row, .material-choice { display: flex; align-items: center; gap: 16rpx; }
+.material-row { border-top: 1rpx solid #d5e8e5; min-height: 94rpx; color: #203d3d; }
+.material-choice, .material-info { flex: 1; min-width: 0; }
+.material-choice { padding: 8rpx 0 8rpx 12rpx; }
+.material-info { font-size: 28rpx; line-height: 1.4; word-break: break-all; padding: 12rpx 0; }
+.material-meta { color: #526a6d; font-size: 24rpx; line-height: 1.5; margin-top: 6rpx; }
+.material-action { flex: none; font-size: 26rpx; font-weight: 600; color: #006c64; padding: 24rpx 8rpx; }
+.material-check { flex: none; width: 40rpx; height: 40rpx; line-height: 36rpx; border: 2rpx solid #9fb6b5; border-radius: 12rpx; text-align: center; font-size: 28rpx; }
+.material-row--selected { background: var(--brand-weak); }
+.material-row--selected .material-check { background: var(--brand); color: white; border-color: var(--brand); }
+.sheet__body .exchange-row { margin-bottom: 20rpx; }
 
 /* 快捷短语 */
 .quick {

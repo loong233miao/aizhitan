@@ -462,6 +462,62 @@ test('收藏人才按企业隔离，详细简历授权仅覆盖指定企业且�
   assert.equal((await company('toggleTalent', { providerId })).value.saved, false)
 })
 
+test('版本交付只能引用本次试做中自己发的图片或 PDF，旧版材料不串版、不对外展示', async () => {
+  const { company, talent, outsider, cid, record } = await exchangeRoom()
+  const send = async (user, type, name, header) => {
+    const content = Buffer.concat([Buffer.from(header, 'hex'), Buffer.alloc(40)]).toString('base64')
+    const result = await user('sendAttachment', { cid, type, name, content, duration: 2 })
+    const message = result.view.convs[0].messages.at(-1)
+    return { id: message.id, ref: message.payload.ref }
+  }
+  const before = await send(talent, 'image', '旧图片.jpg', 'ffd8ff')
+  const trial = await company('trial', { cid, samples: '官网首屏', criteria: '核对两种屏幕宽度' })
+  const msgId = trial.view.convs[0].messages.at(-1).id
+  await talent('answer', { cid, msgId, accept: true })
+  const other = await send(company, 'file', '需求.pdf', '255044462d')
+  const voice = await send(talent, 'voice', '录音.mp3', 'fff360')
+  const image = await send(talent, 'image', '首屏.jpg', 'ffd8ff')
+  const pdf = await send(talent, 'file', '验收说明.pdf', '255044462d')
+  const url = 'https://preview.example.com/mobile/v1'
+  const deliver = { cid, msgId, version: 0, step: 'deliver', note: '首版', files: [image, pdf], url }
+  const revision = record.room.revision
+  for (const files of [[before], [other], [voice], [image, image], [{ ...image, ref: pdf.ref }], [null], Array(6).fill(image)]) {
+    assert.ok((await talent('deliverResult', { ...deliver, files })).error)
+  }
+  for (const link of ['http://example.com', 'https://user:pass@example.com', 'https://example.com\n.invalid', 'https://localhost', 'javascript:void(0)', 'https://example.com/' + 'a'.repeat(500)]) {
+    assert.ok((await talent('deliverResult', { ...deliver, url: link })).error)
+  }
+  assert.ok((await outsider('deliverResult', deliver)).error)
+  assert.ok((await company('deliverResult', deliver)).error)
+  assert.ok((await talent('milestone', deliver)).error)
+  assert.equal(record.room.revision, revision)
+  const submitted = await talent('deliverResult', deliver)
+  assert.ok(submitted.value, submitted.error)
+  assert.ok((await talent('deliverResult', deliver)).error)
+  const first = (await company('sync')).view.convs[0].messages.at(-1).payload
+  assert.deepEqual(first.delivery, { ids: [image.id, pdf.id], url })
+  assert.doesNotMatch(JSON.stringify(first.delivery), /att_|content|首屏/)
+  assert.doesNotMatch(JSON.stringify((await outsider('sync')).view), /preview\.example|验收说明/)
+  assert.ok((await outsider('getAttachment', { cid, msgId: image.id })).error)
+  assert.ok((await company('getAttachment', { cid, msgId: pdf.id })).value.content)
+  assert.ok((await company('deliverResult', { ...deliver, step: 'accept', version: 1 })).error)
+  await company('milestone', { cid, msgId, step: 'revise', note: '修改导航', version: 1 })
+  const second = await talent('milestone', { cid, msgId, step: 'deliver', version: 2, note: '仅说明修改' })
+  const versions = second.view.convs[0].messages.filter(message => message.payload?.phase === 'submitted' && message.kind === 'text')
+  assert.equal(versions.length, 2)
+  assert.equal(versions[0].payload.delivery.url, url)
+  assert.equal(versions[1].payload.delivery, undefined)
+  await company('milestone', { cid, msgId, step: 'revise', note: '补充预览', version: 3 })
+  assert.ok((await talent('deliverResult', { ...deliver, files: [], url: '  ', version: 4 })).error)
+  const linked = await talent('deliverResult', { ...deliver, files: [], version: 4 })
+  assert.deepEqual(linked.view.convs[0].messages.at(-1).payload.delivery, { ids: [], url })
+  await company('milestone', { cid, msgId, step: 'revise', note: '补充文件', version: 5 })
+  const files = [image, pdf]
+  while (files.length < 5) files.push(await send(talent, 'image', '示意.jpg', 'ffd8ff'))
+  const full = await talent('deliverResult', { ...deliver, files, url: '', version: 6 })
+  assert.deepEqual(full.view.convs[0].messages.at(-1).payload.delivery, { ids: files.map(file => file.id), url: '' })
+})
+
 test('图片、PDF、语音与位置只有会话双方可访问，消息快照不携带附件内容', async () => {
   const { company, talent, outsider, cid, record } = await exchangeRoom()
   const payload = header => Buffer.concat([Buffer.from(header, 'hex'), Buffer.alloc(48, 3)]).toString('base64')

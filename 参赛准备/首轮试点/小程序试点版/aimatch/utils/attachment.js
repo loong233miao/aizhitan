@@ -45,4 +45,34 @@ function access (view, data) {
   return message.payload.ref
 }
 
-module.exports = { attachment, access, pdfInfo, validatePart, formatSize, pdfLimit, partBytes, inlineLimit }
+function previewUrl (value = '') {
+  if (typeof value !== 'string') throw new Error('请填写 HTTPS 预览链接')
+  const url = value.trim()
+  if (!url) return ''
+  const match = /^https:\/\/([^/?#]+)(?:[/?#].*)?$/i.exec(url)
+  const host = match && match[1]
+  if (!host || url.length > 500 || /[\s\x00-\x1f\x7f\\<>"\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(url) ||
+    host.length > 253 || !/\.[a-z]{2,63}$/i.test(host) || host.split('.').some(part => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part))) {
+    throw new Error('请使用 HTTPS 域名链接，最多 500 字')
+  }
+  return url
+}
+
+function delivery (thread, card, input) {
+  const { files = [] } = input
+  if (!Array.isArray(files) || files.length > 5) throw new Error('每版最多选择 5 份附件')
+  const url = previewUrl(input.url)
+  if (!files.length && !url) throw new Error('请选择本次交付材料')
+  const ids = files.map(file => {
+    const message = file && thread.messages.find(item => item.id === file.id)
+    if (!message || !Number.isSafeInteger(file.id) || file.id <= card.id || message.kind !== 'attachment' || message.mine !== false ||
+      !['image', 'file'].includes(message.payload.type) || !/^att_[a-f0-9]{24}$/.test(message.payload.ref) || message.payload.ref !== file.ref) {
+      throw new Error('请选择本次邀请后本人在该会话发送的图片或 PDF')
+    }
+    return file.id
+  })
+  if (new Set(ids).size !== ids.length) throw new Error('不能重复选择同一份材料')
+  return { ids, url }
+}
+
+module.exports = { attachment, access, pdfInfo, validatePart, formatSize, pdfLimit, partBytes, inlineLimit, delivery, previewUrl }

@@ -1,3 +1,28 @@
+<template name="delivery-materials">
+  <view class="materials">
+    <view class="materials-title">第 {{delivery.round}} 版成果</view>
+    <view wx:for="{{delivery.files}}" wx:for-item="file" wx:key="id" class="material-row" bindtap="openMedia" data-id="{{file.id}}" aria-role="button" hover-class="pressed">
+      <view class="material-info">
+        <view>{{file.name}}</view>
+        <view class="material-meta">#{{file.id}} · {{file.time}} · {{file.size}}</view>
+      </view>
+      <text class="material-action">查看 ›</text>
+    </view>
+    <view wx:if="{{delivery.url}}" class="material-row" bindtap="copyPreview" data-id="{{delivery.id}}" aria-role="button" hover-class="pressed">
+      <view class="material-info">
+        <view>{{delivery.host}}</view>
+        <view class="material-meta">外部网页 · 请先核对完整链接</view>
+      </view>
+      <text class="material-action">复制 ›</text>
+    </view>
+  </view>
+</template>
+
+<view class="materials" wx:if="{{deliveryMissing}}">
+  <view class="materials-title">未找到该版本的成果</view>
+  <view class="material-meta">请返回项目进度刷新记录，或直接查看最新会话。</view>
+  <view class="material-action" bindtap="showLatest" aria-role="button">查看最新会话 ›</view>
+</view>
 <view class="chat" wx:if="{{conv}}">
   <view class="ctx" bindtap="onCtx">
     <text class="ctx__t">{{conv.withdrawn ? '已撤销 · ' : ''}}{{conv.needTitle}}</text>
@@ -16,7 +41,7 @@
   </view>
 
   <view wx:if="{{progress && (focused || progress.trial.phase || progress.trial.status === 'pending')}}" class="progress" bindtap="jumpTrial">
-    <text>{{online ? '项目进度' : '本机演示'}} · #{{progress.id}} {{progress.trial.phaseLabel || progress.trial.statusLabel}}</text>
+    <text>{{online ? '项目进度' : '本机演示'}} · #{{progress.id}} {{focusedRound ? '回看第 ' + focusedRound + ' 版' : progress.trial.phaseLabel || progress.trial.statusLabel}}</text>
     <text wx:if="{{focused}}" catchtap="showLatest">回到最新消息 ↓</text>
     <text wx:else>查看试做卡 ›</text>
   </view>
@@ -42,6 +67,9 @@
 
         <!-- 普通文字 -->
         <view wx:if="{{item.kind === 'text'}}" class="bubble">{{item.text}}</view>
+        <view wx:if="{{item.delivery}}" class="material-bubble">
+          <template is="delivery-materials" data="{{delivery: item.delivery}}"/>
+        </view>
         <block wx:if="{{item.media && item.media.type === 'voice'}}">
           <view class="voice-message" aria-role="button" bindtap="openMedia" data-id="{{item.id}}" hover-class="pressed">
             <image src="/assets/me/audio.svg"/>
@@ -118,6 +146,7 @@
             <text class="tcard__k">进度</text>
             <text class="tcard__v">{{item.trial.round ? '第 ' + item.trial.round + ' 版 · ' : ''}}{{item.trial.stars ? item.trial.stars + ' 星 · ' : ''}}{{item.trial.lastNote}}</text>
           </view>
+          <block wx:if="{{item.latestDelivery}}"><template is="delivery-materials" data="{{delivery: item.latestDelivery}}"/></block>
           <view wx:if="{{item.canAnswer}}" class="tcard__acts">
             <view class="tcard__btn tcard__btn--ghost" data-id="{{item.id}}" bindtap="onDeclineTrial">婉拒</view>
             <view class="tcard__btn" data-id="{{item.id}}" bindtap="onAcceptTrial">{{preview ? '接受试做' : '接受试测'}}</view>
@@ -239,13 +268,38 @@
     <view class="scope">{{stepSamples}}</view>
     <view class="scope">验收：{{stepCriteria}}</view>
     <view wx:if="{{stepPrevious}}" class="scope">{{stepRound ? '第 ' + stepRound + ' 版 · ' : ''}}{{step === 'deliver' ? '修改要求' : step === 'rate' ? '验收说明' : step === 'stop' ? '上次记录' : '交付说明'}}：{{stepPrevious}}</view>
+    <block wx:if="{{stepDelivery}}"><template is="delivery-materials" data="{{delivery: stepDelivery}}"/></block>
     <view wx:if="{{step === 'rate'}}" class="stars">
       <view wx:for="{{starOptions}}" wx:key="*this" class="star {{stars === item ? 'star--selected' : ''}}" data-value="{{item}}" bindtap="onStars">{{item}} 星</view>
     </view>
     <view class="sheet__hint">{{stepHint}}</view>
-    <textarea class="fld__ta" maxlength="240" cursor-spacing="28" value="{{stepNote}}" placeholder="填写说明（必填，最多 240 字）" bindinput="onStepNote"></textarea>
+    <textarea class="fld__ta" maxlength="240" cursor-spacing="28" disabled="{{saving}}" value="{{stepNote}}" placeholder="填写说明（必填，最多 240 字）" bindinput="onStepNote"></textarea>
+    <block wx:if="{{step === 'deliver'}}">
+      <view class="fld">
+        <view class="fld__t">网页预览链接（选填）</view>
+        <input class="fld__input" value="{{previewLink}}" disabled="{{saving}}" bindinput="onPreviewLink" maxlength="500" cursor-spacing="28" placeholder="https://… 请勿填写私密链接或密钥"/>
+      </view>
+      <view class="materials-title">第 {{stepRound + 1}} 版附件（选填） · 已选 {{selectedFiles.length}} / 5</view>
+      <view class="material-meta">先发到聊天，再勾选本版所需文件。发送后对方立即可见，取消交付不会撤回文件。仅发送已获授权的脱敏材料。</view>
+      <view class="exchange-row" wx:if="{{!saving && !mediaBusy}}">
+        <view class="exchange-action secondary" aria-role="button" data-type="image" bindtap="pickDeliveryFile">＋ 发图片</view>
+        <view class="exchange-action secondary" aria-role="button" data-type="file" bindtap="pickDeliveryFile">＋ 发 PDF</view>
+      </view>
+      <view wx:if="{{!choices.length}}" class="material-meta">邀请后你发的图片和 PDF 会出现在这里，也可以只提交说明。</view>
+      <view wx:for="{{choices}}" wx:for-item="file" wx:key="id" class="material-row {{file.selected ? 'material-row--selected' : ''}}">
+        <view class="material-choice" bindtap="toggleDeliveryFile" data-id="{{file.id}}" aria-role="checkbox" aria-checked="{{file.selected}}">
+          <view class="material-check">{{file.selected ? '✓' : ''}}</view>
+          <view class="material-info">
+            <view>{{file.name}}</view>
+            <view class="material-meta">#{{file.id}} · {{file.time}} · {{file.size}}</view>
+          </view>
+        </view>
+        <view class="material-action" bindtap="openMedia" data-id="{{file.id}}" aria-role="button" hover-class="pressed">预览</view>
+      </view>
+    </block>
   </scroll-view>
-  <view class="sheet__ft"><view class="sheet__ok" bindtap="submitStep">{{saving ? '正在提交' : '确认' + stepTitle}}</view></view>
+  <view wx:if="{{transfer}}" class="transfer">{{transfer}}</view>
+  <view class="sheet__ft"><view class="sheet__ok" bindtap="submitStep">{{saving ? '正在提交' : mediaBusy ? '请等待发送完成' : step === 'deliver' ? '提交第 ' + (stepRound + 1) + ' 版 · ' + (selectedFiles.length ? selectedFiles.length + ' 份附件' : previewLink ? '说明' : '仅说明') + (previewLink ? ' + 网页链接' : '') : '确认' + stepTitle}}</view></view>
 </view>
 
 <view wx:if="{{sheetType === 'case'}}" class="mask" bindtap="closeSheet"></view>
