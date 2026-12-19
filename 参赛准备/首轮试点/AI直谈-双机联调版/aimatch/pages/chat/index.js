@@ -73,6 +73,7 @@ Page(live({
 
   onLoad (q) {
     this.cid = q.cid
+    this.focusTrial = Number(q.trialId) || 0
   },
 
   onShow () {
@@ -89,12 +90,13 @@ Page(live({
     }
 
     const me = store.getMe()
-    const received = (conv.messages || []).filter(message => !message.mine)
+    const target = this.focusTrial && conv.messages.find(message => message.id === this.focusTrial && message.kind === 'trial')
+    const received = (conv.messages || []).filter(message => !message.mine && (!target || message.id <= target.id))
     const throughId = received.reduce((latest, message) => {
       return Math.max(latest, Number(message.id) || 0)
     }, 0)
     const needsReceipt = received.some(message => message.readBy !== me.role)
-    if (throughId && (conv.unread || needsReceipt) && !this.reading) {
+    if (throughId && (needsReceipt || (!target && conv.unread)) && !this.reading) {
       this.reading = true
       store.execute('markRead', { cid: this.cid, throughId }).then(result => {
         this.reading = false
@@ -130,7 +132,12 @@ Page(live({
 
     wx.setNavigationBarTitle({ title: conv.counterpart.name })
 
-    const progress = msgs.slice().reverse().find(item => item.trial && item.trial.status !== 'declined')
+    const selected = this.focusTrial && msgs.find(item => item.id === this.focusTrial && item.trial)
+    if (this.focusTrial && !selected) {
+      this.focusTrial = 0
+      wx.showToast({ title: '未找到指定试做卡', icon: 'none' })
+    }
+    const progress = selected || msgs.slice().reverse().find(item => item.trial && item.trial.status !== 'declined')
     const busy = msgs.some(item => item.trial && (item.trial.status === 'pending' || ['working', 'submitted', 'revision'].includes(item.trial.phase)))
     const exchanges = exchangeTypes.map(type => {
       const active = msgs.find(item => item.contact && item.contact.key === type.key && ['accepted', 'pending'].includes(item.contact.status))
@@ -144,13 +151,14 @@ Page(live({
       sharedResume: !!(conv.need && (me.resumeGrants || []).includes(conv.need.company_id)),
       canInvite: me.role === 'client' && !busy,
       progress: progress || null,
+      focused: !!selected,
       conv,
       preview: C.previewFor(conv.need),
       msgs,
       role: me.role,
       quick: me.role === 'client' ? ['做过类似项目吗？', '多久能交付？', '方便报个价吗？'] : ['可以聊聊具体需求吗？', '有交付期限吗？', '方便确认一下预算吗？'],
       firstTime: msgs.length ? msgs[0].timeText : '',
-      scrollTo: msgs.length ? msgs[msgs.length - 1].domId : ''
+      scrollTo: selected ? selected.domId : msgs.length ? msgs[msgs.length - 1].domId : ''
     })
   },
 
@@ -205,6 +213,7 @@ Page(live({
     this.sending = false
     if (!result) return
     if (text === this.data.draft.trim()) this.setDraft('')
+    this.focusTrial = 0
     this.refresh()
   },
 
@@ -307,16 +316,23 @@ Page(live({
 
   /* ---------- 试测邀请 ---------- */
 
-  async onAcceptTrial (e) {
-    if (!await store.execute('answer', { cid: this.cid, msgId: Number(e.currentTarget.dataset.id), accept: true })) return
-    wx.showToast({ title: '已接受', icon: 'success' })
-    this.refresh()
+  onAcceptTrial (event) {
+    return this.answerTrial(event, true)
   },
 
-  async onDeclineTrial (e) {
-    if (!await store.execute('answer', { cid: this.cid, msgId: Number(e.currentTarget.dataset.id), accept: false })) return
-    wx.showToast({ title: '已婉拒', icon: 'none' })
-    this.refresh()
+  onDeclineTrial (event) {
+    return this.answerTrial(event, false)
+  },
+
+  async answerTrial (event, accept) {
+    const msgId = Number(event.currentTarget.dataset.id)
+    if (this.data.saving || !this.data.msgs.some(item => item.id === msgId && item.canAnswer)) return
+    this.setData({ saving: true })
+    try {
+      if (!await store.execute('answer', { cid: this.cid, msgId, accept })) return
+      wx.showToast({ title: accept ? '已接受' : '已婉拒', icon: accept ? 'success' : 'none' })
+      this.refresh()
+    } finally { this.setData({ saving: false }) }
   },
 
   /* ---------- 弹层 ---------- */
@@ -356,7 +372,12 @@ Page(live({
 
   jumpTrial () {
     const card = this.data.progress
-    if (card) this.setData({ scrollTo: card.domId })
+    if (card) this.setData({ scrollTo: '' }, () => this.setData({ scrollTo: card.domId }))
+  },
+
+  showLatest () {
+    this.focusTrial = 0
+    this.refresh()
   },
 
   openStep (event) {
@@ -365,7 +386,8 @@ Page(live({
     if (!card || !prompts[step] || this.data.saving) return
     this.setData({ sheetType: 'step', step, stepNote: '', stars: 0, stepId: card.id,
       stepVersion: card.trial.version, stepTitle: prompts[step][0], stepHint: prompts[step][1],
-      stepCriteria: card.trial.criteria, stepSamples: card.trial.samples })
+      stepCriteria: card.trial.criteria, stepSamples: card.trial.samples,
+      stepRound: card.trial.round || 0, stepPrevious: card.trial.lastNote || '' })
   },
 
   onStepNote (event) {
@@ -378,17 +400,23 @@ Page(live({
 
   async submitStep () {
     const { saving, step, stepId, stepVersion, stars, stepNote } = this.data
-    if (saving) return
+    if (saving || this.data.sheetType !== 'step') return
+    const card = this.data.msgs.find(item => item.id === stepId && item.trial)
+    if (!card || card.trial.version !== stepVersion) {
+      wx.showToast({ title: '进度已变化，请重新打开', icon: 'none' })
+      return
+    }
     if (!stepNote.trim() || (step === 'rate' && !stars)) {
       wx.showToast({ title: step === 'rate' ? '请填写星级和评价' : '请填写说明', icon: 'none' })
       return
     }
     this.setData({ saving: true })
-    const result = await store.execute('milestone', { cid: this.cid, msgId: stepId, version: stepVersion, step, note: stepNote, stars })
-    this.setData({ saving: false })
-    if (!result) return
-    this.closeSheet()
-    this.refresh()
+    try {
+      const result = await store.execute('milestone', { cid: this.cid, msgId: stepId, version: stepVersion, step, note: stepNote, stars })
+      if (!result) return
+      this.setData({ sheetType: '' })
+      this.refresh()
+    } finally { this.setData({ saving: false }) }
   },
 
   noop () {},
@@ -414,6 +442,7 @@ Page(live({
   },
 
   async onSendTrial () {
+    if (this.data.saving || !this.data.canInvite || this.data.conv.withdrawn) return
     if (!(this.data.tCriteria || '').trim()) {
       wx.showToast({ title: '请先约定验收标准', icon: 'none' })
       return
@@ -422,15 +451,19 @@ Page(live({
       wx.showToast({ title: this.data.preview ? '请填写试做内容' : '填一下样品数量', icon: 'none' })
       return
     }
-    const result = await store.execute('trial', {
-      cid: this.cid,
-      samples: this.data.tSamples.trim(),
-      date: (this.data.tDate || '').trim() || '待定',
-      criteria: (this.data.tCriteria || '').trim()
-    })
-    if (!result) return
-    this.setData({ sheetType: '' })
-    this.refresh()
+    this.setData({ saving: true })
+    try {
+      const result = await store.execute('trial', {
+        cid: this.cid,
+        samples: this.data.tSamples.trim(),
+        date: (this.data.tDate || '').trim() || '待定',
+        criteria: (this.data.tCriteria || '').trim()
+      })
+      if (!result) return
+      this.focusTrial = 0
+      this.setData({ sheetType: '' })
+      this.refresh()
+    } finally { this.setData({ saving: false }) }
   },
 
   async onSendCase () {

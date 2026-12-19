@@ -15,9 +15,10 @@
     </view>
   </view>
 
-  <view wx:if="{{progress && (progress.trial.phase || progress.trial.status === 'pending')}}" class="progress" bindtap="jumpTrial">
-    <text>{{online ? '项目进度' : '本机演示'}} · #{{progress.id}} {{progress.trial.phaseLabel || '待确认'}}</text>
-    <text>查看试做卡 ›</text>
+  <view wx:if="{{progress && (focused || progress.trial.phase || progress.trial.status === 'pending')}}" class="progress" bindtap="jumpTrial">
+    <text>{{online ? '项目进度' : '本机演示'}} · #{{progress.id}} {{progress.trial.phaseLabel || progress.trial.statusLabel}}</text>
+    <text wx:if="{{focused}}" catchtap="showLatest">回到最新消息 ↓</text>
+    <text wx:else>查看试做卡 ›</text>
   </view>
 
   <scroll-view
@@ -224,7 +225,7 @@
     </view>
   </scroll-view>
   <view class="sheet__ft">
-    <view class="sheet__ok" bindtap="onSendTrial">{{preview ? '发出试做邀请' : '发出试测邀请'}}</view>
+    <view class="sheet__ok" bindtap="onSendTrial">{{saving ? '正在发送' : preview ? '发出试做邀请' : '发出试测邀请'}}</view>
   </view>
 </view>
 
@@ -237,6 +238,7 @@
   <scroll-view class="sheet__body" scroll-y>
     <view class="scope">{{stepSamples}}</view>
     <view class="scope">验收：{{stepCriteria}}</view>
+    <view wx:if="{{stepPrevious}}" class="scope">{{stepRound ? '第 ' + stepRound + ' 版 · ' : ''}}{{step === 'deliver' ? '修改要求' : step === 'rate' ? '验收说明' : step === 'stop' ? '上次记录' : '交付说明'}}：{{stepPrevious}}</view>
     <view wx:if="{{step === 'rate'}}" class="stars">
       <view wx:for="{{starOptions}}" wx:key="*this" class="star {{stars === item ? 'star--selected' : ''}}" data-value="{{item}}" bindtap="onStars">{{item}} 星</view>
     </view>

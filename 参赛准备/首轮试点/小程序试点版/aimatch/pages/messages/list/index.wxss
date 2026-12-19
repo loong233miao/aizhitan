@@ -4,6 +4,9 @@ page {
 
 .inbox-head { display: flex; align-items: center; justify-content: space-between; gap: 22rpx; background: linear-gradient(#e3f6f3,#fff); padding: 32rpx 32rpx 12rpx; }
 .inbox-head > view:first-child { min-width: 0; }
+.project-entry { display: flex; align-items: center; gap: 14rpx; padding: 18rpx 32rpx; background: white; color: var(--ink); font-size: 30rpx; font-weight: 600; }
+.project-entry image { width: 44rpx; height: 44rpx; }
+.project-status { margin-left: auto; font-size: 27rpx; color: var(--brand); font-weight: 500; }
 .inbox-title { font-size: 42rpx; color: var(--ink); font-weight: 650; }
 .inbox-sub { font-size: 27rpx; margin-top: 10rpx; color: var(--t2); overflow-wrap: anywhere; }
 .inbox-role { background: #fff; padding: 16rpx 20rpx; border-radius: 32rpx; font-size: 26rpx; color: var(--brand); flex-shrink: 0; }

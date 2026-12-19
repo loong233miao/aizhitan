@@ -1,0 +1,38 @@
+<view class="board" wx:if="{{ready}}">
+  <view class="overview">
+    <view class="headline">{{todo ? '有 ' + todo + ' 项等你处理' : '暂无待办'}}</view>
+    <view class="caption">{{online ? '' : '本机演示 · '}}{{isClient ? '企业方' : '求职者'}} · 共 {{total}} 次试做，验收不代表付款</view>
+  </view>
+  <view class="tabs">
+    <view wx:for="{{tabs}}" wx:key="value" class="tab {{group === item.value ? 'tab-active' : ''}}" data-group="{{item.value}}" bindtap="selectGroup" aria-role="button">{{item.label}} {{item.count}}</view>
+  </view>
+  <view wx:if="{{!list.length}}" class="blank">
+    <view class="headline">{{total ? '这里暂时没有记录' : '还没有试做邀请'}}</view>
+    <view class="caption" wx:if="{{!total}}">{{isClient ? '进入聊天，点「约试做」，写清交付内容和验收标准。' : '与企业沟通试做范围，收到邀请后可在这里确认。'}}</view>
+    <view wx:if="{{total}}" class="link" bindtap="selectGroup" data-group="all">查看全部试做</view>
+    <view wx:else class="link" bindtap="openMessages">去消息页 ›</view>
+  </view>
+  <view class="project" wx:for="{{list}}" wx:key="key">
+    <view class="line">
+      <view class="title">{{item.title}}</view>
+      <text class="status {{item.group === 'mine' ? 'mine' : item.group === 'waiting' ? 'waiting' : 'done'}}">{{item.label}}</text>
+    </view>
+    <view class="caption">{{item.peer}} · 试做 #{{item.id}}{{item.withdrawn ? ' · 招募已结束' : ''}}</view>
+    <view class="brief">{{item.samples}}</view>
+    <view class="detail">约定时间：{{item.date}}</view>
+    <view class="detail" wx:if="{{item.criteria}}">验收标准：{{item.criteria}}</view>
+    <view class="note" wx:if="{{item.lastNote}}">{{item.round ? '第 ' + item.round + ' 版 · ' : ''}}{{item.stars ? item.stars + ' 星 · ' : ''}}{{item.lastNote}}</view>
+    <view wx:if="{{expanded === item.key}}" class="history">
+      <view class="event"><view class="line"><text>发出邀请</text><text class="time">{{item.started}}</text></view></view>
+      <view class="event" wx:for="{{history}}" wx:for-item="entry" wx:key="id">
+        <view class="line"><text>{{entry.round ? '第 ' + entry.round + ' 版 · ' : ''}}{{entry.label}}</text><text class="time">{{entry.time}}</text></view>
+        <view class="detail">{{entry.note}}</view>
+      </view>
+      <view class="caption" wx:if="{{!history.length}}">{{item.state === 'legacy' ? '旧邀约没有版本记录，请回到会话核对。' : '暂无交付记录'}}</view>
+    </view>
+    <view class="line actions">
+      <view class="link" data-key="{{item.key}}" bindtap="toggleDetails" aria-role="button">{{expanded === item.key ? '收起记录' : '查看记录' + (item.events ? ' · ' + item.events : '')}}</view>
+      <view class="action {{item.group === 'mine' ? 'primary' : ''}}" data-key="{{item.key}}" bindtap="openCard" aria-role="button">{{item.action}} ›</view>
+    </view>
+  </view>
+</view>

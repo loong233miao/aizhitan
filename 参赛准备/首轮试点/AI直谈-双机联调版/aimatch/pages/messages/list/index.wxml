@@ -2,6 +2,10 @@
   <view><view class="inbox-title">{{unreadCount ? unreadCount + ' 条未读' : '项目沟通'}}</view><view class="inbox-sub">{{filterTitle || '全部项目'}} · {{list.length}} 个会话</view></view>
   <view class="inbox-role" bindtap="onIdentity">{{online ? '' : '演示 · '}}{{isClient ? '企业方' : '求职者'}} ›</view>
 </view>
+<navigator wx:if="{{ready && trialCount}}" class="project-entry" url="/pages/projects/index">
+  <image src="/assets/me/board.svg"/><text>项目进度</text>
+  <text class="project-status">{{trialTodo ? trialTodo + ' 项待我处理' : '查看 ' + trialCount + ' 次试做'}} ›</text>
+</navigator>
 <view wx:if="{{ready}}" class="inbox-search"><input value="{{query}}" placeholder="搜联系人、项目或最近一条消息" bindinput="onQuery" maxlength="60" confirm-type="search"/><text wx:if="{{query}}" bindtap="showAll">清除</text></view>
 <view wx:if="{{ready}}" class="conversation-tabs">
   <view class="conversation-tab {{!unreadOnly && !followOnly && !filterTitle ? 'selected' : ''}}" bindtap="showAll">全部</view>

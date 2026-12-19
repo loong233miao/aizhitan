@@ -1,6 +1,7 @@
 const live = require('../../../utils/live.js')
 const store = require('../../../utils/store.js')
 const C = require('../../../config/constants.js')
+const { collectProjects } = require('../../../utils/projects.js')
 
 function followUp (thread, isClient) {
   const messages = thread.messages || []
@@ -44,6 +45,7 @@ Page(live({
 
   refresh () {
     const all = store.getConvs()
+    const trials = collectProjects(all, this.data.isClient)
     const projects = Array.from(new Map(all.map(conv => [conv.need_id, { id: conv.need_id, title: conv.needTitle }])).values())
     const selected = projects.find(item => item.id === this.filter)
     const query = this.data.query.trim().toLowerCase()
@@ -51,7 +53,8 @@ Page(live({
       [conv.counterpart.name, conv.needTitle, conv.needCode, conv.lastText].some(value => String(value || '').toLowerCase().includes(query)))
       .map(conv => ({ ...conv, follow: followUp(conv, this.data.isClient), bg: C.avaColor(conv.counterpart.color || 'blue') }))
     const list = current.filter(conv => (!this.unreadOnly || conv.unread > 0) && (!this.data.followOnly || conv.follow))
-    this.setData({ list, projects: [{ id: '', title: '全部项目' }, ...projects], filterTitle: selected ? selected.title : '',
+    this.setData({ list, trialCount: trials.length, trialTodo: trials.filter(row => row.group === 'mine').length,
+      projects: [{ id: '', title: '全部项目' }, ...projects], filterTitle: selected ? selected.title : '',
       followCount: current.filter(item => item.follow).length,
       unreadOnly: !!this.unreadOnly, unreadCount: current.reduce((total, conv) => total + conv.unread, 0) })
   },

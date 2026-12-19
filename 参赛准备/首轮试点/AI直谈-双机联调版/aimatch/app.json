@@ -3,6 +3,7 @@
     "pages/welcome/index",
     "pages/needs/list/index",
     "pages/messages/list/index",
+    "pages/projects/index",
     "pages/me/index",
     "pages/privacy/index",
     "pages/needs/detail/index",
