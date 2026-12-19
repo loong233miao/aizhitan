@@ -12,6 +12,9 @@ page {
 .inbox-role { background: #fff; padding: 16rpx 20rpx; border-radius: 32rpx; font-size: 26rpx; color: var(--brand); flex-shrink: 0; }
 .inbox-search { display: flex; align-items: center; gap: 18rpx; background: white; padding: 16rpx 30rpx 0; color: var(--brand); }
 .inbox-search input { flex: 1; min-width: 0; height: 80rpx; padding: 0 28rpx; border-radius: 24rpx; background: var(--bg); color: var(--ink); font-size: 28rpx; }
+.record-types { display: flex; gap: 12rpx; padding: 20rpx 30rpx 4rpx; overflow-x: auto; background: white; }
+.record-type { flex: none; font-size: 25rpx; padding: 14rpx 18rpx; border-radius: 18rpx; color: var(--t2); background: var(--bg); }
+.record-type--active { background: var(--brand-weak); color: #006c64; font-weight: 600; }
 .conversation-tabs { display: flex; align-items: center; gap: 24rpx; padding: 0 30rpx; background: white; }
 .conversation-tab { padding: 24rpx 0; color: var(--t2); font-size: 28rpx; flex-shrink: 0; }
 .conversation-tab.selected { font-weight: 600; color: var(--brand); border-bottom: 4rpx solid var(--brand); }
@@ -20,6 +23,7 @@ page {
 .conv {
   background: #fff;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   padding: 32rpx 26rpx;
   margin: 18rpx 20rpx 0;
@@ -27,6 +31,14 @@ page {
   box-shadow: var(--shadow);
 }
 .conv-unread .conv__last { color: var(--ink); font-weight: 550; }
+.matches { width: 100%; margin-top: 20rpx; }
+.match { padding: 20rpx 6rpx; border-top: 1rpx solid var(--line); }
+.match:last-child { padding-bottom: 0; }
+.match:active { background: var(--brand-weak); }
+.match-head { display: flex; justify-content: space-between; font-size: 25rpx; color: var(--t2); }
+.match-head text:first-child, .match-more { color: #006c64; font-weight: 550; }
+.match-text { margin-top: 8rpx; font-size: 29rpx; line-height: 1.5; word-break: break-all; }
+.match-more { padding: 18rpx 0 0; text-align: center; font-size: 27rpx; }
 .conv:active {
   background: #FAFBFC;
 }

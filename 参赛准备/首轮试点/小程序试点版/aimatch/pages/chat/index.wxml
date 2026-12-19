@@ -18,9 +18,9 @@
   </view>
 </template>
 
-<view class="materials" wx:if="{{deliveryMissing}}">
-  <view class="materials-title">未找到该版本的成果</view>
-  <view class="material-meta">请返回项目进度刷新记录，或直接查看最新会话。</view>
+<view class="materials" wx:if="{{deliveryMissing || messageMissing}}">
+  <view class="materials-title">{{messageMissing ? '未找到这条历史消息' : '未找到该版本的成果'}}</view>
+  <view class="material-meta">请返回刷新记录，或直接查看最新会话。</view>
   <view class="material-action" bindtap="showLatest" aria-role="button">查看最新会话 ›</view>
 </view>
 <view class="chat" wx:if="{{conv}}">
@@ -40,7 +40,11 @@
     </view>
   </view>
 
-  <view wx:if="{{progress && (focused || progress.trial.phase || progress.trial.status === 'pending')}}" class="progress" bindtap="jumpTrial">
+  <view wx:if="{{highlightId}}" class="progress" bindtap="showLatest" aria-role="button">
+    <text>查看历史记录 · 保留未读</text>
+    <text>回到最新消息 ↓</text>
+  </view>
+  <view wx:elif="{{progress && (focused || progress.trial.phase || progress.trial.status === 'pending')}}" class="progress" bindtap="jumpTrial">
     <text>{{online ? '项目进度' : '本机演示'}} · #{{progress.id}} {{focusedRound ? '回看第 ' + focusedRound + ' 版' : progress.trial.phaseLabel || progress.trial.statusLabel}}</text>
     <text wx:if="{{focused}}" catchtap="showLatest">回到最新消息 ↓</text>
     <text wx:else>查看试做卡 ›</text>
@@ -60,7 +64,7 @@
         wx:for="{{msgs}}"
         wx:key="id"
         id="{{item.domId}}"
-        class="msg {{item.mine ? 'msg--me' : ''}}"
+        class="msg {{item.mine ? 'msg--me' : ''}} {{item.id === highlightId ? 'msg--located' : ''}}"
       >
         <view class="ava msg__ava" style="background:{{item.bg}}"><profile-photo photo="{{item.avatar}}" initial="{{item.initial}}"/></view>
         <view class="msg__body {{item.mine ? 'msg__body--me' : ''}}">
@@ -174,6 +178,8 @@
     <view class="scroll-pad"></view>
   </scroll-view>
 
+  <view wx:if="{{highlightId}}" class="history-return" bindtap="showLatest" aria-role="button">进入会话并回复{{conv.unread ? ' · ' + conv.unread + ' 条未读' : ''}}</view>
+  <block wx:else>
   <view class="quick">
     <view wx:if="{{resumePrivate}}" class="quick__i quick__i--act" bindtap="onShareResume">{{sharedResume ? '撤销简历授权' : '授权详细简历'}}</view>
     <view wx:if="{{role === 'provider'}}" class="quick__i quick__i--act" bindtap="openCase">＋ 发案例</view>
@@ -230,6 +236,7 @@
     <view class="media-hint">图片自动压缩 · PDF 最大 10 MB</view>
     <view class="report-link" bindtap="onReport" aria-role="button">举报此会话</view>
   </view>
+  </block>
 </view>
 
 <view wx:if="{{sheetType === 'trial'}}" class="mask" bindtap="closeSheet"></view>

@@ -79,6 +79,8 @@ Page(live({
     exchanges: [],
     draft: '',
     scrollTo: '',
+    highlightId: 0,
+    messageMissing: false,
     firstTime: '',
     role: 'client',
     quick: ['这个能做吗', '周期多久', '报价什么范围'],
@@ -103,6 +105,7 @@ Page(live({
     this.cid = q.cid
     this.focusTrial = Number(q.trialId) || 0
     this.focusDelivery = q.deliveryId === undefined ? 0 : Number(q.deliveryId) || -1
+    this.focusMessage = q.messageId === undefined ? 0 : Number(q.messageId) || -1
   },
 
   onShow () {
@@ -119,6 +122,11 @@ Page(live({
     }
 
     const me = store.getMe()
+    const match = this.focusMessage && conv.messages.find(message => message.id === this.focusMessage)
+    if (this.focusMessage && (!match || this.focusTrial || this.focusDelivery)) {
+      this.setData({ conv: null, messageMissing: true })
+      return
+    }
     const target = this.focusTrial && conv.messages.find(message => message.id === this.focusTrial && message.kind === 'trial')
     const deliveryTarget = target && this.focusDelivery && conv.messages.find(message => message.id === this.focusDelivery &&
       message.kind === 'text' && message.payload?.phase === 'submitted' && message.payload.trialId === target.id && message.payload.delivery)
@@ -132,7 +140,7 @@ Page(live({
       return Math.max(latest, Number(message.id) || 0)
     }, 0)
     const needsReceipt = received.some(message => message.readBy !== me.role)
-    if (throughId && (needsReceipt || (!target && conv.unread)) && !this.reading) {
+    if (!match && throughId && (needsReceipt || (!target && conv.unread)) && !this.reading) {
       this.reading = true
       store.execute('markRead', { cid: this.cid, throughId }).then(result => {
         this.reading = false
@@ -190,6 +198,8 @@ Page(live({
       progress: progress || null,
       focused: !!selected,
       deliveryMissing: false,
+      messageMissing: false,
+      highlightId: match ? match.id : 0,
       focusedRound: deliveryTarget ? deliveryTarget.payload.round : 0,
       conv,
       preview: C.previewFor(conv.need),
@@ -199,7 +209,7 @@ Page(live({
       firstTime: msgs.length ? msgs[0].timeText : '',
       ...(this.data.sheetType === 'step' && this.data.step === 'deliver'
         ? { choices: deliveryChoices(msgs, this.data.stepId, this.data.selectedFiles) } : {}),
-      scrollTo: deliveryTarget ? 'm' + deliveryTarget.id : selected ? selected.domId : msgs.length ? msgs[msgs.length - 1].domId : ''
+      scrollTo: match ? 'm' + match.id : deliveryTarget ? 'm' + deliveryTarget.id : selected ? selected.domId : msgs.length ? msgs[msgs.length - 1].domId : ''
     })
   },
 
@@ -417,6 +427,7 @@ Page(live({
   },
 
   showLatest () {
+    this.focusMessage = 0
     this.focusTrial = 0
     this.focusDelivery = 0
     this.refresh()
@@ -542,9 +553,8 @@ Page(live({
         criteria: (this.data.tCriteria || '').trim()
       })
       if (!result) return
-      this.focusTrial = 0
       this.setData({ sheetType: '' })
-      this.refresh()
+      this.showLatest()
     } finally { this.setData({ saving: false }) }
   },
 

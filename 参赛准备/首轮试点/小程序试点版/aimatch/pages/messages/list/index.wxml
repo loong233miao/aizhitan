@@ -6,7 +6,10 @@
   <image src="/assets/me/board.svg"/><text>项目进度</text>
   <text class="project-status">{{trialTodo ? trialTodo + ' 项待我处理' : '查看 ' + trialCount + ' 次试做'}} ›</text>
 </navigator>
-<view wx:if="{{ready}}" class="inbox-search"><input value="{{query}}" placeholder="搜联系人、项目或最近一条消息" bindinput="onQuery" maxlength="60" confirm-type="search"/><text wx:if="{{query}}" bindtap="showAll">清除</text></view>
+<view wx:if="{{ready}}" class="inbox-search"><input value="{{query}}" placeholder="搜联系人、项目、历史消息或文件名" bindinput="onQuery" maxlength="60" confirm-type="search"/><text wx:if="{{query}}" bindtap="clearQuery">清除</text></view>
+<view wx:if="{{ready}}" class="record-types">
+  <view wx:for="{{kinds}}" wx:key="key" class="record-type {{kind === item.key ? 'record-type--active' : ''}}" bindtap="onKind" data-kind="{{item.key}}" aria-role="button">{{item.label}}</view>
+</view>
 <view wx:if="{{ready}}" class="conversation-tabs">
   <view class="conversation-tab {{!unreadOnly && !followOnly && !filterTitle ? 'selected' : ''}}" bindtap="showAll">全部</view>
   <view class="conversation-tab {{unreadOnly ? 'selected' : ''}}" bindtap="onUnread">未读 {{unreadCount}}</view>
@@ -14,8 +17,8 @@
   <picker wx:if="{{projects.length > 1}}" class="conversation-project" range="{{projects}}" range-key="title" bindchange="onProject"><view class="conversation-choice">{{filterTitle || '按项目筛选'}} ▾</view></picker>
 </view>
   <view wx:if="{{ready && list.length === 0}}" class="empty">
-  <view class="empty__t">{{query ? '没有匹配的会话' : followOnly ? '暂无待跟进事项' : unreadOnly ? '暂无未读消息' : '还没有会话'}}</view>
-  <view wx:if="{{unreadOnly || followOnly || query || filterTitle}}" class="market-link" bindtap="showAll">查看全部会话</view>
+  <view class="empty__t">{{query || kind !== 'all' ? '没有匹配的记录' : followOnly ? '暂无待跟进事项' : unreadOnly ? '暂无未读消息' : '还没有会话'}}</view>
+  <view wx:if="{{unreadOnly || followOnly || query || filterTitle || kind !== 'all'}}" class="market-link" bindtap="showAll">查看全部会话</view>
   <view wx:else class="empty__d">{{isClient ? '在「找人才」中选择合适的人，发送项目邀请' : '在「找项目」中查看详情，和企业聊聊'}}</view>
 </view>
 
@@ -33,7 +36,14 @@
       <text class="conv__time">{{item.timeText}}</text>
     </view>
     <view class="conv__need">{{item.withdrawn ? '已撤销 · ' : ''}}{{item.needTitle}} · {{item.needBudget}}</view>
-    <view class="conv__last"><text class="conv__phase" wx:if="{{item.follow || item.phaseLabel}}">{{item.follow || item.phaseLabel}} · </text>{{item.lastText}}</view>
+    <view class="conv__last"><text class="conv__phase" wx:if="{{item.follow || item.phaseLabel}}">{{item.follow || item.phaseLabel}} · </text>{{item.matchCount ? item.matchCount + ' 条匹配记录' : item.lastText}}</view>
   </view>
   <view wx:if="{{item.unread > 0}}" class="badge">{{item.unread}}</view>
+  <view wx:if="{{item.matchCount}}" class="matches">
+    <view wx:for="{{item.matches}}" wx:for-item="hit" wx:key="id" class="match" catchtap="onOpen" data-id="{{item.id}}" data-message="{{hit.id}}" aria-role="button">
+      <view class="match-head"><text>{{hit.mine ? '我' : '对方'}} · {{hit.label}}</text><text>{{hit.time}} ›</text></view>
+      <view class="match-text">{{hit.text}}</view>
+    </view>
+    <view wx:if="{{item.matches.length < item.matchCount}}" class="match-more" catchtap="moreMatches" data-id="{{item.id}}" aria-role="button">查看更多记录（还剩 {{item.matchCount - item.matches.length}} 条）</view>
+  </view>
 </view>

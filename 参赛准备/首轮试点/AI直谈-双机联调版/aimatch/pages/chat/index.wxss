@@ -109,6 +109,8 @@
 .msg--me {
   flex-direction: row-reverse;
 }
+.msg--located { background: #d3eee9; padding-top: 20rpx; padding-bottom: 20rpx; border-left: 6rpx solid var(--brand); }
+.history-return { flex: none; background: white; text-align: center; padding: 28rpx 20rpx calc(28rpx + env(safe-area-inset-bottom)); font-size: 30rpx; color: #006c64; font-weight: 600; }
 .msg__ava {
   width: 64rpx;
   height: 64rpx;

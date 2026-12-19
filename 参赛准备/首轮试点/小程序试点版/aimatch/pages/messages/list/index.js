@@ -2,6 +2,57 @@ const live = require('../../../utils/live.js')
 const store = require('../../../utils/store.js')
 const C = require('../../../config/constants.js')
 const { collectProjects } = require('../../../utils/projects.js')
+const { clockTime } = require('../../../utils/format.js')
+
+const kinds = [
+  { key: 'all', label: '全部记录' }, { key: 'image', label: '图片' }, { key: 'file', label: 'PDF' },
+  { key: 'trial', label: '试做邀请' }, { key: 'delivery', label: '交付成果' }
+]
+
+function normalized (value) {
+  return String(value || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
+}
+
+function searchable (message) {
+  const { kind, payload = {}, text } = message
+  if (kind === 'attachment' && ['file', 'image'].includes(payload.type)) return { kind: payload.type, text: payload.name }
+  if (kind === 'trial') return { kind, text: [payload.samples, payload.criteria, payload.date].filter(Boolean).join(' · ') }
+  if (kind === 'case') {
+    const example = store.getCase(payload.case_id)
+    return { kind, text: example ? [example.title, payload.note].filter(Boolean).join(' · ') : text }
+  }
+  if (!kind || kind === 'text') return { kind: payload.phase === 'submitted' && payload.trialId ? 'delivery' : 'text', text }
+  return null
+}
+
+function searchThread (thread, query, kind, limit) {
+  const header = !query || [thread.counterpart.name, thread.needTitle, thread.needCode].some(value => normalized(value).includes(query))
+  const matches = []
+  let count = 0
+  if (query || kind !== 'all') {
+    for (let index = thread.messages.length - 1; index >= 0; index--) {
+      const message = thread.messages[index]
+      const entry = searchable(message)
+      if (!entry || !entry.text || (kind !== 'all' && entry.kind !== kind)) continue
+      const text = entry.text.replace(/\s+/g, ' ').trim()
+      const position = normalized(text).indexOf(query)
+      if (position < 0 && !(kind !== 'all' && header)) continue
+      count++
+      if (matches.length >= limit) continue
+      const start = Math.max(0, Math.min(position - 15, text.length - 90))
+      const snippet = (start ? '…' : '') + text.slice(start, start + 90) + (text.length > start + 90 ? '…' : '')
+      const date = new Date(message.ts)
+      const label = kinds.find(item => item.key === entry.kind)?.label || (entry.kind === 'case' ? '案例' : '消息')
+      matches.push({ id: message.id, text: snippet, mine: message.mine,
+        label: entry.kind === 'delivery' && message.payload.round ? `${label} · 第 ${message.payload.round} 版` : label,
+        time: message.ts ? `${date.getMonth() + 1}月${date.getDate()}日 ${clockTime(message.ts)}` : '' })
+    }
+  }
+  if (!count && (kind !== 'all' || (!header && !normalized(thread.lastText).includes(query)))) return null
+  const { id, need_id, needTitle, needBudget, withdrawn, unread, counterpart, timeText, phaseLabel } = thread
+  return { id, need_id, needTitle, needBudget, withdrawn, unread, counterpart, timeText, phaseLabel,
+    lastText: count ? '' : thread.lastText, matches, matchCount: count }
+}
 
 function followUp (thread, isClient) {
   const messages = thread.messages || []
@@ -18,7 +69,7 @@ function followUp (thread, isClient) {
 }
 
 Page(live({
-  data: { list: [], unreadOnly: false, followOnly: false, followCount: 0, query: '', projects: [], filterTitle: '', unreadCount: 0 },
+  data: { list: [], unreadOnly: false, followOnly: false, followCount: 0, query: '', kinds, kind: 'all', projects: [], filterTitle: '', unreadCount: 0 },
 
   async onPullDownRefresh () {
     await this.onShow()
@@ -32,7 +83,8 @@ Page(live({
     if (this.owner !== owner || app.focusNeed) {
       this.filter = ''
       this.unreadOnly = false
-      this.setData({ query: '', followOnly: false })
+      this.limits = new Map()
+      this.setData({ query: '', kind: 'all', followOnly: false })
     }
     this.owner = owner
     if (app.focusNeed) {
@@ -48,10 +100,16 @@ Page(live({
     const trials = collectProjects(all, this.data.isClient)
     const projects = Array.from(new Map(all.map(conv => [conv.need_id, { id: conv.need_id, title: conv.needTitle }])).values())
     const selected = projects.find(item => item.id === this.filter)
-    const query = this.data.query.trim().toLowerCase()
-    const current = all.filter(conv => !selected || conv.need_id === selected.id).filter(conv => !query ||
-      [conv.counterpart.name, conv.needTitle, conv.needCode, conv.lastText].some(value => String(value || '').toLowerCase().includes(query)))
-      .map(conv => ({ ...conv, follow: followUp(conv, this.data.isClient), bg: C.avaColor(conv.counterpart.color || 'blue') }))
+    const query = normalized(this.data.query)
+    const current = []
+    for (const conv of all) {
+      if (selected && conv.need_id !== selected.id) continue
+      const row = searchThread(conv, query, this.data.kind, this.limits?.get(conv.id) || 3)
+      if (!row) continue
+      row.follow = followUp(conv, this.data.isClient)
+      row.bg = C.avaColor(conv.counterpart.color || 'blue')
+      current.push(row)
+    }
     const list = current.filter(conv => (!this.unreadOnly || conv.unread > 0) && (!this.data.followOnly || conv.follow))
     this.setData({ list, trialCount: trials.length, trialTodo: trials.filter(row => row.group === 'mine').length,
       projects: [{ id: '', title: '全部项目' }, ...projects], filterTitle: selected ? selected.title : '',
@@ -66,7 +124,30 @@ Page(live({
   },
 
   onQuery (event) {
-    this.setData({ query: event.detail.value }, () => this.refresh())
+    this.updateSearch({ query: event.detail.value })
+  },
+
+  clearQuery () {
+    this.updateSearch({ query: '' })
+  },
+
+  onKind (event) {
+    const { kind } = event.currentTarget.dataset
+    if (!kinds.some(item => item.key === kind)) return
+    this.updateSearch({ kind })
+  },
+
+  updateSearch (patch) {
+    this.limits = new Map()
+    this.setData(patch)
+    this.refresh()
+  },
+
+  moreMatches (event) {
+    const row = this.data.list.find(item => item.id === event.currentTarget.dataset.id)
+    if (!row || row.matchCount <= row.matches.length) return
+    this.limits.set(row.id, row.matches.length + 10)
+    this.refresh()
   },
 
   onFollow () {
@@ -81,7 +162,8 @@ Page(live({
   },
 
   showAll () {
-    this.setData({ query: '', followOnly: false })
+    this.limits = new Map()
+    this.setData({ query: '', kind: 'all', followOnly: false })
     this.filter = ''
     this.unreadOnly = false
     this.refresh()
@@ -91,7 +173,11 @@ Page(live({
     wx.switchTab({ url: '/pages/me/index' })
   },
 
-  onOpen (e) {
-    wx.navigateTo({ url: '/pages/chat/index?cid=' + e.currentTarget.dataset.id })
+  onOpen (event) {
+    const { id, message } = event.currentTarget.dataset
+    const row = this.data.list.find(item => item.id === id)
+    if (!row || (message !== undefined && !row.matches.some(item => item.id === Number(message)))) return
+    const suffix = message === undefined ? '' : '&messageId=' + Number(message)
+    wx.navigateTo({ url: '/pages/chat/index?cid=' + encodeURIComponent(id) + suffix })
   }
 }, true))
