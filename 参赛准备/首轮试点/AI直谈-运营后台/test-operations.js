@@ -300,6 +300,81 @@ test('B2 只读检查识别测试标题的常见输入差异，核对同一需�
   assert.match(readiness(view), /多条/)
 })
 
+test('独立审核员预检：拒绝缺组、管理员、非成员和异常结果，不披露账户或临时授权', () => {
+  const { reviewerName, reviewerStatus } = require('./reviewer.js')
+  for (const result of ['missing', 'admin', 'outside', '', 'desk-only', 'S-1-5-18', 'S-1-5-21-1-2-3-4\nother']) {
+    assert.throws(() => reviewerName(() => result), /审核组|标准 Windows/)
+  }
+  const first = () => 'S-1-5-21-1-2-3-1001'
+  const name = reviewerName(first)
+  assert.match(name, /^审核员-[0-9a-f]{12}$/)
+  assert.equal(reviewerName(first), name)
+  assert.notEqual(reviewerName(() => 'S-1-5-21-1-2-3-1002'), name)
+  const output = reviewerStatus({ AIMATCH_OPERATOR: '非审核员代号', AIMATCH_BACKUP_REVISION: '34',
+    TENCENTCLOUD_SECRETID: 'not-for-display', TENCENTCLOUD_SECRETKEY: 'not-for-display', TENCENTCLOUD_SESSIONTOKEN: 'not-for-display' }, first)
+  assert.match(output, /未验证有效性和权限/)
+  assert.match(output, /人工核对恢复点/)
+  assert.doesNotMatch(output, /S-1-5-|not-for-display|非审核员代号/)
+  const unavailable = reviewerStatus({}, () => { throw new Error('private-error') })
+  assert.match(unavailable, /无法核对/)
+  assert.doesNotMatch(unavailable, /private-error/)
+})
+
+test('独立审核员的专用账户失效后停止读取、看凭证和提交，不发起数据库访问', async () => {
+  const { room, needId } = fixture()
+  room.deskVersion = 2
+  room.needs[0].title = '【B2测试】单条授权'
+  const scope = writeScope({ AIMATCH_TARGET: needId, AIMATCH_BACKUP_REVISION: String(room.revision) })
+  let reads = 0
+  let transactions = 0
+  const db = { collection: () => ({ doc: () => ({ get: async () => {
+    reads++
+    return { data: { room } }
+  } }) }), runTransaction: async () => { transactions++ } }
+  let current = agent.name
+  const desk = cloudSource(db, agent, scope, () => current)
+  assert.equal((await desk.read()).deskReady, true)
+  current = '另一位审核员'
+  await assert.rejects(desk.read(), /身份已变更/)
+  await assert.rejects(desk.inspect('vr_fixture'), /身份已变更/)
+  await assert.rejects(desk.write(command(room, 'hide', needId)), /身份已变更/)
+  assert.equal(reads, 1)
+  assert.equal(transactions, 0)
+})
+
+test('B2 专职审核：企业方和举报方不能自审，独立操作员也不能改未标记的举报', async () => {
+  const { room, company, talent, needId } = fixture()
+  room.deskVersion = 2
+  accounts.apply(room, talent, 'report', { kind: 'need', target: needId, category: '其他问题', detail: '本机模拟反馈' })
+  const report = room.reports[0]
+  const scope = writeScope({ AIMATCH_TARGET: report.id, AIMATCH_BACKUP_REVISION: String(room.revision) })
+  const get = async () => ({ data: { room: structuredClone(room) } })
+  const logs = []
+  const db = { runTransaction: async apply => {
+    let patch, entry
+    const result = await apply({ collection: () => ({ doc: id => id === 'pilot_v1'
+      ? { get, update: async changes => { patch = changes; return { updated: 1 } } }
+      : { create: async log => { entry = log; return { inserted: 1 } } } }) })
+    for (const [key, value] of Object.entries(patch)) room[key.slice(5)] = value
+    logs.push(entry)
+    return result
+  } }
+  const desk = cloudSource(db, agent, scope, () => agent.name)
+  const handle = command(room, 'handling', report.id)
+  await assert.rejects(desk.write(handle), /说明以【B2测试】/)
+  report.detail = '【B2测试】本机模拟反馈'
+  for (const id of [company.id, talent.id]) await assert.rejects(cloudSource(db, { ...agent, id }, scope).write(handle), /本人/)
+  assert.equal(logs.length, 0)
+  await desk.write(handle)
+  await assert.rejects(desk.write(handle), /刷新/)
+  const reply = { ...command(room, 'resolved', report.id), note: '已核对模拟反馈，联调完成。' }
+  await desk.write(reply)
+  assert.deepEqual(logs.map(log => [log.action, log.operator]), [['handling', agent.name], ['resolved', agent.name]])
+  assert.equal(accounts.snapshot(room, talent).me.reports[0].note, reply.note)
+  assert.deepEqual(accounts.snapshot(room, company).me.reports, [])
+  assert.equal(room.needs[0].status, 'open')
+})
+
 test('B2 单条授权要求备份版本和指定记录，不允许固定档案、多个编号或简称', () => {
   const config = { AIMATCH_TARGET: 'n33_1800000000000', AIMATCH_BACKUP_REVISION: '33' }
   assert.deepEqual(writeScope(config), { target: config.AIMATCH_TARGET, revision: 33 })

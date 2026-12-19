@@ -77,6 +77,7 @@ async function start () {
     const readOnly = process.argv.includes('--test-read')
     const b2 = process.argv.includes('--b2')
     if (b2 && (readOnly || process.env.AIMATCH_MODE !== 'test-write')) throw new OperationError('B2 需要独立的测试写入配置，未启动工作台。')
+    if (!b2 && !readOnly && process.env.AIMATCH_MODE === 'test-write') throw new OperationError('写入模式必须明确使用 --b2，未启动工作台。')
     const source = readOnly
       ? require('./read-only.js').cliReader(require('../AI直谈-双机联调版/aimatch/config/cloud.js').env)
       : connect(process.env)

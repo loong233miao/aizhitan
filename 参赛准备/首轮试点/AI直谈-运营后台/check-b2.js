@@ -126,8 +126,11 @@ function readiness (view) {
     : '发现标题写法不同的在招测试需求。仅供只读核对，不能直接下架或恢复；核对后可测举报，无需重发。'
   const reports = view.reports.filter(row => row.kind === 'need' && row.needId === need.id)
   if (!reports.length) return summary + '\n尚未收到该需求的举报，请用求职者身份在详情底部选择「举报这条需求 → 其他问题」。'
-  if (reports.length !== 1 || !reports[0].detail.startsWith('【B2测试】')) {
+  if (reports.length !== 1) {
     return summary + '\n已有关联举报，请在只读后台核对记录和测试标记，勿重复提交。'
+  }
+  if (!reports[0].detail.startsWith('【B2测试】')) {
+    return summary + '\n已有关联举报，但说明缺少【B2测试】前缀。本条仅供查看，独立审核员也不能处理，勿重复提交。'
   }
   return summary + '\n已收到一条带测试标记的需求举报，请在只读后台核对举报状态，勿重复提交。'
 }

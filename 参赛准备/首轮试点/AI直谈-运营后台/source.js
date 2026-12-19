@@ -3,6 +3,7 @@ const { fresh } = require('../小程序试点版/aimatch/utils/room.js')
 const trust = require('../小程序试点版/aimatch/utils/trust.js')
 const proof = require('../小程序试点版/cloudfunctions/aimatch/utils/proof.js')
 const crypto = require('node:crypto')
+const { reviewerName, hasTemporaryConfig } = require('./reviewer.js')
 
 function examples (now = Date.now()) {
   const room = fresh(false)
@@ -110,7 +111,10 @@ function checkScope (room, actor, scope, id) {
   }
 }
 
-function cloudSource (database, actor, scope) {
+function cloudSource (database, actor, scope, checkReviewer) {
+  function verifyOperator () {
+    if (checkReviewer && checkReviewer() !== actor.name) throw new OperationError('独立审核员身份已变更，请关闭工作台。')
+  }
   const doc = connection => connection.collection('aimatch_rooms').doc('pilot_v1')
   async function get (ref) {
     return pilotRoom((await ref.get()).data)
@@ -126,17 +130,20 @@ function cloudSource (database, actor, scope) {
   }
   return { mode: 'test', actor, target: scope?.target,
     async read () {
+      verifyOperator()
       const room = await get(doc(database))
       if (scope && room.deskVersion === 2) checkScope(room, actor, scope, scope.target)
       return project(room)
     },
     async inspect (id) {
+      verifyOperator()
       const room = await get(doc(database))
       checkScope(room, actor, scope, id)
       return inspect(database, room, id)
     },
     async write (input) {
       if (!actor.writable) throw new OperationError('当前工作台只读')
+      verifyOperator()
       const committed = await database.runTransaction(async transaction => {
         const ref = doc(transaction)
         const room = await get(ref)
@@ -167,19 +174,19 @@ function connect (env) {
   const { env: testEnvironment } = require('../AI直谈-双机联调版/aimatch/config/cloud.js')
   if (!['test-read', 'test-write'].includes(env.AIMATCH_MODE) || !/^aizhitan-test-[a-z0-9]+$/.test(testEnvironment || '') ||
     env.AIMATCH_ENV !== testEnvironment) throw new OperationError('仅允许明确指定双机联调测试环境')
-  const name = env.AIMATCH_OPERATOR?.trim()
-  if (!name || !/^[\u4e00-\u9fa5a-zA-Z0-9_-]{2,16}$/.test(name)) throw new OperationError('请配置 2–16 字的操作员代号')
   const writable = env.AIMATCH_MODE === 'test-write'
-  if (writable && !/^(?:co_|p_)[a-f0-9]{24}$|^(?:co1|p1|desk-only)$/.test(env.AIMATCH_OPERATOR_PROFILE || '')) {
-    throw new OperationError('写入模式需指定操作员对应的档案编号或专职后台身份')
+  if (writable && env.AIMATCH_OPERATOR_PROFILE !== 'desk-only') {
+    throw new OperationError('B2 仅允许独立电脑审核员，不使用小程序档案。')
   }
+  const name = writable ? reviewerName() : env.AIMATCH_OPERATOR?.trim()
+  if (!name || !/^[\u4e00-\u9fa5a-zA-Z0-9_-]{2,16}$/.test(name)) throw new OperationError('请配置 2–16 字的操作员代号')
   const scope = writable ? writeScope(env) : null
   const { TENCENTCLOUD_SECRETID: secretId, TENCENTCLOUD_SECRETKEY: secretKey, TENCENTCLOUD_SESSIONTOKEN: sessionToken } = env
-  if (!secretId || !secretKey || !sessionToken) throw new OperationError('未配置测试环境的临时授权，无法连接')
+  if (!hasTemporaryConfig(env)) throw new OperationError('未配置测试环境的临时授权，无法连接')
   let sdk
   try { sdk = require('@cloudbase/node-sdk') } catch { throw new OperationError('请先安装后台的 CloudBase 依赖') }
   const app = sdk.init({ env: testEnvironment, secretId, secretKey, sessionToken, throwOnCode: true })
-  return cloudSource(app.database(), { name, writable, id: env.AIMATCH_OPERATOR_PROFILE || 'viewer' }, scope)
+  return cloudSource(app.database(), { name, writable, id: writable ? 'desk-only' : 'viewer' }, scope, writable ? reviewerName : null)
 }
 
 module.exports = { demoSource, cloudSource, examples, connect, pilotRoom, writeScope }
