@@ -33,10 +33,11 @@
   <view class="conv__main">
     <view class="conv__hd">
       <text class="conv__name">{{item.counterpart.name}}</text>
+      <view class="pin-control" data-id="{{item.id}}" catchtap="togglePin" aria-role="button">{{item.pinned ? '取消置顶' : '置顶'}}</view>
       <text class="conv__time">{{item.timeText}}</text>
     </view>
     <view class="conv__need">{{item.withdrawn ? '已撤销 · ' : ''}}{{item.needTitle}} · {{item.needBudget}}</view>
-    <view class="conv__last"><text class="conv__phase" wx:if="{{item.follow || item.phaseLabel}}">{{item.follow || item.phaseLabel}} · </text>{{item.matchCount ? item.matchCount + ' 条匹配记录' : item.lastText}}</view>
+    <view class="conv__last"><text class="urgent" wx:if="{{item.blocked || item.due || item.hasDraft}}">{{item.blocked ? '已暂停沟通' : item.due || '有草稿'}} · </text><text class="conv__phase" wx:if="{{item.follow || item.phaseLabel}}">{{item.follow || item.phaseLabel}} · </text>{{item.matchCount ? item.matchCount + ' 条匹配记录' : item.lastText}}</view>
   </view>
   <view wx:if="{{item.unread > 0}}" class="badge">{{item.unread}}</view>
   <view wx:if="{{item.matchCount}}" class="matches">

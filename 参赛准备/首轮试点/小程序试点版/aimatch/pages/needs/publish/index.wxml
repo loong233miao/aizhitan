@@ -34,6 +34,14 @@
     <view class="brief-sub">怎么验收</view><view>{{advice.criteria}}</view>
     <view class="brief-sub">预算建议</view>
     <view>{{advice.budgetLabel ? '从原文提取：' + advice.budgetLabel + '。' : '没有明确区间时，建议先面议。'}}{{advice.cost}}</view>
+    <view class="brief-sub">核对收到的报价 · 选填</view>
+    <view class="brief-note">按同一周期比较。空白费用不计入，金额单位为元。只在本机计算，不会发送给模型或写入需求。</view>
+    <view class="quote-fields">
+      <view wx:for="{{quoteFields}}" wx:key="*this" class="quote-field"><text>{{item}}</text>
+        <input class="input" type="number" maxlength="{{index === 3 ? 3 : 8}}" placeholder="未填" value="{{costs[index]}}" data-index="{{index}}" bindinput="onCost"/>
+      </view>
+    </view>
+    <view wx:if="{{estimate}}" class="quote-total">{{estimate}}</view>
     <view class="brief-sub">再确认两件事 · 选填</view>
     <view wx:for="{{advice.questions}}" wx:key="index" class="brief-question">
       <view>{{item}}</view>

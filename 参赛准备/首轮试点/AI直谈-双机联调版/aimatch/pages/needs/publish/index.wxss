@@ -117,3 +117,6 @@
 }
 .verify-entry { display: flex; align-items: center; justify-content: space-between; gap: 14rpx; background: #edf8f6; color: #006e62; padding: 24rpx; margin-top: 22rpx; border-radius: 20rpx; font-size: 28rpx; }
 .verify-entry text { flex: none; font-weight: 600; }
+.quote-fields { display: flex; flex-wrap: wrap; justify-content: space-between; }
+.quote-field { width: 48%; font-size: 26rpx; margin: 14rpx 0; }
+.quote-total { padding: 18rpx; color: #075d56; background: var(--brand-weak); border-radius: 14rpx; line-height: 1.65; }

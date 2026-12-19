@@ -71,6 +71,10 @@
   </view>
 
   <view class="panel preferences">
+    <navigator class="pref-row" hover-class="pressed" url="/pages/pipeline/index">
+      <image src="/assets/me/target.svg"/><view class="pref-main">{{isClient ? '人才跟进' : '我的项目'}}<view class="pref-hint">{{isClient ? '候选人对比、意向与个人备注' : '感兴趣、已沟通、合作中和已结束'}}</view></view>
+      <text class="pref-status">管理</text><view class="arw"></view>
+    </navigator>
     <navigator class="pref-row" hover-class="pressed" url="/pages/projects/index">
       <image src="/assets/me/board.svg"/><view class="pref-main">项目进度<view class="pref-hint">试做邀请、交付版本与验收评价</view></view>
       <text class="pref-status">查看</text><view class="arw"></view>

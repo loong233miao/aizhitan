@@ -12,7 +12,7 @@ function partId (ref, index) {
 
 function checkSender (state, account, cid) {
   if ((state.restrictedUsers || []).includes(account.id)) throw new Error('账号已限制操作')
-  if (!accounts.snapshot(state, account).convs.some(item => item.id === cid)) throw new Error('会话不可访问')
+  if (!accounts.snapshot(state, account).convs.some(item => item.id === cid && !item.blocked)) throw new Error('会话不可访问')
 }
 
 async function pending (transaction, account, data) {

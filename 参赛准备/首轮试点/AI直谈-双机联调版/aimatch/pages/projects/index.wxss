@@ -28,3 +28,4 @@
 .link { color: var(--brand); padding: 24rpx 0; }
 .action { color: var(--brand); background: var(--brand-weak); padding: 17rpx 26rpx; border-radius: 18rpx; font-weight: 600; }
 .primary { color: white; background: var(--brand); }
+.due-soon { color: #a64b13; font-weight: 600; }

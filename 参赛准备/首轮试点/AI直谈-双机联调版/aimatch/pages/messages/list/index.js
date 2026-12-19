@@ -3,6 +3,7 @@ const store = require('../../../utils/store.js')
 const C = require('../../../config/constants.js')
 const { collectProjects } = require('../../../utils/projects.js')
 const { clockTime } = require('../../../utils/format.js')
+const { readWorkspace, saveEntry } = require('../../../utils/workspace.js')
 
 const kinds = [
   { key: 'all', label: '全部记录' }, { key: 'image', label: '图片' }, { key: 'file', label: 'PDF' },
@@ -55,17 +56,20 @@ function searchThread (thread, query, kind, limit) {
 }
 
 function followUp (thread, isClient) {
+  if (thread.blocked) return ''
   const messages = thread.messages || []
   for (const message of messages.slice().reverse()) {
     const payload = message.payload || {}
     if (message.kind === 'contact' && !message.mine && payload.status === 'pending') return '待确认交换'
     if (message.kind !== 'trial') continue
+    if (payload.extension && payload.extension.role !== (isClient ? 'client' : 'provider')) return '待确认延期'
     if (!isClient && payload.status === 'pending' && !message.mine) return '待确认邀约'
     if (!isClient && ['working', 'revision'].includes(payload.phase)) return payload.phase === 'working' ? '待交付' : '待修改'
     if (isClient && payload.phase === 'submitted') return '待验收'
     if (isClient && payload.phase === 'accepted') return '待评价'
   }
-  return messages.length && !messages[messages.length - 1].mine ? '待回复' : ''
+  const last = messages[messages.length - 1]
+  return last && !last.mine && !last.payload?.recalled ? '待回复' : ''
 }
 
 Page(live({
@@ -98,6 +102,8 @@ Page(live({
   refresh () {
     const all = store.getConvs()
     const trials = collectProjects(all, this.data.isClient)
+    const due = new Map(trials.filter(row => row.due?.urgent).map(row => [row.cid, row.due.label]))
+    const local = readWorkspace(store.getMe())
     const projects = Array.from(new Map(all.map(conv => [conv.need_id, { id: conv.need_id, title: conv.needTitle }])).values())
     const selected = projects.find(item => item.id === this.filter)
     const query = normalized(this.data.query)
@@ -106,11 +112,17 @@ Page(live({
       if (selected && conv.need_id !== selected.id) continue
       const row = searchThread(conv, query, this.data.kind, this.limits?.get(conv.id) || 3)
       if (!row) continue
+      const state = local[conv.id] || {}
+      row.pinned = state.pinned || 0
+      row.hasDraft = !!state.draft && !conv.blocked
+      row.due = due.get(conv.id) || ''
+      row.blocked = conv.blocked
       row.follow = followUp(conv, this.data.isClient)
       row.bg = C.avaColor(conv.counterpart.color || 'blue')
       current.push(row)
     }
     const list = current.filter(conv => (!this.unreadOnly || conv.unread > 0) && (!this.data.followOnly || conv.follow))
+      .sort((first, second) => second.pinned - first.pinned)
     this.setData({ list, trialCount: trials.length, trialTodo: trials.filter(row => row.group === 'mine').length,
       projects: [{ id: '', title: '全部项目' }, ...projects], filterTitle: selected ? selected.title : '',
       followCount: current.filter(item => item.follow).length,
@@ -171,6 +183,11 @@ Page(live({
 
   onIdentity () {
     wx.switchTab({ url: '/pages/me/index' })
+  },
+
+  togglePin (event) {
+    const row = this.data.list.find(item => item.id === event.currentTarget.dataset.id)
+    if (row && saveEntry(store.getMe(), row.id, { pinned: row.pinned ? 0 : Date.now() })) this.refresh()
   },
 
   onOpen (event) {

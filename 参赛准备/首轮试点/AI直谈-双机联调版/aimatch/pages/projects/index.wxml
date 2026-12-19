@@ -20,6 +20,7 @@
     <view class="caption">{{item.peer}} · 试做 #{{item.id}}{{item.withdrawn ? ' · 招募已结束' : ''}}</view>
     <view class="brief">{{item.samples}}</view>
     <view class="detail">约定时间：{{item.date}}</view>
+    <view wx:if="{{item.due}}" class="detail {{item.due.urgent ? 'due-soon' : ''}}">{{item.due.label}}</view>
     <view class="detail" wx:if="{{item.criteria}}">验收标准：{{item.criteria}}</view>
     <view class="note" wx:if="{{item.lastNote}}">{{item.round ? '第 ' + item.round + ' 版 · ' : ''}}{{item.stars ? item.stars + ' 星 · ' : ''}}{{item.lastNote}}</view>
     <view wx:if="{{expanded === item.key}}" class="history">

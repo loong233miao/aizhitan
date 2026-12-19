@@ -30,7 +30,7 @@
     <view class="arw ctx__arw"></view>
   </view>
 
-  <view class="contact-tools">
+  <view class="contact-tools" wx:if="{{!conv.blocked}}">
     <view class="tool" bindtap="onProfile" aria-role="button" hover-class="tool--pressed">
       <image src="{{isClient ? '/assets/me/file.svg' : '/assets/me/building.svg'}}"/>
       <text>{{isClient ? '查看简历' : '企业资质'}}</text>
@@ -70,7 +70,9 @@
         <view class="msg__body {{item.mine ? 'msg__body--me' : ''}}">
 
         <!-- 普通文字 -->
-        <view wx:if="{{item.kind === 'text'}}" class="bubble">{{item.text}}</view>
+        <view wx:if="{{item.replyTo}}" class="reply-context" bindtap="locateQuote" data-id="{{item.replyTo}}">引用：{{item.replyText}}</view>
+        <view wx:if="{{item.kind === 'text'}}" class="bubble" bindlongpress="messageActions" data-id="{{item.id}}">{{item.text}}</view>
+        <view wx:if="{{item.kind === 'recalled'}}" class="recall-note">{{item.mine ? '你' : '对方'}}撤回了一条消息</view>
         <view wx:if="{{item.delivery}}" class="material-bubble">
           <template is="delivery-materials" data="{{delivery: item.delivery}}"/>
         </view>
@@ -140,7 +142,7 @@
           </view>
           <view class="tcard__row">
             <text class="tcard__k">时间</text>
-            <text class="tcard__v">{{item.trial.date}}</text>
+            <text class="tcard__v">{{item.trial.date}}{{item.due ? ' · ' + item.due.label : ''}}</text>
           </view>
           <view class="tcard__row" wx:if="{{item.trial.criteria}}">
             <text class="tcard__k">验收</text>
@@ -151,18 +153,29 @@
             <text class="tcard__v">{{item.trial.round ? '第 ' + item.trial.round + ' 版 · ' : ''}}{{item.trial.stars ? item.trial.stars + ' 星 · ' : ''}}{{item.trial.lastNote}}</text>
           </view>
           <block wx:if="{{item.latestDelivery}}"><template is="delivery-materials" data="{{delivery: item.latestDelivery}}"/></block>
+          <block wx:if="{{!conv.blocked && (item.trial.phase === 'working' || item.trial.phase === 'revision')}}">
+            <block wx:if="{{item.trial.extension}}">
+              <view class="material-meta">{{item.trial.extension.role === role ? '已申请延期至' : '对方希望延期至'}} {{item.trial.extension.date}}，确认前按原约定执行。</view>
+              <view wx:if="{{item.trial.extension.role === role}}" class="drop-quote" data-id="{{item.id}}" data-decision="cancel" bindtap="reschedule">撤销延期申请</view>
+              <view wx:else class="tcard__acts">
+                <view class="tcard__btn tcard__btn--ghost" data-id="{{item.id}}" data-decision="reject" bindtap="reschedule">保留原日期</view>
+                <view class="tcard__btn" data-id="{{item.id}}" data-decision="approve" bindtap="reschedule">同意延期</view>
+              </view>
+            </block>
+            <picker wx:else mode="date" start="{{today}}" data-id="{{item.id}}" data-decision="propose" bindchange="reschedule"><view class="drop-quote">协商延期 ›</view></picker>
+          </block>
           <view wx:if="{{item.canAnswer}}" class="tcard__acts">
             <view class="tcard__btn tcard__btn--ghost" data-id="{{item.id}}" bindtap="onDeclineTrial">婉拒</view>
-            <view class="tcard__btn" data-id="{{item.id}}" bindtap="onAcceptTrial">{{preview ? '接受试做' : '接受试测'}}</view>
+            <view wx:if="{{!conv.blocked}}" class="tcard__btn" data-id="{{item.id}}" bindtap="onAcceptTrial">{{preview ? '接受试做' : '接受试测'}}</view>
           </view>
-          <view wx:if="{{role === 'provider' && (item.trial.phase === 'working' || item.trial.phase === 'revision')}}" class="tcard__acts">
+          <view wx:if="{{!conv.blocked && role === 'provider' && (item.trial.phase === 'working' || item.trial.phase === 'revision')}}" class="tcard__acts">
             <view class="tcard__btn" data-id="{{item.id}}" data-step="deliver" bindtap="openStep">{{item.trial.phase === 'revision' ? '提交修改版' : '提交试做结果'}}</view>
           </view>
-          <view wx:if="{{role === 'client' && item.trial.phase === 'submitted'}}" class="tcard__acts">
+          <view wx:if="{{!conv.blocked && role === 'client' && item.trial.phase === 'submitted'}}" class="tcard__acts">
             <view class="tcard__btn tcard__btn--ghost" data-id="{{item.id}}" data-step="revise" bindtap="openStep">要求修改</view>
             <view class="tcard__btn" data-id="{{item.id}}" data-step="accept" bindtap="openStep">验收通过</view>
           </view>
-          <view wx:if="{{role === 'client' && item.trial.phase === 'accepted'}}" class="tcard__acts">
+          <view wx:if="{{!conv.blocked && role === 'client' && item.trial.phase === 'accepted'}}" class="tcard__acts">
             <view class="tcard__btn" data-id="{{item.id}}" data-step="rate" bindtap="openStep">评价本次试做</view>
           </view>
           <view wx:if="{{item.trial.phase === 'working' || item.trial.phase === 'submitted' || item.trial.phase === 'revision'}}" class="stop" data-id="{{item.id}}" data-step="stop" bindtap="openStep">终止试做</view>
@@ -178,8 +191,13 @@
     <view class="scroll-pad"></view>
   </scroll-view>
 
-  <view wx:if="{{highlightId}}" class="history-return" bindtap="showLatest" aria-role="button">进入会话并回复{{conv.unread ? ' · ' + conv.unread + ' 条未读' : ''}}</view>
+  <view wx:if="{{highlightId}}" class="history-return" bindtap="showLatest" aria-role="button">回到会话{{conv.unread ? ' · ' + conv.unread + ' 条未读' : ''}}</view>
+  <view wx:elif="{{conv.blocked}}" class="history-return">
+    <view>双方已暂停沟通 · 历史记录保留</view>
+    <view class="exchange-row"><view class="exchange-action secondary" bindtap="onReport">举报</view><view class="exchange-action" bindtap="toggleBlock">{{conv.blockedByMe ? '解除屏蔽' : '我也屏蔽'}}</view></view>
+  </view>
   <block wx:else>
+  <view wx:if="{{quote}}" class="quote-line"><text class="reply-context">回复：{{quote.text}}</text><text class="drop-quote" bindtap="clearQuote">取消引用</text></view>
   <view class="quick">
     <view wx:if="{{resumePrivate}}" class="quick__i quick__i--act" bindtap="onShareResume">{{sharedResume ? '撤销简历授权' : '授权详细简历'}}</view>
     <view wx:if="{{role === 'provider'}}" class="quick__i quick__i--act" bindtap="openCase">＋ 发案例</view>
@@ -234,7 +252,9 @@
     <view class="media-tool" bindtap="onMedia" data-type="file" aria-role="button"><image src="/assets/me/file.svg"/>PDF 文件</view>
     <view class="media-tool" bindtap="onMedia" data-type="place" aria-role="button"><image src="/assets/me/pin.svg"/>位置</view>
     <view class="media-hint">图片自动压缩 · PDF 最大 10 MB</view>
+    <view class="media-hint">长按文字可引用，自己新发的普通文字两分钟内可撤回</view>
     <view class="report-link" bindtap="onReport" aria-role="button">举报此会话</view>
+    <view class="report-link" bindtap="toggleBlock" aria-role="button">屏蔽这个账号</view>
   </view>
   </block>
 </view>
@@ -248,12 +268,14 @@
   <scroll-view class="sheet__body" scroll-y>
     <view class="sheet__hint">{{preview ? '先确认试做费用、授权范围和修改次数。接受邀请不代表已付款或验收。' : '对方接受后进入试测，结果按这里写的验收标准判。'}}</view>
     <view class="fld">
-      <view class="fld__t">{{preview ? '试做内容' : '样品数量'}}</view>
+      <view wx:if="{{!tSamples || !tCriteria}}" class="date-choice" bindtap="suggestTrial" aria-role="button">按需求补齐空白项 · 本机建议，发送前请核对</view>
+      <view class="fld__t">{{preview ? '试做内容' : '试测范围与样品数量'}}</view>
       <input class="fld__input" value="{{tSamples}}" placeholder="{{preview ? preview.scope : '比如：300 张'}}" placeholder-class="fld__ph" bindinput="onTSamples" />
     </view>
     <view class="fld">
       <view class="fld__t">{{preview ? '预览交付时间' : '期望寄出时间'}}</view>
-      <input class="fld__input" value="{{tDate}}" placeholder="比如：12 月 10 日" placeholder-class="fld__ph" bindinput="onTDate" />
+      <picker mode="date" start="{{today}}" value="{{tDate || today}}" bindchange="onTDate"><view class="date-choice">{{tDate || '选择日期，开启项目内到期提醒'}} ›</view></picker>
+      <view wx:if="{{tDate}}" class="drop-quote" bindtap="clearDate">清除日期，改为待定</view>
     </view>
     <view class="fld">
       <view class="fld__t">验收标准（必填）</view>

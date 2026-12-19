@@ -19,7 +19,20 @@ function stamp (time) {
   return `${date.getMonth() + 1}月${date.getDate()}日 ${clockTime(time)}`
 }
 
-function collectProjects (threads, isClient) {
+function dayString (date = new Date()) {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
+}
+
+function deadline (value, state, today) {
+  if (!['working', 'revision'].includes(state) || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const date = new Date(value + 'T00:00:00Z')
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null
+  const days = (date.getTime() - Date.parse(today + 'T00:00:00Z')) / 86400000
+  const label = days < 0 ? `已逾期 ${-days} 天` : days === 0 ? '今天交付' : days === 1 ? '明天交付' : `距交付 ${days} 天`
+  return { days, label, urgent: days <= 1 }
+}
+
+function collectProjects (threads, isClient, today = dayString()) {
   const role = isClient ? 'client' : 'provider'
   const rows = []
   for (const thread of threads) {
@@ -30,11 +43,13 @@ function collectProjects (threads, isClient) {
         const phase = payload.status === 'confirmed' ? payload.phase : payload.status
         const state = Object.prototype.hasOwnProperty.call(stages, phase) ? phase : 'legacy'
         const stage = stages[state]
-        const mine = stage.owner === role
+        const requested = payload.extension && payload.extension.role !== role && !thread.blocked
+        const mine = !thread.blocked && (stage.owner === role || requested)
         const group = mine ? 'mine' : stage.owner && state !== 'accepted' ? 'waiting' : 'done'
         const row = { key: `${thread.id}:${message.id}`, cid: thread.id, id: message.id, title: thread.needTitle,
-          peer: thread.counterpart.name, withdrawn: thread.withdrawn, state, group,
-          label: mine && state === 'accepted' ? '待评价' : stage.label, action: mine ? stage.action : '查看试做卡',
+          peer: thread.counterpart.name, withdrawn: thread.withdrawn, state, group, due: deadline(payload.date, state, today),
+          label: thread.blocked ? '已暂停沟通' : requested ? '待确认延期' : mine && state === 'accepted' ? '待评价' : stage.label,
+          action: requested ? '处理延期' : mine ? stage.action : '查看试做卡',
           samples: payload.samples || '', date: payload.date || '待定', criteria: payload.criteria || '',
           lastNote: payload.lastNote || '', round: payload.round || 0, stars: payload.stars || 0,
           started: stamp(message.ts), updated: message.ts || 0, history: [] }
@@ -43,7 +58,7 @@ function collectProjects (threads, isClient) {
         continue
       }
       const row = cards.get(payload.trialId)
-      const event = stages[payload.phase]?.event
+      const event = payload.phase === 'schedule' ? { propose: '申请延期', approve: '同意延期', reject: '拒绝延期', cancel: '撤销延期申请' }[payload.decision] : stages[payload.phase]?.event
       if (!row || message.kind !== 'text' || !event) continue
       const text = message.text || ''
       const separator = text.indexOf('：')
@@ -53,7 +68,8 @@ function collectProjects (threads, isClient) {
       row.updated = message.ts || row.updated
     }
   }
-  return rows.sort((first, second) => priority[first.group] - priority[second.group] || second.updated - first.updated)
+  return rows.sort((first, second) => priority[first.group] - priority[second.group] ||
+    (first.due?.days ?? Infinity) - (second.due?.days ?? Infinity) || second.updated - first.updated)
 }
 
-module.exports = { collectProjects }
+module.exports = { collectProjects, dayString, deadline }

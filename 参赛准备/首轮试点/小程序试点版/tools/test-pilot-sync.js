@@ -301,6 +301,99 @@ async function exchangeRoom (storage) {
   return { company, talent, cid, save, record, uploads, outsider: device('mock-B') }
 }
 
+test('屏蔽覆盖同一双方所有项目，撤销交换和简历授权，互相屏蔽时不能单方面恢复', async () => {
+  const { company, talent, outsider, cid, save, record } = await exchangeRoom()
+  await talent('send', { cid, text: '开始沟通' })
+  const need = await company('addNeed', { category: 'small', title: '第二条网页需求', negotiable: true, desc: '制作一份适配两种设备的产品首页预览与交付说明。' })
+  const needId = need.value.id
+  const second = (await talent('direct', { needId })).value.id
+  await talent('resumePrivacy', { restricted: true })
+  await talent('shareResume', { cid, allow: true })
+  const firstVersion = await save(company, 'wechat', 'mock-company')
+  const secondVersion = await save(talent, 'wechat', 'mock-talent')
+  const card = await company('requestContact', { cid, key: 'wechat', version: firstVersion })
+  const msgId = card.view.convs[0].messages.at(-1).id
+  const exchange = { cid, msgId, key: 'wechat' }
+  await talent('respondContact', { ...exchange, decision: 'accept', version: secondVersion })
+  assert.equal((await talent('revealContact', exchange)).value.contact, 'mock-company')
+  assert.ok((await outsider('blockPeer', { cid, block: true })).error)
+  const blocked = await company('blockPeer', { cid, block: true })
+  assert.equal(blocked.view.convs[0].blockedByMe, true)
+  assert.equal(blocked.view.companies[0].blocks, undefined)
+  const view = (await talent('sync')).view
+  assert.equal(view.me.resumeGrants.length, 0)
+  assert.ok(view.convs.every(item => item.blocked && !item.blockedByMe))
+  assert.ok(view.companies.every(item => !item.blocks))
+  const revision = record.room.revision
+  for (const [action, input] of [['send', { cid, text: '拒收' }], ['replyText', { cid, msgId: 1, text: '拒收' }],
+    ['send', { cid: second, text: '拒收' }], ['direct', { needId }], ['revealContact', exchange], ['shareResume', { cid, allow: true }],
+    ['startPdf', { cid, name: '附件.pdf', bytes: 800000 }]]) assert.ok((await talent(action, input)).error, action)
+  assert.equal(record.room.revision, revision)
+  await talent('blockPeer', { cid, block: true })
+  await company('blockPeer', { cid, block: false })
+  assert.ok((await company('send', { cid, text: '拒收' })).error)
+  await talent('blockPeer', { cid, block: false })
+  assert.ok((await talent('revealContact', exchange)).error)
+  assert.ok((await company('send', { cid, text: '恢复' })).value)
+})
+
+test('回复只保存消息编号，撤回同步移除原文，不允许撤回系统进度、越权或超时撤回', async () => {
+  const { company, talent, cid, record } = await exchangeRoom()
+  await talent('send', { cid, text: '临时原文' })
+  const sent = await company('replyText', { cid, msgId: 1, text: '收到' })
+  assert.equal(sent.view.convs[0].messages.at(-1).payload.replyTo, 1)
+  assert.ok((await company('recallText', { cid, msgId: 1 })).error)
+  assert.ok((await talent('recallText', { cid, msgId: 1 })).value)
+  assert.doesNotMatch(JSON.stringify(record.room.convs), /临时原文/)
+  assert.equal((await company('sync')).view.convs[0].unread, 0)
+  assert.ok((await company('replyText', { cid, msgId: 1, text: '过期' })).error)
+  record.room.convs[0].messages[1].ts -= 121000
+  assert.match((await company('recallText', { cid, msgId: 2 })).error, /两分钟/)
+  await company('trial', { cid, samples: '试做演示', criteria: '独立核对' })
+  await talent('answer', { cid, msgId: 3, accept: true })
+  assert.ok((await talent('recallText', { cid, msgId: 4 })).error)
+})
+
+test('延期只由另一方批准，申请、撤销、拒绝及交付不擅改日期，旧版本不可重放', async () => {
+  const { company, talent, cid } = await exchangeRoom()
+  const { collectProjects } = require('../aimatch/utils/projects')
+  await company('trial', { cid, samples: '试做演示', date: '2099-01-01', criteria: '独立核对' })
+  await talent('answer', { cid, msgId: 1, accept: true })
+  const change = (user, decision, version, date = '2099-01-03') => user('reschedule', { cid, msgId: 1, decision, version, date })
+  assert.ok((await change(talent, 'propose', 0, '2099-02-30')).error)
+  assert.ok((await change(talent, 'propose', 0, '2098-12-31')).error)
+  const pending = await change(talent, 'propose', 0)
+  assert.equal(pending.view.convs[0].messages[0].payload.date, '2099-01-01')
+  assert.equal(collectProjects((await company('sync')).view.convs, true)[0].action, '处理延期')
+  assert.ok((await change(talent, 'approve', 1)).error)
+  assert.ok((await change(company, 'approve', 0)).error)
+  await change(company, 'reject', 1)
+  await change(company, 'propose', 2)
+  await change(company, 'cancel', 3)
+  await change(talent, 'propose', 4)
+  const approved = await change(company, 'approve', 5, '2099-10-10')
+  assert.equal(approved.view.convs[0].messages[0].payload.date, '2099-01-03')
+  assert.equal(collectProjects(approved.view.convs, true)[0].history.length, 6)
+  await change(talent, 'propose', 6, '2099-05-01')
+  const submitted = await talent('milestone', { cid, msgId: 1, step: 'deliver', version: 7, note: '按原日期交付' })
+  assert.equal(submitted.view.convs[0].messages[0].payload.extension, undefined)
+  assert.ok((await change(company, 'approve', 8)).error)
+})
+
+test('频率限制跨会话计数，十秒后自动恢复且不影响对方', () => {
+  const state = room.fresh(true)
+  const open = title => {
+    const need = room.apply(state, 'client', 'addNeed', { category: 'small', title, negotiable: true, desc: '完成首页设计、手机和电脑端测试和交付说明。' }, state.revision++)
+    return room.apply(state, 'provider', 'direct', { needId: need.id }, state.revision++).id
+  }
+  const ids = [open('第一个网页需求'), open('第二个网页需求')]
+  for (let index = 0; index < 15; index++) room.apply(state, 'provider', 'send', { cid: ids[index % 2], text: '测试' }, 10000)
+  const data = { cid: ids[1], text: '重新发送' }
+  assert.throws(() => room.apply(state, 'provider', 'send', data, 19999), /频繁/)
+  assert.ok(room.apply(state, 'client', 'send', data, 19999))
+  assert.ok(room.apply(state, 'provider', 'send', data, 20000))
+})
+
 test('转文字默认关闭，开启后仅双方能读取已发送的语音，不接受客户端替换音频', async context => {
   const asr = require('../cloudfunctions/aimatch/utils/asr')
   const disabled = await exchangeRoom()

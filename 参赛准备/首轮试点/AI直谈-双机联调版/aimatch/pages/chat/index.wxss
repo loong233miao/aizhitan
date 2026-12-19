@@ -149,6 +149,12 @@
 .scroll-pad {
   height: 24rpx;
 }
+.reply-context, .recall-note { margin: 0 16rpx 8rpx; max-width: 470rpx; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 25rpx; color: #53686b; }
+.reply-context { background: #e4edec; border-left: 5rpx solid #599792; border-radius: 6rpx; padding: 14rpx; }
+.quote-line { display: flex; align-items: center; padding: 6rpx 18rpx; }
+.quote-line .reply-context { flex: 1; min-width: 0; }
+.drop-quote, .date-choice { padding: 16rpx; font-size: 27rpx; color: #006c64; }
+.date-choice { background: var(--brand-weak); border-radius: 14rpx; padding: 22rpx; }
 
 /* 案例卡（聊天里） */
 .ccard {

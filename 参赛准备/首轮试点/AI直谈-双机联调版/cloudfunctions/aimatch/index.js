@@ -1,5 +1,5 @@
 const cloud = require('wx-server-sdk')
-const room = require('./utils/room.js')
+const storage = require('./utils/storage.js')
 const accounts = require('./utils/accounts.js')
 const crypto = require('crypto')
 const media = require('./utils/attachment.js')
@@ -27,14 +27,12 @@ exports.main = async event => {
   if (action === 'transcribeVoice') {
     return asr.handle(db, process.env, key, legacyRole, data)
   }
-  const doc = database => database.collection('aimatch_rooms').doc('pilot_v1')
+  const mode = process.env.AIMATCH_STORAGE
   let avatar = ''
   let mime = ''
   try {
     if (['sync', 'getAvatar', 'revealContact', 'getAttachment', 'reviewProof'].includes(action)) {
-      const { data: record } = await doc(db).get()
-      if (!record) throw new Error('pilot document missing')
-      const state = record.room || room.fresh(true)
+      const state = await storage.read(db, mode)
       const account = authorize(accounts.resolve(state, key, legacyRole))
       if (!account) return { registrationRequired: true }
       if (action === 'reviewProof') {
@@ -85,10 +83,7 @@ exports.main = async event => {
       mime = jpeg ? 'image/jpeg' : 'image/png'
     }
     const result = await db.runTransaction(async transaction => {
-      const ref = doc(transaction)
-      const { data: record } = await ref.get()
-      if (!record) throw new Error('pilot document missing')
-      const state = record.room || room.fresh(true)
+      const { state, commit } = await storage.open(transaction, mode)
       let account = authorize(accounts.resolve(state, key, legacyRole))
       let value
       let attachment
@@ -139,7 +134,7 @@ exports.main = async event => {
       }
       state.deskVersion = 2
       state.revision++
-      if (Buffer.byteLength(JSON.stringify(state)) > 300000) return { error: '体验数据已满，请管理员归档' }
+      if (mode !== 'isolated-v2' && Buffer.byteLength(JSON.stringify(state)) > 300000) return { error: '体验数据已满，请管理员归档' }
       if (attachment) {
         const thread = state.convs.find(item => item.id === attachment.cid)
         const storage = attachment.segmented ? { parts: Math.ceil(attachment.bytes / media.partBytes), bytes: attachment.bytes } : { content: data.content }
@@ -154,7 +149,7 @@ exports.main = async event => {
       for (const refId of pendingRefs) {
         if (!state.verifications.some(item => item.proofRef === refId)) await photo(transaction, refId).remove()
       }
-      await ref.set({ data: { room: state } })
+      await commit(state)
       return { value, view: accounts.snapshot(state, account, event.origin) }
     })
     return result

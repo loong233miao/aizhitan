@@ -1,0 +1,34 @@
+<view class="pipeline" wx:if="{{ready}}">
+  <view class="intro">
+    <view class="heading">{{isClient ? '人才跟进' : '我的项目'}}</view>
+    <view class="muted">{{isClient ? '选两人对比技能、起报价和排期。' : '从收藏到合作，按最近一次试做更新进度。'}}收藏可与其他状态重叠。</view>
+  </view>
+  <view class="filters"><view wx:for="{{tabs}}" wx:key="key" class="filter {{group === item.key ? 'active' : ''}}" bindtap="changeGroup" data-key="{{item.key}}">{{item.label}} {{item.count}}</view></view>
+  <view wx:if="{{comparison.length}}" class="compare">
+    <view class="column" wx:for="{{comparison}}" wx:key="id">
+      <view class="name">{{item.name}}</view><view class="money">{{item.price}}</view>
+      <view>技能：{{item.skills}}</view><view>方式：{{item.service}}</view><view>{{item.availability}}</view><view>{{item.proof}}</view>
+      <view class="link" bindtap="select" data-id="{{item.id}}">移出对比</view>
+    </view>
+    <view class="column muted" wx:if="{{comparison.length === 1}}">再选择一名候选人</view>
+  </view>
+  <view wx:if="{{!list.length}}" class="entry"><view>这个分类暂时没有记录</view><view class="link" bindtap="browse">{{isClient ? '去找人才' : '去找项目'}} ›</view></view>
+  <view wx:for="{{list}}" wx:key="id" class="entry">
+    <view class="row" bindtap="open" data-id="{{item.id}}"><text class="name">{{item.name}}</text><text class="money">{{item.price}} ›</text></view>
+    <view class="muted">{{item.subtitle}} · {{item.status}}{{item.saved && item.group !== 'saved' ? ' · 已收藏' : ''}}</view>
+    <view wx:if="{{item.level || item.note}}" class="note">{{levels[item.level]}} · {{item.note}}</view>
+    <view wx:for="{{item.threads}}" wx:for-item="thread" wx:key="id" class="row thread" data-id="{{thread.id}}" bindtap="chat"><text>{{thread.title}}</text><text class="state">{{thread.label}} ›</text></view>
+    <view class="row"><view class="link" bindtap="edit" data-id="{{item.id}}">意向与备注</view><view wx:if="{{isClient}}" class="link" bindtap="select" data-id="{{item.id}}">{{item.chosen ? '移出对比' : '＋ 加入对比'}}</view><view wx:else class="link" bindtap="open" data-id="{{item.id}}">看项目 ›</view></view>
+  </view>
+</view>
+<block wx:if="{{editing}}">
+  <view class="mask" bindtap="cancel"></view>
+  <view class="sheet">
+    <view class="sheet__hd"><text class="sheet__t">意向与备注</text><text class="sheet__x" bindtap="cancel">取消</text></view>
+    <view class="editor"><picker range="{{levels}}" value="{{level}}" bindchange="mark"><view class="link">{{levels[level]}} ▾</view></picker>
+      <textarea class="fld__ta" value="{{note}}" maxlength="200" placeholder="下次沟通要确认什么？" bindinput="input" />
+      <view class="muted">只保存在本机，不发给对方。请勿填写敏感信息。</view>
+    </view>
+    <view class="sheet__ft"><view class="sheet__ok" bindtap="save">保存</view></view>
+  </view>
+</block>

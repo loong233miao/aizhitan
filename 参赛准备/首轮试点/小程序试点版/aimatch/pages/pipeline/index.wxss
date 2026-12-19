@@ -1,0 +1,18 @@
+.pipeline { padding-bottom: 60rpx; line-height: 1.55; word-break: break-all; }
+.intro { padding: 30rpx 30rpx 12rpx; background: linear-gradient(#e3f6f3, white); }
+.heading { font-size: 41rpx; font-weight: 650; }
+.muted { font-size: 26rpx; color: var(--t2); margin: 10rpx 0; }
+.filters, .compare, .row { display: flex; gap: 18rpx; }
+.filters { background: white; padding: 0 30rpx; overflow-x: auto; }
+.filter { flex: none; padding: 18rpx 0; color: var(--t2); font-size: 27rpx; }
+.active { border-bottom: 5rpx solid var(--brand); color: #006c64; font-weight: 600; }
+.compare, .entry { margin: 22rpx 24rpx; padding: 26rpx 26rpx 10rpx; background: white; border-radius: 24rpx; box-shadow: var(--shadow); }
+.column { flex: 1; min-width: 0; font-size: 26rpx; line-height: 1.8; }
+.column + .column { border-left: 2rpx solid var(--line); padding-left: 20rpx; }
+.row { justify-content: space-between; align-items: center; }
+.name { font-size: 33rpx; font-weight: 600; }
+.money, .state { flex: none; color: #006c64; font-weight: 550; font-size: 27rpx; }
+.thread { border-top: 1rpx solid var(--line); padding: 20rpx 0; font-size: 27rpx; }
+.note { padding: 16rpx; margin: 14rpx 0; font-size: 27rpx; background: #f0f7f6; border-radius: 12rpx; }
+.link { padding: 18rpx 0; color: #006c64; font-size: 28rpx; font-weight: 600; }
+.editor { padding: 0 30rpx 20rpx; }

@@ -1,6 +1,7 @@
 const store = require('../../utils/store.js')
 const { personalized, setPersonalized } = require('../../utils/preferences.js')
 const { draftKey, readDraft } = require('../../utils/proposal.js')
+const { workspaceKey } = require('../../utils/workspace.js')
 
 Page({
   data: { signedIn: false, client: false, ranked: false, hasDraft: false, restricted: false, grants: 0 },
@@ -44,6 +45,19 @@ Page({
   },
 
   onPermissions () { wx.openSetting({}) },
+
+  clearWorkspace () {
+    if (!this.data.signedIn) return
+    const key = workspaceKey(store.getMe())
+    wx.showModal({ title: '清除本机沟通记录？', content: '删除当前身份的聊天草稿、置顶、跟进标记与备注。已发送的消息、收藏和项目进度不受影响。', confirmText: '清除',
+      success: result => {
+        if (!result.confirm || workspaceKey(store.getMe()) !== key) return
+        try {
+          wx.removeStorageSync(key)
+          wx.showToast({ title: '已清除', icon: 'success' })
+        } catch { wx.showToast({ title: '清除失败，请重试', icon: 'none' }) }
+      } })
+  },
 
   onOfficial () {
     const unavailable = () => wx.showToast({ title: '微信指引暂不可用，请查看下方说明', icon: 'none' })

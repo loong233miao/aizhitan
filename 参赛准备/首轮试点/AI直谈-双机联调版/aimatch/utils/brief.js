@@ -134,4 +134,25 @@ async function cloudPlan (source) {
   }
 }
 
-module.exports = { examples, analyze, description, cloudPlan }
+function quoteSummary (values, budget) {
+  const [delivery, setup, monthly, months] = values.map(value => String(value ?? '').normalize('NFKC').trim())
+  if (![delivery, setup, monthly, months].some(Boolean)) return ''
+  if (![delivery, setup, monthly].every(value => !value || /^\d{1,8}$/.test(value))) return '金额请填写 0 至 8 位整数，单位为元。'
+  if (!delivery) return '请补充开发或制作费，未收费请填 0。'
+  if (Number(monthly) > 0 && (!/^\d{1,3}$/.test(months) || Number(months) < 1 || Number(months) > 120)) return '有月费时，请填写 1 至 120 个月。'
+  const fixed = Number(delivery) + Number(setup)
+  const recurring = Number(monthly) > 0 ? Number(monthly) * Number(months) : 0
+  const total = fixed + recurring
+  const cap = Number(budget?.budgetMax)
+  const comparison = cap > 0 ? (total > cap ? `超出预算上限 ${total - cap} 元` : `距预算上限还剩 ${cap - total} 元`) : '未设置预算上限'
+  return `一次性 ${fixed} 元，持续费用 ${recurring} 元，已填合计 ${total} 元。${comparison}。`
+}
+
+function trialSuggestion (need) {
+  const source = [need?.title, need?.desc].filter(Boolean).join(' ')
+  const plan = localPlan(source)
+  const stated = (need?.desc || '').match(/(?:^|\n)建议验收：([^\n]{1,140})(?:\n|$)/)
+  return { samples: '先做一版可复核的' + plan.title + '样例，使用双方确认的脱敏素材。', criteria: stated ? stated[1] : plan.criteria }
+}
+
+module.exports = { examples, analyze, description, cloudPlan, quoteSummary, trialSuggestion }

@@ -60,6 +60,41 @@ function participants (room, thread) {
   return { need, provider }
 }
 
+function connection (company, provider, client) {
+  if (!company || !provider) return { blocked: true, blockedByMe: false }
+  const own = client ? company : provider
+  const peer = client ? provider : company
+  const blockedByMe = (own.blocks || []).includes(peer.id)
+  return { blockedByMe, blocked: blockedByMe || (peer.blocks || []).includes(own.id) }
+}
+
+function setBlock (room, company, provider, client, block) {
+  const own = client ? company : provider
+  const peer = client ? provider : company
+  check(typeof block === 'boolean', '请选择屏蔽或解除')
+  own.blocks = (own.blocks || []).filter(id => id !== peer.id)
+  if (!block) return
+  own.blocks.push(peer.id)
+  provider.resumeGrants = (provider.resumeGrants || []).filter(id => id !== company.id)
+  for (const thread of room.convs) {
+    if (thread.provider_id !== provider.id || participants(room, thread).need?.company_id !== company.id) continue
+    for (const message of thread.messages) {
+      if (message.kind === 'contact' && ['pending', 'accepted'].includes(message.payload.status)) message.payload.status = 'revoked'
+    }
+  }
+}
+
+function checkFrequency (room, company, provider, client, now) {
+  let count = 0
+  for (const thread of room.convs) {
+    if (thread.provider_id !== provider.id || participants(room, thread).need?.company_id !== company.id) continue
+    for (const message of thread.messages) {
+      if (message.mine === client && message.ts > now - 10000 && ['attachment', 'place', 'case', 'contact', 'recalled', 'text'].includes(message.kind)) count++
+    }
+  }
+  check(count < 15, '发送过于频繁，请稍后再试')
+}
+
 function expireExchanges (room, owner, key, client) {
   for (const thread of room.convs) {
     const { need, provider } = participants(room, thread)
@@ -148,6 +183,7 @@ function snapshot (room, role, currentLocation) {
     if (!thread.messages.length && thread.creator !== role) continue
     const peer = client ? provider : need.publisher
     convs.push(Object.assign({}, thread, {
+      ...connection(room.companies.find(item => item.id === need.company_id), provider, client),
       as_client: client, unread: thread.unread[role],
       counterpart: { name: peer.name, initial: peer.initial, color: peer.color, role: peer.role || peer.title },
       messages: thread.messages.map(m => Object.assign({}, m, {
@@ -172,6 +208,7 @@ function snapshot (room, role, currentLocation) {
         locationVisible: !!item.locationVisible,
         distanceKm: item.locationVisible && origin ? distanceKm(origin, item.location) : null
       })
+      delete copy.blocks
       if (!client || item.id !== company.id) delete copy.location
       return copy
     }),
@@ -186,6 +223,7 @@ function snapshot (room, role, currentLocation) {
       const restricted = item.resumePrivate === true && (client || item.id !== profile.id)
       copy.detailsHidden = restricted && !(client && (item.resumeGrants || []).includes(company.id))
       delete copy.resumeGrants
+      delete copy.blocks
       if (copy.detailsHidden) {
         for (const field of ['school', 'major', 'graduation', 'work', 'honors', 'certificates']) delete copy[field]
       }
@@ -227,6 +265,12 @@ function isActive (message) {
   return message.kind === 'trial' && ['working', 'revision', 'submitted'].includes(message.payload.phase)
 }
 
+function calendarDate (value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
 function apply (room, role, action, input, now = Date.now()) {
   const client = role === 'client'
   const company = room.companies.find(co => co.id === room.me.company_id)
@@ -235,7 +279,7 @@ function apply (room, role, action, input, now = Date.now()) {
   const id = String(room.revision + 1) + '_' + now
   const actor = client ? company.id : profile.id
   if ((room.restrictedUsers || []).includes(actor)) {
-    const safe = ['markRead', 'report', 'withdrawVerification', 'toggleFav', 'toggleTalent'].includes(action) ||
+    const safe = ['markRead', 'report', 'withdrawVerification', 'toggleFav', 'toggleTalent', 'blockPeer', 'recallText'].includes(action) ||
       (action === 'resumePrivacy' && input.restricted === true) ||
       (action === 'respondContact' && ['cancel', 'revoke', 'decline'].includes(input.decision)) ||
       (action === 'setNeedStatus' && input.status === 'closed') || (action === 'shareResume' && input.allow === false) ||
@@ -447,7 +491,11 @@ function apply (room, role, action, input, now = Date.now()) {
     check(client === (action === 'inviteProvider'), '请检查当前身份')
     if (client) check(need.company_id === company.id, '请先选择自己的需求')
     const providerId = client ? input.providerId : profile.id
-    check(room.providers.some(p => p.id === providerId), '服务方不存在')
+    const candidate = room.providers.find(item => item.id === providerId)
+    check(candidate, '服务方不存在')
+    const owner = room.companies.find(item => item.id === need.company_id)
+    check(!connection(owner, candidate, client).blocked, '双方已暂停沟通')
+    if (action !== 'direct') checkFrequency(room, owner, candidate, client, now)
     thread = room.convs.find(c => c.need_id === need.id && c.provider_id === providerId)
     if (!thread || !thread.messages.length || action === 'inviteProvider') check(!trust.paused(room, need), '企业认证失效，已暂停招募')
     if (!thread) {
@@ -463,6 +511,21 @@ function apply (room, role, action, input, now = Date.now()) {
   check(client ? pair.need.company_id === company.id : pair.provider.id === profile.id, '会话不可访问')
   const other = client ? 'provider' : 'client'
   const previous = thread.messages.length
+  const employer = room.companies.find(item => item.id === pair.need.company_id)
+  if (action === 'blockPeer') {
+    check(previous || thread.creator === role, '会话不可访问')
+    setBlock(room, employer, pair.provider, client, input.block)
+    return { id: thread.id }
+  }
+  const suspended = connection(employer, pair.provider, client).blocked
+  if (suspended) {
+    const stop = action === 'milestone' && input.step === 'stop'
+    const decline = action === 'answer' && input.accept === false
+    check(stop || decline || ['markRead', 'recallText'].includes(action), '双方已暂停沟通')
+  }
+  if (['send', 'replyText', 'sendPlace', 'sendAttachment', 'requestContact', 'sendCase', 'trial', 'reschedule'].includes(action)) {
+    checkFrequency(room, employer, pair.provider, client, now)
+  }
   if (!previous && action !== 'markRead') check(!trust.paused(room, pair.need), '企业认证失效，已暂停招募')
   const push = (kind, content, payload = {}) => {
     thread.messages.push({ id: previous + 1, kind, mine: client, readBy: '', ts: now, text: content, payload })
@@ -524,7 +587,25 @@ function apply (room, role, action, input, now = Date.now()) {
         thread.unread[role] = Math.max(0, thread.unread[role] - acknowledged)
       }
       break
-    case 'send': push('text', text(input.text, 500, 1)); break
+    case 'recallText': {
+      const original = thread.messages.find(item => item.id === input.msgId)
+      check(original && original.mine === client && original.kind === 'text' && original.payload?.plain === true, '只能撤回自己发送的普通文字')
+      check(now >= original.ts && now - original.ts <= 120000, '仅支持两分钟内撤回')
+      if (original.readBy !== other) thread.unread[other] = Math.max(0, thread.unread[other] - 1)
+      Object.assign(original, { kind: 'text', payload: { recalled: true }, readBy: other, text: '已撤回一条消息' })
+      break
+    }
+    case 'replyText':
+    case 'send': {
+      const payload = { plain: true }
+      if (action === 'replyText') {
+        const source = thread.messages.find(item => item.id === input.msgId)
+        check(source && source.kind === 'text' && !source.payload?.recalled, '原消息已撤回或不可引用')
+        payload.replyTo = source.id
+      }
+      push('text', text(input.text, 500, 1), payload)
+      break
+    }
     case 'withCase':
     case 'sendCase': {
       check(!client && profile.cases.includes(input.caseId), '请选择自己的案例')
@@ -551,6 +632,39 @@ function apply (room, role, action, input, now = Date.now()) {
       push('text', input.accept ? '已接受' + invitation + '邀请' : '已婉拒本次' + (preview ? invitation : '试测') + '邀请')
       break
     }
+    case 'reschedule': {
+      const card = thread.messages.find(item => item.kind === 'trial' && item.id === input.msgId)
+      const job = card?.payload
+      check(job?.status === 'confirmed' && ['working', 'revision'].includes(job.phase) && job.version === input.version, '进度已变化，请刷新重试')
+      const prior = job.date
+      const decision = input.decision
+      const pending = job.extension
+      let next
+      let label
+      if (decision === 'propose') {
+        check(!pending, '已有待确认的延期申请')
+        next = input.date
+        const today = new Date(now + 8 * 3600000).toISOString().slice(0, 10)
+        check(calendarDate(next) && next >= today && (!calendarDate(prior) || next > prior), '请选择更晚且不早于今天的日期')
+        job.extension = { date: next, role }
+        label = '申请延期'
+      } else {
+        check(pending && ['approve', 'reject', 'cancel'].includes(decision), '未找到延期申请')
+        check(decision === 'cancel' ? pending.role === role : pending.role !== role, '当前身份不可确认此申请')
+        next = pending.date
+        if (decision === 'approve') {
+          check(next >= new Date(now + 8 * 3600000).toISOString().slice(0, 10), '新日期已过，请拒绝后重新申请')
+          job.date = next
+        }
+        label = { approve: '同意延期', reject: '拒绝延期', cancel: '撤销延期申请' }[decision]
+        delete job.extension
+      }
+      job.version++
+      push('text', `【试做 #${card.id}】${label}：${prior} → ${next}`, {
+        trialId: card.id, phase: 'schedule', round: job.round, version: job.version, decision, prior, next
+      })
+      break
+    }
     case 'deliverResult':
     case 'milestone': {
       const card = thread.messages.find(message => message.id === input.msgId && message.kind === 'trial')
@@ -562,10 +676,11 @@ function apply (room, role, action, input, now = Date.now()) {
       const withMaterials = action === 'deliverResult'
       check(withMaterials ? input.step === 'deliver' : input.files === undefined && input.url === undefined, '请使用正确的交付入口')
       const delivery = withMaterials ? media.delivery(thread, card, input) : null
-      const note = text(input.note, 240, 1)
+      const note = suspended ? '暂停沟通后终止试做' : text(input.note, 240, 1)
       const rating = input.step === 'rate'
       if (rating) check(Number.isInteger(input.stars) && input.stars >= 1 && input.stars <= 5, '请选择 1 至 5 星')
       if (input.step === 'deliver') job.round++
+      delete job.extension
       job.phase = step.next
       job.version++
       job.lastNote = note

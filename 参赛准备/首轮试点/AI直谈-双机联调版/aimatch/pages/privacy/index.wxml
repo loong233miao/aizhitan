@@ -9,6 +9,8 @@
       <navigator class="setting" url="/pages/me/contact/index">联系方式<text>修改或清空 ›</text></navigator>
       <navigator class="setting" url="/pages/me/location/index">附近展示<text>管理位置 ›</text></navigator>
       <view wx:if="{{hasDraft}}" class="setting" bindtap="onRemoveDraft">本机需求草稿<text>删除 ›</text></view>
+      <view class="setting" bindtap="clearWorkspace">聊天草稿、置顶与跟进备注<text>清除 ›</text></view>
+      <view class="explain">这些信息仅保存在本机当前身份下，不同步给对方。请勿在草稿和备注中存放敏感资料。</view>
       <view class="setting" bindtap="onPermissions">微信权限<text>去设置 ›</text></view>
     </view>
   </block>

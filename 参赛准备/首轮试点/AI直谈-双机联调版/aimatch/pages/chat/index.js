@@ -2,6 +2,8 @@ const live = require('../../utils/live.js')
 const store = require('../../utils/store.js')
 const media = require('../../utils/chat-media.js')
 const { formatSize, previewUrl } = require('../../utils/attachment.js')
+const { readWorkspace, saveEntry, workspaceKey } = require('../../utils/workspace.js')
+const { dayString, deadline } = require('../../utils/projects.js')
 const emojiGroups = [
   { label: '常用', items: Array.from('😊😄😁😂😉😍🥳🤩👍👏🤝👌🙏💪🙌👋✅🎉🌹💯🚀💡📌📎') },
   { label: '心情', items: Array.from('😀😆😅🤣🙂😌😎🤗🤔🧐😮😲😳😇🥺😢😭😓😴😬🙃😋😜🤭') },
@@ -66,7 +68,10 @@ const prompts = {
 
 Page(live({
   ...media.methods,
-  onLeave (unload) { media.cleanup(this, unload) },
+  onLeave (unload) {
+    this.persistDraft()
+    media.cleanup(this, unload)
+  },
   onReport () { require('../../utils/report.js')('chat', this.cid) },
   data: {
     moreOpen: false, mediaBusy: false, recording: false, playing: 0,
@@ -78,6 +83,8 @@ Page(live({
     msgs: [],
     exchanges: [],
     draft: '',
+    quote: null,
+    today: '',
     scrollTo: '',
     highlightId: 0,
     messageMissing: false,
@@ -122,6 +129,15 @@ Page(live({
     }
 
     const me = store.getMe()
+    const owner = workspaceKey(me)
+    if (this.draftOwner !== owner) {
+      this.draftOwner = owner
+      this.draftUser = me
+      const state = readWorkspace(me)[this.cid]
+      this.setDraft(typeof state?.draft === 'string' ? state.draft.slice(0, 500) : '')
+      this.setData({ quote: null, sheetType: '' })
+      this.draftDirty = false
+    }
     const match = this.focusMessage && conv.messages.find(message => message.id === this.focusMessage)
     if (this.focusMessage && (!match || this.focusTrial || this.focusDelivery)) {
       this.setData({ conv: null, messageMissing: true })
@@ -154,12 +170,19 @@ Page(live({
     const myBg = C.avaColor(me.color)
     const theirBg = C.avaColor((conv.counterpart && conv.counterpart.color) || 'blue')
 
+    const originals = new Map(conv.messages.map(item => [item.id, item]))
+    const today = dayString()
     const msgs = (conv.messages || []).map(m => ({
       id: m.id,
       domId: 'm' + m.id,
       mine: m.mine,
-      isRead: !!(m.mine && m.read),
-      kind: m.kind || 'text',
+      isRead: !!(m.mine && m.read && !m.payload?.recalled),
+      plain: !!m.payload?.plain,
+      sentAt: m.ts,
+      replyTo: m.payload?.replyTo || 0,
+      replyText: m.payload?.replyTo ? originals.get(m.payload.replyTo)?.text || '原消息不可用' : '',
+      due: m.trial ? deadline(m.trial.date, m.trial.phase, today) : null,
+      kind: m.payload?.recalled ? 'recalled' : m.kind || 'text',
       media: ['attachment', 'place'].includes(m.kind) ? { ...m.payload, size: formatSize(m.payload.bytes || 0) } : null,
       text: m.text,
       timeText: m.timeText,
@@ -192,9 +215,11 @@ Page(live({
     })
     this.setData({
       exchanges,
+      today,
+      quote: !conv.blocked && msgs.some(item => item.id === this.data.quote?.id && item.kind === 'text') ? this.data.quote : null,
       resumePrivate: me.resumePrivate === true,
       sharedResume: !!(conv.need && (me.resumeGrants || []).includes(conv.need.company_id)),
-      canInvite: me.role === 'client' && !busy,
+      canInvite: me.role === 'client' && !busy && !conv.blocked,
       progress: progress || null,
       focused: !!selected,
       deliveryMissing: false,
@@ -214,8 +239,57 @@ Page(live({
   },
 
   setDraft (draft, cursor = draft.length) {
+    this.draftDirty = true
     this.cursor = cursor >= 0 && cursor <= draft.length ? cursor : draft.length
     this.setData({ draft, draftCursor: this.cursor, canSend: !!draft.trim() })
+  },
+
+  persistDraft () {
+    if (!this.draftDirty || !this.draftUser || !this.cid) return
+    if (saveEntry(this.draftUser, this.cid, { draft: this.data.draft.trim() ? this.data.draft : '' })) this.draftDirty = false
+  },
+
+  clearQuote () { this.setData({ quote: null }) },
+
+  messageActions (event) {
+    const id = Number(event.currentTarget.dataset.id)
+    const message = this.data.msgs.find(item => item.id === id && item.kind === 'text')
+    if (!message || this.data.highlightId) return
+    const actions = []
+    if (!this.data.conv.blocked) actions.push('引用回复')
+    if (message.mine && message.plain && Date.now() - message.sentAt <= 120000) actions.push('撤回')
+    if (!actions.length) return
+    wx.showActionSheet({ itemList: actions, success: async choice => {
+      if (this.disposed || !this.data.msgs.some(item => item.id === id && item.kind === 'text')) return
+      if (actions[choice.tapIndex] === '引用回复') {
+        this.setData({ quote: { id, text: message.text }, voiceMode: false, focusDraft: true, moreOpen: false, emojiOpen: false })
+      } else if (actions[choice.tapIndex] === '撤回' && await confirmContact('撤回这条文字？', '双方会话中将不再显示原文，已保存的内容无法收回。', '撤回')) {
+        if (!this.disposed && await store.execute('recallText', { cid: this.cid, msgId: id })) this.refresh()
+      }
+    } })
+  },
+
+  locateQuote (event) {
+    const id = Number(event.currentTarget.dataset.id)
+    if (!this.data.msgs.some(item => item.id === id)) return
+    this.focusMessage = id
+    this.focusTrial = 0
+    this.focusDelivery = 0
+    this.refresh()
+  },
+
+  async toggleBlock () {
+    if (this.blockBusy || this.data.mediaBusy || this.data.recording) return
+    const block = !this.data.conv.blockedByMe
+    this.blockBusy = true
+    try {
+      const confirmed = await confirmContact(block ? '屏蔽这个账号？' : '解除屏蔽？', block
+        ? '所有项目暂停互发消息，并撤销双方的联系方式交换与详细简历授权。历史记录保留，进行中的试做不会自动终止。'
+        : '不会自动恢复已撤销的授权。如果对方也屏蔽了你，仍无法沟通。', block ? '屏蔽' : '解除')
+      if (!confirmed || this.disposed || !await store.execute('blockPeer', { cid: this.cid, block })) return
+      this.setData({ moreOpen: false, emojiOpen: false, sheetType: '' })
+      this.refresh()
+    } finally { this.blockBusy = false }
   },
 
   onInput (event) {
@@ -257,13 +331,16 @@ Page(live({
 
   async onSend () {
     const text = (this.data.draft || '').trim()
-    if (!text || this.data.recording || this.data.mediaBusy) return
+    if (!text || this.data.recording || this.data.mediaBusy || this.data.conv?.blocked) return
     if (this.sending) return
     this.sending = true
-    const result = await store.execute('send', { cid: this.cid, text })
+    const quote = this.data.quote
+    const result = await store.execute(quote ? 'replyText' : 'send', { cid: this.cid, text, ...(quote ? { msgId: quote.id } : {}) })
     this.sending = false
     if (!result) return
     if (text === this.data.draft.trim()) this.setDraft('')
+    if (quote?.id === this.data.quote?.id) this.clearQuote()
+    this.persistDraft()
     this.showLatest()
   },
 
@@ -437,6 +514,12 @@ Page(live({
     const { id, step } = event.currentTarget.dataset
     const card = this.data.msgs.find(item => item.id === Number(id) && item.trial)
     if (!card || !prompts[step] || this.data.saving) return
+    if (this.data.conv.blocked && step === 'stop') {
+      return confirmContact('终止这次试做？', '双方已暂停沟通。终止后不能继续交付，不会发送自定义内容。', '终止').then(async confirmed => {
+        if (!confirmed || this.disposed) return
+        if (await store.execute('milestone', { cid: this.cid, msgId: card.id, step, version: card.trial.version, note: '终止试做' })) this.refresh()
+      })
+    }
     this.setData({ sheetType: 'step', step, stepNote: '', stars: 0, stepId: card.id,
       choices: step === 'deliver' ? deliveryChoices(this.data.msgs, card.id, []) : [], selectedFiles: [], previewLink: '',
       stepDelivery: ['accept', 'revise'].includes(step) ? card.latestDelivery || null : null,
@@ -526,8 +609,32 @@ Page(live({
     this.setData({ tSamples: e.detail.value })
   },
 
+  suggestTrial () {
+    if (!this.data.conv || this.data.sheetType !== 'trial' || this.data.saving) return
+    const suggestion = require('../../utils/brief.js').trialSuggestion(this.data.conv.need)
+    this.setData({ tSamples: this.data.tSamples.trim() || suggestion.samples, tCriteria: this.data.tCriteria.trim() || suggestion.criteria })
+  },
+
   onTDate (e) {
     this.setData({ tDate: e.detail.value })
+  },
+
+  clearDate () { this.setData({ tDate: '' }) },
+
+  async reschedule (event) {
+    const { id, decision } = event.currentTarget.dataset
+    const card = this.data.msgs.find(item => item.id === Number(id) && item.trial)
+    if (!card || this.data.saving || this.data.conv.blocked) return
+    const date = decision === 'propose' ? event.detail.value : card.trial.extension?.date
+    const title = { propose: '申请延期', approve: '同意延期', reject: '拒绝延期', cancel: '撤销申请' }[decision]
+    if (!date || !title) return
+    this.setData({ saving: true })
+    try {
+      const content = `当前约定：${card.trial.date}\n申请日期：${date}\n只有双方同意才会更新交付日期。`
+      if (!await confirmContact(title + '？', content, title) || this.disposed) return
+      const result = await store.execute('reschedule', { cid: this.cid, msgId: card.id, decision, date, version: card.trial.version })
+      if (result && !this.disposed) this.refresh()
+    } finally { if (!this.disposed) this.setData({ saving: false }) }
   },
 
   onTCriteria (e) {

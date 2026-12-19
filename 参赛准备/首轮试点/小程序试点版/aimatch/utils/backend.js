@@ -4,6 +4,7 @@ const media = require('./attachment.js')
 const seed = require('./seed.js')
 const addDemoPreviews = require('./demo-previews.js')
 const displayView = require('./identities.js')
+const { workspaceKey } = require('./workspace.js')
 const online = !!env
 const key = 'aimatch_pilot_v1'
 let state
@@ -89,6 +90,10 @@ function local (action, data) {
   const nextView = displayView(room.snapshot(next, next.me.role, nearbyOrigin))
   wx.setStorageSync(key, next)
   if (action === 'reset') {
+    for (const role of ['client', 'provider']) {
+      const localKey = workspaceKey({ ...state.me, role })
+      if (wx.getStorageSync(localKey)) wx.removeStorageSync(localKey)
+    }
     for (const thread of state.convs) {
       for (const message of thread.messages) {
         if (message.kind !== 'attachment' || !/^att_[a-f0-9]{24}$/.test(message.payload.ref)) continue
@@ -107,6 +112,7 @@ async function remote (action, data) {
     reviewer: !!(view && view.me && view.me.reviewer), reviewEnabled: !!(view && view.me && view.me.reviewEnabled),
     viewer: view && view.me ? view.me.id : '', origin: nearbyOrigin } })
   const result = response.result
+  if (['replyText', 'recallText', 'blockPeer', 'reschedule'].includes(action) && result?.error === '操作无效') throw new Error('操作未完成，请先更新 aimatch 云函数')
   if (action === 'deliverResult' && result?.error === '操作无效') throw new Error('交付未提交，请先更新 aimatch 云函数')
   if (!result || result.error) {
     throw new Error((result && result.error) || '请检查云函数部署')

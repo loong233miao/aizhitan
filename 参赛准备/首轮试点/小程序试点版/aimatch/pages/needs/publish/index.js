@@ -29,6 +29,9 @@ Page(live({
     analyzing: false,
     advice: null,
     answers: ['', ''],
+    quoteFields: ['开发 / 制作费', '一次性配套费', '每月服务费', '使用月数'],
+    costs: ['', '', '', ''],
+    estimate: '',
     analysisNote: '',
     companyName: '',
     verified: false,
@@ -64,7 +67,7 @@ Page(live({
     if (this.companyId === me.company_id) return
     if (this.companyId) {
       this.savedDraft = null
-      this.setData({ source: '', advice: null, answers: ['', ''], assistant: false, analyzing: false,
+      this.setData({ source: '', advice: null, answers: ['', ''], assistant: false, analyzing: false, costs: ['', '', '', ''], estimate: '',
         preview: null, title: '', desc: '', descLen: 0, category: '', budgetMin: '', budgetMax: '', negotiable: false, ...selectedTags({}) })
     }
     this.companyId = me.company_id
@@ -106,7 +109,7 @@ Page(live({
     const example = this.data.examples[Number(event.currentTarget.dataset.index)]
     const source = example ? example.text : event.detail.value
     this.analysisToken = null
-    this.setData({ source, analyzing: false, advice: null, answers: ['', ''], analysisNote: '' })
+    this.setData({ source, analyzing: false, advice: null, answers: ['', ''], analysisNote: '', costs: ['', '', '', ''], estimate: '' })
   },
 
   async onAnalyze (event) {
@@ -147,6 +150,15 @@ Page(live({
     const answers = this.data.answers.slice()
     answers[Number(event.currentTarget.dataset.index)] = event.detail.value
     this.setData({ answers })
+  },
+
+  onCost (event) {
+    const { advice, budgetMin, budgetMax, negotiable } = this.data
+    if (!advice) return
+    const costs = this.data.costs.slice()
+    costs[Number(event.currentTarget.dataset.index)] = event.detail.value
+    const budget = negotiable ? null : budgetMin || budgetMax ? { budgetMax } : advice.budget
+    this.setData({ costs, estimate: brief.quoteSummary(costs, budget) })
   },
 
   async useAdvice () {

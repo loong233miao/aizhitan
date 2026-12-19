@@ -31,6 +31,8 @@ page {
   box-shadow: var(--shadow);
 }
 .conv-unread .conv__last { color: var(--ink); font-weight: 550; }
+.pin-control { color: #006c64; padding: 14rpx 16rpx; font-size: 25rpx; background: var(--brand-weak); border-radius: 14rpx; }
+.urgent { color: #a64b13; font-weight: 600; }
 .matches { width: 100%; margin-top: 20rpx; }
 .match { padding: 20rpx 6rpx; border-top: 1rpx solid var(--line); }
 .match:last-child { padding-bottom: 0; }

@@ -1,5 +1,6 @@
 const accounts = require('./accounts.js')
 const media = require('./attachment.js')
+const storage = require('./storage.js')
 
 function available (env) {
   return env.AIMATCH_ASR === '1' && !!(env.TENCENTCLOUD_SECRETID && env.TENCENTCLOUD_SECRETKEY && env.TENCENTCLOUD_SESSIONTOKEN)
@@ -26,9 +27,7 @@ async function handle (db, env, key, legacyRole, data) {
   try {
     const audio = await db.runTransaction(async connection => {
       const collection = connection.collection('aimatch_rooms')
-      const ref = collection.doc('pilot_v1')
-      const { data: record } = await ref.get()
-      const state = record && record.room
+      const { state, commit } = await storage.open(connection, env.AIMATCH_STORAGE)
       const account = state && accounts.resolve(state, key, legacyRole)
       if (!account || (state.restrictedUsers || []).includes(account.id)) return denied
       const view = accounts.snapshot(state, account)
@@ -49,7 +48,8 @@ async function handle (db, env, key, legacyRole, data) {
       usage.total++
       usage.users[account.id] = { count: user.count + 1, last: now }
       state.asrUsage = usage
-      await ref.set({ data: { room: state } })
+      if (env.AIMATCH_STORAGE === 'isolated-v2') state.revision++
+      await commit(state)
       return { content: file.content, bytes }
     })
     if (audio.error) return audio
