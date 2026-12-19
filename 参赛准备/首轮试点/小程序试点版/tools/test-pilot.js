@@ -15,7 +15,7 @@ before(async () => {
   await store.sync()
 })
 
-function list (route, fields) {
+function cards (route, fields) {
   let page
   global.Page = options => { page = options }
   const entry = require.resolve('../aimatch/pages/' + (route === 'providers/list' ? 'needs/list' : route) + '/index.js')
@@ -24,12 +24,57 @@ function list (route, fields) {
   page.data = { ...page.data, ready: true, isClient: store.getMe().role === 'client', ...fields }
   page.setData = patch => Object.assign(page.data, patch)
   page.refresh()
-  return page.data.list.map(item => item.id)
+  return page.data.list
+}
+
+function list (route, fields) {
+  return cards(route, fields).map(item => item.id)
 }
 
 test('短句仍给出五个标签', () => {
   assert.equal(search.describe('药盒批号漏印').length, 5)
   assert.ok(list('providers/list', { kw: '药盒批号漏印' }).includes('p1'))
+})
+
+test('网页和视频可以按技能或公开项目标题查找，不要求重复填写场景', () => {
+  const rows = [
+    { techs: ['web_dev'], city: '南昌', provisions: ['remote'] },
+    { techs: ['aigc_video'], city: '长沙' },
+    { title: '制作产品官网', scenes: [] },
+    { cases: [{ title: '产品短视频剪辑' }] },
+    { needs: [{ title: '企业官网开发' }] }
+  ]
+  const find = keyword => search.rank(keyword, rows, item => item.title).map(item => rows.indexOf(item)).sort()
+  assert.deepEqual(find('网页制作'), [0, 2, 4])
+  assert.deepEqual(find('视频剪辑'), [1, 3])
+  assert.deepEqual(find('南昌远程网页制作'), [0])
+  assert.deepEqual(find('南昌到厂网页制作'), [])
+  assert.deepEqual(find('网页制作火星材质'), [])
+  assert.deepEqual(rows[2].scenes, [])
+})
+
+test('全角技术词可搜索，明确的技术要求不会被场景推测替代', () => {
+  const rows = [
+    { city: '南昌', techs: ['ocr'], scenes: ['label_qc'] },
+    { city: '南昌', techs: ['vision'], scenes: ['label_qc'] },
+    { city: '上海', cases: [{ techs: ['ocr'], scenes: ['label_qc'] }] },
+    { techs: ['plc'] }, { techs: ['mes'] }, { title: '采购单接入 ERP' }
+  ]
+  const find = keyword => search.rank(keyword, rows, item => [item.city, item.title]).map(item => rows.indexOf(item))
+  assert.deepEqual(find('南昌 ＯＣＲ'), [0])
+  assert.deepEqual(find('药盒 OCR'), [0, 2])
+  assert.deepEqual(find('ＰＬＣ 对接'), [3])
+  assert.deepEqual(find('MES'), [4])
+  assert.deepEqual(find('ERP对接'), [5])
+  assert.deepEqual(find('药盒批号'), [0, 1, 2])
+})
+
+test('人才卡片优先展示符合明确技术和业务方向的案例', () => {
+  const cases = [{ scenes: ['label_qc'], techs: ['vision'] }, { scenes: ['label_qc'], techs: ['ocr'] }, { techs: ['web_dev'] }]
+  assert.equal(search.leadCase({ cases }, '药盒 OCR'), cases[1])
+  assert.equal(search.leadCase({ cases }, 'ＯＣＲ'), cases[1])
+  assert.equal(search.leadCase({ cases }, '网页制作'), cases[2])
+  assert.equal(search.leadCase({ cases }, ''), cases[0])
 })
 
 for (const [scene, keyword, label, other] of [['video', 'AI 视频制作', '样片', '网页制作'], ['web', '帮我做一个企业官网', '网页预览', '短视频']]) {
@@ -82,6 +127,20 @@ for (const [scene, keyword, label, other] of [['video', 'AI 视频制作', '样�
 test('长句按可寄样条件找到同类案例', () => {
   const result = list('providers/list', { kw: '我们厂的药盒批号偶尔少印一位，想找能先寄样试测的团队' })
   assert.deepEqual(result.slice().sort(), ['p1', 'p6'])
+})
+test('首页和附近人才都优先展示搜索对应的项目，求职端能按系统名称找在招需求', async () => {
+  await switchTo('client')
+  for (const route of ['providers/list', 'nearby']) {
+    const person = cards(route, { kw: '视频剪辑', kind: route === 'nearby' ? 'providers' : 'all' }).find(item => item.id === 'p1')
+    assert.ok(person.leadCase.scenes.includes('video'))
+  }
+  assert.ok(list('providers/list', { kw: 'ＰＬＣ对接' }).includes('p2'))
+  assert.ok(!list('providers/list', { kw: 'ＰＬＣ对接' }).includes('p4'))
+  assert.ok(list('providers/list', { kw: '对接ERP' }).includes('p4'))
+  await switchTo('provider')
+  assert.ok(list('needs/list', { kw: 'ＥＲＰ对接' }).includes('n2'))
+  assert.ok(!list('needs/list', { kw: 'PLC对接' }).includes('n2'))
+  await switchTo('client')
 })
 test('保留城市、交付方式和未识别的专有词约束', () => {
   assert.deepEqual(list('providers/list', { kw: '南昌药盒批号漏印可寄样' }), ['p6'])

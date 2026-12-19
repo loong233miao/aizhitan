@@ -30,7 +30,8 @@ const RULES = [
   { terms: ['知识库问答', '企业知识库', '文档问答', 'RAG'], groups: { techs: ['rag'] } },
   { terms: ['自动化流程', '工作流', '流程自动化'], groups: { techs: ['workflow'] } },
   { terms: ['机器人流程自动化', '自动录入', 'RPA'], groups: { techs: ['rpa'] } },
-  { terms: ['ERP对接', 'ERP', 'MES', 'PLC'], groups: { techs: ['mes', 'plc'] } },
+  { terms: ['MES对接', '对接MES', 'MES'], groups: { techs: ['mes'] } },
+  { terms: ['PLC对接', '对接PLC', 'PLC'], groups: { techs: ['plc'] } },
   { terms: ['到厂面谈', '现场实施', '现场落地', '去现场', '上门服务', '到厂', '上门', '现场', '面谈', '上机'], groups: { provisions: ['onsite'] } },
   { terms: ['远程支持', '远程开发', '远程'], groups: { provisions: ['remote'] } },
   { terms: ['寄送样品', '样品测试', '试测', '可寄样', '寄样', '样品'], groups: { provisions: ['sample'] } },
@@ -43,17 +44,19 @@ const CITIES = ['南昌', '长沙', '深圳', '成都', '东莞', '苏州', '上
 const STOP_WORDS = ['帮我找', '我想要', '有没有', '附近的', '解决方案', '技术人员', '人员', '开发者', '人工智能', '能不能', '能够', '帮忙', '找一个', '做一个', '工人', '工程师', '算法', '团队', '工厂', '企业', '高手', '师傅', '系统', '项目', '需求', '技术', '可以', '附近', '周边', '想找', '想要', '最好', '支持', '而且', '并且', '落地', '去', '想', '需要', '帮我', '我要', '要', '找', '做过', '自动化', 'ai', '开发', '检测', '识别', '一下', '这种', '方面', '方案', '吗', '的', '了', '和', '与', '我', '能', '一个', '人']
 
 function normalize (value) {
-  return String(value || '').toLowerCase().replace(/[\s，。！？、,.!?;；:：_\-]/g, '')
+  return String(value || '').normalize('NFKC').toLowerCase().replace(/[\s。、,.!?;:_-]/g, '')
 }
 
 function queryInfo (query) {
   const normalized = normalize(query)
   const groups = { industry: [], scenes: [], techs: [], provisions: [], city: [] }
   const found = []
+  const explicitTechs = []
 
   RULES.forEach(rule => {
     const matching = rule.terms.filter(term => normalized.includes(normalize(term)))
     if (!matching.length) return
+    if (rule.groups.techs && !rule.groups.scenes) explicitTechs.push(...rule.groups.techs)
     matching.forEach(term => found.push(normalize(term)))
     Object.keys(rule.groups).forEach(key => {
       groups[key] = groups[key].concat(rule.groups[key])
@@ -67,7 +70,7 @@ function queryInfo (query) {
     }
   })
 
-  let residual = normalized
+  let residual = normalized.replace(/对接erp|erp对接/g, 'erp')
   if (groups.scenes.includes('label_qc')) {
     residual = residual.replace(/(?:漏印|少印|漏掉|少了|漏了)(?:了)?[零一二两三四五六七八九十几\d]+(?:个)?(?:数字|字符|位|码)/g, '')
   }
@@ -84,10 +87,11 @@ function queryInfo (query) {
     residual = residual.split(normalize(term)).join('')
   })
 
+  if (explicitTechs.length) groups.techs = explicitTechs
   Object.keys(groups).forEach(key => {
     groups[key] = Array.from(new Set(groups[key]))
   })
-  return { normalized, residual, groups }
+  return { normalized, residual, groups, explicitTechs }
 }
 
 function textFor (record, selectText) {
@@ -95,14 +99,32 @@ function textFor (record, selectText) {
   return normalize((Array.isArray(selected) ? selected : [selected]).join(' '))
 }
 
+const deliveryTechs = { web: 'web_dev', video: 'aigc_video' }
+const deliveryRules = RULES.filter(rule => rule.groups.scenes?.some(scene => deliveryTechs[scene]))
+
+function matchesScene (item, scenes) {
+  if (scenes.some(scene => (item.scenes || []).includes(scene) ||
+    (deliveryTechs[scene] && (item.techs || []).includes(deliveryTechs[scene])))) return true
+  if (item.scenes?.length || !item.title || !scenes.some(scene => deliveryTechs[scene])) return false
+  const title = normalize(item.title)
+  return deliveryRules.some(rule => scenes.includes(rule.groups.scenes[0]) && rule.terms.some(term => title.includes(normalize(term))))
+}
+
+function hasTech (item, tech) {
+  return (item.techs || []).includes(tech) || (['ocr', 'aoi', 'rag', 'rpa', 'plc', 'mes'].includes(tech) &&
+    new RegExp(`(^|[^a-z])${tech}([^a-z]|$)`).test(normalize(item.title)))
+}
+
 function matches (record, info, selectText) {
   const groups = info.groups
   const related = [record].concat(record.cases || [], record.needs || [])
-  const matchesScene = groups.scenes.some(value => related.some(item => (item.scenes || []).includes(value)))
-  const autoTagged = matchesScene && related.some(item => !item.industry && (item.scenes || []).some(scene => groups.scenes.includes(scene)))
+  const matching = groups.scenes.length ? related.filter(item => matchesScene(item, groups.scenes)) : []
+  if (groups.scenes.length && !matching.length) return false
+  const autoTagged = matching.some(item => !item.industry)
   if (!autoTagged && groups.industry.length && !groups.industry.some(value => related.some(item => item.industry === value))) return false
-  if (groups.scenes.length && !groups.scenes.some(value => related.some(item => (item.scenes || []).indexOf(value) >= 0))) return false
-  if (!autoTagged && groups.techs.length && !groups.techs.some(value => related.some(item => (item.techs || []).indexOf(value) >= 0))) return false
+  if (info.explicitTechs.length) {
+    if (!info.explicitTechs.every(tech => related.some(item => hasTech(item, tech)))) return false
+  } else if (!autoTagged && groups.techs.length && !groups.techs.some(value => related.some(item => (item.techs || []).includes(value)))) return false
   if (groups.provisions.length) {
     const provisions = record.provisions || []
     const canVisit = record.canVisit || record.onsiteMeeting
@@ -156,9 +178,11 @@ function describe (query) {
 
 function leadCase (record, query, filter) {
   const cases = record.cases || []
-  const scenes = queryInfo(query).groups.scenes
-  const selected = cases.find(item => scenes.some(scene => (item.scenes || []).includes(scene)))
-  return selected || cases.find(item => (item.techs || []).includes(filter)) || cases[0] || null
+  const { groups, explicitTechs } = queryInfo(query)
+  const relevant = cases.filter(item => matchesScene(item, groups.scenes))
+  const skills = explicitTechs.length ? explicitTechs : filter && filter !== 'all' ? [filter] : []
+  const technical = item => skills.length && skills.every(tech => hasTech(item, tech))
+  return relevant.find(technical) || relevant[0] || cases.find(technical) || cases[0] || null
 }
 
 function projectScenes (text) {
@@ -172,8 +196,7 @@ function projectScenes (text) {
 function target (need) {
   const scenes = new Set(need.scenes?.length ? need.scenes : projectScenes(need.title))
   const techs = new Set(need.techs || [])
-  if (scenes.has('web')) techs.add('web_dev')
-  if (scenes.has('video')) techs.add('aigc_video')
+  for (const scene of scenes) if (deliveryTechs[scene]) techs.add(deliveryTechs[scene])
   return { need, scenes, techs }
 }
 

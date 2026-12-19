@@ -40,7 +40,6 @@ Page(live({
           if (this.data.onsiteOnly && (!item.canVisit || item.distanceKm > (item.travelKm || 0))) return false
           return true
         }).map(item => Object.assign({}, item, {
-          leadCase: item.cases[0] || null,
           distanceLabel: Math.max(1, Math.round(item.distanceKm)) + ' km'
         }))
       : store.getCompanies('').filter(item => {
@@ -57,6 +56,9 @@ Page(live({
       : [item.name, item.city, item.intro, item.industryLabel, item.needs.map(need => [need.title, need.desc, need.sceneLabels, need.techLabels])])
 
     results.sort((a, b) => a.distanceKm - b.distanceKm)
+    if (this.data.kind === 'providers') {
+      for (const person of results) person.leadCase = search.leadCase(person, keyword)
+    }
     this.setData({ list: results, queryHints: search.describe(keyword) })
   },
 
