@@ -8,6 +8,18 @@ function capacity (state) {
   return size >= 240000 ? 'warning' : 'normal'
 }
 
+function receipt (account, action, input, now = Date.now()) {
+  const { requestId } = input
+  if (typeof requestId !== 'string' || !/^[a-z0-9]{6,12}-[a-z0-9]{10}$/.test(requestId)) throw new Error('请求标识无效，请重试')
+  const recent = (account.receipts || []).filter(item => item.at >= now - 300000)
+  const prior = recent.find(item => item.key === requestId)
+  const fingerprint = require('crypto').createHash('sha256').update(JSON.stringify([action, input])).digest('hex')
+  if (prior && prior.fingerprint !== fingerprint) throw new Error('提交内容已变化，请刷新后重试')
+  return { previous: prior?.id, save (id) {
+    account.receipts = [{ key: requestId, fingerprint, id, at: now }, ...recent.slice(0, 7)]
+  } }
+}
+
 function empty () {
   return { revision: 1, deskVersion: 2, me: {}, accounts: {}, companies: [], providers: [], needs: [], cases: [], convs: [],
     verifications: [], reports: [], shortlists: {}, privateContacts: {}, restrictedUsers: [], opsLog: [] }
@@ -37,4 +49,4 @@ async function read (database) {
   return (await open(database)).state
 }
 
-module.exports = { open, read, capacity, material }
+module.exports = { open, read, capacity, material, receipt }

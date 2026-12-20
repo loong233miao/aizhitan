@@ -78,6 +78,14 @@ function project (room, now = Date.now(), beta = false) {
     disputes: reports.filter(item => active(item) && item.channel === 'dispute').length,
     restricted: users.filter(item => item.status === 'restricted').length,
     moderated: needs.filter(item => item.status === 'moderated').length }
+  if (beta) {
+    for (const row of [...reviews, ...reports]) {
+      if (!Number.isSafeInteger(row.createdAt) || row.createdAt <= 0 || row.createdAt > now || !active(row)) continue
+      row.waitHours = Math.floor((now - row.createdAt) / 3600000)
+    }
+    totals.agedReviews = reviews.filter(row => row.waitHours >= 24).length
+    totals.agedReports = reports.filter(row => row.waitHours >= 24).length
+  }
   const trend = Array.from({ length: 14 }, (_, index) => {
     const date = day(now - (13 - index) * 86400000)
     const count = rows => rows.filter(item => Number.isFinite(item.createdAt) && day(item.createdAt) === date).length

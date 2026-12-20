@@ -53,6 +53,7 @@ function describe (state, account, view) {
   view.me.hasOtherRole = !!account.otherId
   view.me.missingBasics = missing(account.role, profile)
   view.me.canSwitch = !state.restrictedUsers?.some(id => id === account.id || id === account.otherId)
+  require('./notices.js').attach(state, account, view.me)
   if (client) {
     const contacts = new Set(view.convs.map(thread => thread.provider_id))
     view.providers = view.providers.filter(person => {

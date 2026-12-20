@@ -28,7 +28,7 @@ const names = { home: '运营概览', users: '用户管理', needs: '需求管�
 const labels = { client: '企业', provider: '人才', enterprise: '企业 AI 定制', small: '小型 AI 定制',
   normal: '正常', restricted: '已限制', open: '招募中', closed: '已撤销', moderated: '已下架',
   pending: '待审核', approved: '已通过', rejected: '已退回', revoked: '已撤销', handling: '核实中', resolved: '已处理', dismissed: '未采纳',
-  registered: '注册账号', legacy: '联调档案', paused: '待认证 · 暂停', outdated: '需补交凭证',
+  registered: '注册账号', legacy: '联调档案', paused: '待认证 · 暂停', outdated: '需补交凭证', aged: '待处理满 24 小时',
   privacy: '隐私申请', dispute: '履约申诉', complaint: '普通举报', company: '企业认证', student: '学生认证', skill: '技能认证' }
 const actions = { approved: '通过认证', rejected: '退回申请', revoked: '撤销认证', handling: '开始核实', resolved: '确认处理',
   dismissed: '不予采纳', restrict: '限制账号', release: '解除限制', hide: '下架需求', restore: '解除下架' }
@@ -171,10 +171,11 @@ function render () {
   if (page === 'home') return overview()
   const options = (keys, current) => keys.map(value => `<option value="${value}" ${current === value ? 'selected' : ''}>${escapeText(label(value, page))}</option>`).join('')
   const kinds = { users: ['client', 'provider'], needs: ['enterprise', 'small'], reports: ['complaint', 'dispute', 'privacy'], reviews: ['company', 'student', 'skill'] }[page] || []
+  const statuses = data.beta && ['reviews', 'reports'].includes(page) ? ['aged', ...choices[page]] : choices[page]
   element('content').innerHTML = `<div class="panel list"><div class="toolbar"><label class="search">${icon('search')}<input id="keyword" type="search" placeholder="搜索${page === 'audit' ? '记录 ID、对象、操作或理由' : '记录 ID、名称或关键词'}" aria-label="搜索" value="${escapeText(keyword)}"></label>
     ${kinds.length ? `<select id="kind" aria-label="分类"><option value="">全部${page === 'users' ? '身份' : '类型'}</option>${options(kinds, kind)}</select>` : ''}
     ${!demo && !data.beta && ['users', 'needs'].includes(page) ? `<select id="source" aria-label="档案来源"><option value="">全部来源</option>${options(['registered', 'legacy'], source)}</select>` : ''}
-    ${choices[page] ? `<select id="filter" aria-label="状态"><option value="">全部状态</option>${options(choices[page], filter)}</select>` : ''}
+    ${statuses ? `<select id="filter" aria-label="状态"><option value="">全部状态</option>${options(statuses, filter)}</select>` : ''}
     <button id="reset">重置</button></div><p class="hint">${icon('info')}${hint(page)}</p><div id="results"></div></div>`
   element('keyword').oninput = event => { keyword = event.target.value; offset = 0; results() }
   if (element('filter')) element('filter').onchange = event => { filter = event.target.value; offset = 0; results() }
@@ -188,11 +189,14 @@ function results () {
   const rows = data[page].filter(row => {
     if (source && row.source !== source) return false
     if (kind && (row.role || row.channel || row.type || row.category) !== kind) return false
-    if (filter === 'unsettled' ? !['pending', 'handling'].includes(row.status) : filter && row.status !== filter) return false
+    if (filter === 'aged') {
+      if (!(row.waitHours >= 24)) return false
+    } else if (filter === 'unsettled' ? !['pending', 'handling'].includes(row.status) : filter && row.status !== filter) return false
     const fields = [row.id, row.recordId, row.title, row.name, row.company, row.category, row.code, row.target, row.note, row.operator, actionLabel(row.action), row.badges, labels[row.source], row.detail]
     return fields.join(' ').toLowerCase().includes(keyword.trim().toLowerCase())
   })
   if (offset >= rows.length) offset = Math.max(0, Math.ceil(rows.length / pageSize) - 1) * pageSize
+  if (filter === 'aged') rows.sort((first, second) => first.createdAt - second.createdAt)
   element('results').innerHTML = table(page, rows.slice(offset, offset + pageSize)) + `<div class="foot"><small>共 ${rows.length} 条</small><div class="row"><button id="prev" ${offset ? '' : 'disabled'}>上一页</button><span>${1 + offset / pageSize} / ${Math.max(1, Math.ceil(rows.length / pageSize))}</span><button id="next" ${offset + pageSize >= rows.length ? 'disabled' : ''}>下一页</button></div></div>`
   element('prev').onclick = () => { offset -= pageSize; results() }
   element('next').onclick = () => { offset += pageSize; results() }
@@ -201,7 +205,7 @@ function results () {
 function table (section, rows) {
   const text = value => `<span class="clip" title="${escapeText(value)}">${escapeText(value || '—')}</span>`
   const renderRow = row => {
-    const time = stamp(row.createdAt)
+    const time = stamp(row.createdAt) + (row.waitHours >= 24 ? `<br><small>已等待 ${row.waitHours} 小时</small>` : '')
     let fields
     if (section === 'needs') fields = [`<div class="row">${row.category === 'small' ? rowIcon('video', 'purple') : rowIcon('company', 'blue')}${text(row.title)}${row.source === 'legacy' ? '<small>联调</small>' : ''}</div>`, text(row.company), labels[row.category], text(row.budget), time]
     if (section === 'users') fields = [`<div class="row">${row.role === 'client' ? rowIcon('company', 'blue') : rowIcon('person', 'teal')}${text(row.name)}${row.source === 'legacy' ? '<small>联调</small>' : ''}</div>`, labels[row.role], text(row.badges.join('、')), time]
@@ -253,7 +257,12 @@ function overview () {
     ['reports', 'unsettled', 'dispute', '履约申诉', totals.disputes], ['reports', 'unsettled', 'privacy', '隐私申请', totals.privacy],
     ['users', 'restricted', '', '已限制身份', totals.restricted], ['needs', 'moderated', '', '已下架需求', totals.moderated]]
   const shortcuts = queue.map(([section, status, channel, title, count]) => `<button data-page="${section}" data-filter="${status}" data-kind="${channel}">${title}<strong>${count}</strong>${icon('right')}</button>`).join('')
-  element('content').innerHTML = `${check}<div class="metrics">${cards}</div>
+  const aging = data.beta && (totals.agedReports || totals.agedReviews) ? `<section class="pilot" aria-label="积压提醒">
+    <div class="row"><h3>待处理满 24 小时</h3>
+      <button class="link" data-page="reviews" data-filter="aged">模拟审核 ${totals.agedReviews}${icon('right')}</button>
+      <button class="link" data-page="reports" data-filter="aged">举报与申请 ${totals.agedReports}${icon('right')}</button></div>
+    <small>从提交到本次刷新计算，含核实中事项。仅作内部提醒，按提交时间从早到晚查看。</small></section>` : ''
+  element('content').innerHTML = `${check}${aging}<div class="metrics">${cards}</div>
     <div class="panel queue" aria-label="分项处理">${shortcuts}</div>
     <div class="middle"><div class="panel trend"><div class="split"><h2>新增趋势</h2><div class="segments">${[7, 14].map(days => `<button data-days="${days}" aria-pressed="${period === days}">近 ${days} 天</button>`).join('')}</div></div>
     <div class="legend"><span>注册用户</span><span>发布需求</span></div>${chart()}</div>
@@ -355,6 +364,8 @@ function confirmAction (action) {
     effects.reviews = '仅开放内测企业需求试发，不代表真实认证。将删除本次模拟材料并保存处理记录。'
   }
   if (data.beta && action === 'restrict') effects.users = '限制该身份发布、发信及修改资料，并暂停同一微信的身份切换。历史记录保留。'
+  if (data.beta && row.channel === 'dispute') effects.reports = '回复只对申诉人可见，不改变试做、交付或验收状态。'
+  if (data.beta && ['needs', 'users'].includes(section)) effects[section] += '新版小程序会向受影响的身份提示状态，不展示内部理由。'
   const destination = data.beta ? '多人内测' : '双机联调测试环境'
   confirmBox.innerHTML = `<h2 id="confirm-title">确认${actionLabel(action)}？</h2><p>${escapeText(row.title || row.name)}</p><p>${effects[section]}</p><blockquote>${escapeText(note)}</blockquote>
     <small>${data.mode === 'demo' ? '只修改本机演示数据' : `将写入${destination} · ${escapeText(row.id)} · v${revision}`}</small><p id="invalid" role="alert" hidden></p><div class="row"><button data-close>取消</button><button class="primary" id="submit">确认${actionLabel(action)}</button></div>`

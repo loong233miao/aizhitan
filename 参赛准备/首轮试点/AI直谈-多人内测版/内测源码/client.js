@@ -13,10 +13,34 @@ const tipStyle = `
 `
 
 function clientChanges (file, change) {
+  if (file === 'aimatch/app.js') {
+    change('const n = store.totalUnread()', `const me = store.getMe()
+    const n = store.totalUnread() + (me.noticeUnread || 0) + (me.otherUnread || 0)`)
+    change('text: String(n)', "text: n > 99 ? '99+' : String(n)")
+  }
   if (file === 'aimatch/utils/backend.js') {
+    change('async function remote (action, data) {', `const retries = new Map()
+
+async function remote (action, data) {
+  const protectedWrite = ['send', 'replyText', 'addNeed'].includes(action)
+  const slot = protectedWrite && [view.me.id, action, data.cid || ''].join(':')
+  if (slot) {
+    const body = JSON.stringify(data)
+    const previous = retries.get(slot)
+    const now = Date.now()
+    if (!previous || previous.body !== body || now - previous.at > 300000) {
+      if (retries.size >= 8) retries.delete(retries.keys().next().value)
+      retries.set(slot, { body, at: now, token: now.toString(36) + '-' + Math.random().toString(36).slice(2, 12).padEnd(10, '0') })
+    }
+    data = { ...data, requestId: retries.get(slot).token }
+  }`)
+    change('  if (result.registrationRequired) {', `  if (slot) retries.delete(slot)
+  if (result.registrationRequired || action === 'switchRole' || action === 'clearPrivate') retries.clear()
+  if (result.registrationRequired) {`)
     change("  if (action === 'clearPrivate') nearbyOrigin = null", `  if (action === 'switchRole' || action === 'clearPrivate') nearbyOrigin = null
   if (action === 'sync' && view?.me && result.view?.me && view.me.id !== result.view.me.id) {
     nearbyOrigin = null
+    retries.clear()
     view = null
     wx.reLaunch({ url: '/pages/welcome/index' })
     throw new Error('身份已更新，正在重新加载')
@@ -27,6 +51,8 @@ function clientChanges (file, change) {
       if (owner !== view.me?.id) throw new Error('身份已切换，请重试')`)
   }
   if (file === 'aimatch/utils/store.js') {
+    change("    withdrawn: !!need && need.status === 'closed',", `    withdrawn: !!need && need.status === 'closed',
+    closedLabel: need?.moderated ? '平台下架' : need?.verificationPaused ? '暂停招募' : need?.status === 'closed' ? '已撤销' : '',`)
     change("verified ? '企业认证通过'", "verified ? '企业认证 · 内测模拟'")
     change("title: '重新发布需要企业认证', content: '请先完成企业主体和发布权限核验。', confirmText: '去认证'", `title: '重新发布需要模拟审核', content: getMe().reviewEnabled ? '请先完成内测企业模拟审核。' : '暂未开放新申请。小型 AI 定制不受影响。', confirmText: '查看说明'`)
     change('let list = read().providers.slice()', `let list = read().providers.filter(person => person.recommendable !== false && require('./basics.js').ready('provider', person))`)
@@ -57,6 +83,7 @@ function clientChanges (file, change) {
     const result = this.owner ? await store.execute('switchRole', { ...input, owner: this.owner, confirm: true, existing: false }) : await store.execute('register', input)`)
   }
   if (file === 'aimatch/pages/welcome/index.wxml') {
+    change('详细简历可设为仅授权企业可见。', '详细简历默认仅授权企业可见，可在「在线简历」修改。')
     change('你想来这里做什么？', "{{creating ? (clientSelected ? '创建企业身份' : '创建求职身份') : '你想来这里做什么？'}}")
     change('先选一个身份，之后可在「我的」切换。企业资料与求职简历分开保存。', "{{creating ? '首次切换需要填写新身份。原身份的资料和消息会保留，可随时切回。' : '先选一个身份，之后可在「我的」切换。企业资料与求职简历分开保存。'}}")
     change('<view class="roles">', '<view wx:if="{{!creating}}" class="roles">')
@@ -89,6 +116,8 @@ function clientChanges (file, change) {
     change('<view class="identity">', `<view class="role-line"><text>当前身份 · {{roleLabel}}</text>
       <button class="switch-button" bindtap="onSwitchIdentity" disabled="{{uploading || switching}}" loading="{{switching}}">⇄  切换到{{isClient ? '求职者' : '企业方'}}</button>
     </view>
+    <view wx:if="{{me.canSwitch === false}}" class="role-alert">当前微信有身份受限，暂不能切换，请联系邀请人复核。</view>
+    <view wx:elif="{{me.otherUnread}}" class="role-alert" bindtap="onSwitchIdentity">{{isClient ? '求职者' : '企业方'}}有 {{me.otherUnread}} 条未读，切换查看 ›</view>
     <view class="identity">`)
     change('disabled="{{!online || uploading}}"', 'disabled="{{!online || uploading || switching}}"')
     change('<view class="grid quick">', prompt + '\n    <view class="grid quick">')
@@ -96,12 +125,25 @@ function clientChanges (file, change) {
       <image src="/assets/me/target.svg"/><view class="pref-main">我的项目<view class="pref-hint">感兴趣、已沟通、合作中和已结束</view></view>`)
   }
   if (file === 'aimatch/pages/me/index.wxss') change(/$/, `
+.role-alert { margin: 0 24rpx 16rpx; padding: 18rpx 22rpx; color: #075950; background: #e2f5ef; border-radius: 18rpx; font-size: 27rpx; line-height: 1.55; }
 .role-line { display: flex; align-items: center; justify-content: space-between; padding: 12rpx 32rpx 8rpx; color: #345b5a; font-size: 27rpx; }
 .role-line .switch-button { margin: 0; width: auto; padding: 0 24rpx; font-size: 28rpx; font-weight: 600; color: #026961; line-height: 76rpx; background: #fff; border-radius: 40rpx; }
 .switch-button::after { border: none; }
 ${tipStyle}.hero .profile-tip { background: rgba(255,255,255,.82); }
 `)
   if (file === 'aimatch/pages/needs/list/index.js') {
+    change("    homeRole: '',", "    homeRole: '', freshOnly: false,")
+    change('homeRole: role, filters:', 'homeRole: role, freshOnly: false, filters:')
+    change('selectedId: app.matchNeed,', 'selectedId: app.matchNeed, freshOnly: false,')
+    change('new Set(store.getConvs().map(conv => conv.need_id))', 'new Set(store.getConvs().filter(conv => conv.messages.length).map(conv => conv.need_id))')
+    change('list: results.map(', 'list: results.filter(({ item }) => !this.data.freshOnly || !chatting.has(item.id)).map(')
+    change('hasFilters: this.data.fkey', 'hasFilters: this.data.freshOnly || this.data.fkey')
+    change('  clearFilters () {', `  onFreshOnly () {
+    this.setData({ freshOnly: !this.data.freshOnly }, () => this.refresh())
+  },
+
+  clearFilters () {`)
+    change("this.setData({ kw: '', fkey: 'all', sel,", "this.setData({ freshOnly: false, kw: '', fkey: 'all', sel,")
     change('    const role = store.getMe().role', `    const me = store.getMe()
     const role = me.role
     const profile = this.data.isClient ? store.getCompany(me.company_id) : store.getProvider(me.provider_id)
@@ -113,9 +155,132 @@ ${tipStyle}.hero .profile-tip { background: rgba(255,255,255,.82); }
 
   onResume () {`)
   }
-  if (file === 'aimatch/pages/needs/list/index.wxml') change('<view class="chips"', prompt + '\n  <view class="chips"')
-  if (file === 'aimatch/pages/providers/list/index.wxml') change('<view wx:if="{{projects.length > 1}}"', prompt + '\n  <view wx:if="{{projects.length > 1}}"')
-  if (file === 'aimatch/pages/needs/list/index.wxss') change(/$/, tipStyle + '.pressed { opacity: .7; }\n')
+  const freshFilter = `<view class="fresh-filter {{freshOnly ? 'fresh-selected' : ''}}" bindtap="onFreshOnly" aria-role="button" aria-label="{{freshOnly ? '显示全部沟通状态' : '只看未沟通'}}">{{freshOnly ? '✓ 未沟通' : '未沟通'}}</view>`
+  if (file === 'aimatch/pages/needs/list/index.wxml') {
+    change('<view class="chips"', prompt + '\n  <view class="chips"')
+    change('<view class="quick-row">', '<view class="quick-row">\n    ' + freshFilter)
+    change('换个关键词，或清除筛选再看看。', '试试关闭筛选条件，或换个关键词。')
+  }
+  if (file === 'aimatch/pages/providers/list/index.js') {
+    change('    const project = this.data.selectedId ?', `    if (this.data.projects.length <= 1) return this.onPublish()
+    const project = this.data.selectedId ?`)
+    change('!conv.withdrawn && conv.provider_id', 'conv.messages.length && !conv.withdrawn && conv.provider_id')
+    change('    const matchCount = selected ? candidates.filter', `    const visible = this.data.freshOnly ? candidates.filter(person => !person.chatId) : candidates
+    const matchCount = selected ? visible.filter`)
+    change('list: candidates, queryHints:', `list: visible, hasFilters: this.data.freshOnly || !!kw || this.data.kind !== 'all' || this.data.fkey !== 'all', queryHints:`)
+    change("this.setData({ kind: 'all', kw: '', fkey: 'all' }", "this.setData({ freshOnly: false, kind: 'all', kw: '', fkey: 'all' }")
+  }
+  if (file === 'aimatch/pages/providers/list/index.wxml') {
+    change('<view wx:if="{{projects.length > 1}}"', prompt + '\n  <view wx:if="{{projects.length > 1}}"')
+    change('<view class="kinds">', '<view class="kinds">\n      ' + freshFilter)
+    change("'暂无匹配人才，可先发布一条小型需求'", "hasFilters ? '没有符合条件的人才' : '暂时没有可推荐的人才'")
+    change('<view class="market-link" bindtap="resetFilters">清除全部筛选</view>', `<view wx:if="{{hasFilters}}" class="market-link" bindtap="resetFilters">清除全部筛选</view>
+    <view wx:elif="{{projects.length > 1}}" class="market-link" bindtap="onNeeds">查看在招需求 ›</view>
+    <view wx:elif="{{!missingBasics}}" class="market-link" bindtap="onPublish">{{draftTitle ? '继续编辑草稿' : '发布需求，等待求职者联系'}} ›</view>
+    <view wx:else class="empty__d">先完善企业资料，发布需求后求职者可以主动联系你。</view>`)
+    change('data-id="{{item.id}}">邀请沟通</view>', 'data-id="{{item.id}}">{{projects.length > 1 ? \'邀请沟通\' : \'先发需求\'}}</view>')
+  }
+  if (file === 'aimatch/pages/providers/list/index.wxss') change(/$/, `
+.body .kinds, .body .market-head, .body .pcard__go { flex-wrap: wrap; row-gap: 12rpx; }
+.body .market-mode { flex: none; margin-left: auto; }
+.body .kinds { column-gap: 18rpx; }
+`)
+  if (file === 'aimatch/pages/needs/list/index.wxss') change(/$/, tipStyle + `
+.pressed { opacity: .7; }
+.body .quick-row { flex-wrap: wrap; row-gap: 12rpx; }
+.fresh-filter { flex: none; padding: 13rpx 18rpx; font-size: 26rpx; line-height: 1.35; border-radius: 22rpx; background: #f0f4f4; color: #435868; }
+.fresh-selected { color: #00635d; background: #d7f3eb; font-weight: 600; }
+`)
+  if (file === 'aimatch/pages/me/needs/index.js') {
+    change('      openCount: list.filter(n => n.isOpen).length', `      openCount: list.filter(need => need.isOpen).length,
+      closedCount: list.filter(need => !need.isOpen && !need.moderated && !need.verificationPaused).length,
+      pausedCount: list.filter(need => need.verificationPaused && !need.moderated).length,
+      hiddenCount: list.filter(need => need.moderated).length`)
+  }
+  if (file === 'aimatch/pages/me/needs/index.wxml') {
+    change('已撤销 {{list.length - openCount}} 条 · 撤销后保留聊天', '已撤销 {{closedCount}} 条<text wx:if="{{pausedCount}}"> · 待认证 {{pausedCount}} 条</text><text wx:if="{{hiddenCount}}"> · 平台下架 {{hiddenCount}} 条</text>')
+  }
+  if (file === 'aimatch/pages/messages/list/index.js') {
+    change('      row.blocked = conv.blocked', '      row.blocked = conv.blocked\n      row.closedLabel = conv.closedLabel')
+    change('data: { list: [],', 'data: { notices: [], expanded: false, acknowledging: false, switching: false, list: [],')
+    change("this.setData({ query: '', kind: 'all', followOnly: false })", "this.setData({ expanded: false, query: '', kind: 'all', followOnly: false })")
+    change('    const local = readWorkspace(store.getMe())', `    const notices = (me.notices || []).map(item => ({ ...item, when: require('../../../utils/format.js').relativeTime(item.time) }))`)
+    change('    const all = store.getConvs()', `    const me = store.getMe()
+    const local = readWorkspace(me)
+    const all = store.getConvs().filter(thread => thread.messages.length || local[thread.id]?.draft)`)
+    change('this.setData({ list, trialCount:', `this.setData({ list, notices, noticeUnread: me.noticeUnread || 0, otherUnread: me.otherUnread || 0,
+      me: { id: me.id, role: me.role, hasOtherRole: !!me.hasOtherRole, canSwitch: me.canSwitch === true }, trialCount:`)
+    change('  onIdentity () {', `  onOtherRole () {
+    if (!this.data.acknowledging) return require('../../../utils/role-switch.js').switchRole(this)
+  },
+
+  toggleNotices () {
+    this.setData({ expanded: !this.data.expanded })
+  },
+
+  async onNotice (event) {
+    const { me, notices, switching, acknowledging } = this.data
+    if (switching || acknowledging || me.id !== store.getMe().id) return
+    const { id, all } = event.currentTarget.dataset
+    const notice = notices.find(item => item.id === id)
+    if (!notice && !all) return
+    const ids = notices.filter(item => item.unread && (all || item.id === id)).map(item => item.id)
+    if (ids.length) {
+      this.setData({ acknowledging: true })
+      try {
+        const result = await store.execute('readNotices', { owner: me.id, ids })
+        if (!result?.acknowledged || me.id !== store.getMe().id) return
+        this.refresh()
+        getApp().syncBadge()
+      } finally { this.setData({ acknowledging: false }) }
+    }
+    if (!notice) return
+    const url = notice.page === 'need' ? '/pages/needs/detail/index?id=' + encodeURIComponent(notice.needId)
+      : notice.page === 'privacy' ? '/pages/privacy/index' : '/pages/me/trust/index'
+    wx.navigateTo({ url })
+  },
+
+  onIdentity () {`)
+  }
+  if (file === 'aimatch/pages/messages/list/index.wxml') {
+    change("unreadCount + ' 条未读'", "unreadCount + ' 条未读聊天'")
+    change('暂无未读消息', '暂无未读聊天')
+    change("item.withdrawn ? '已撤销 · ' : ''", "item.closedLabel ? item.closedLabel + ' · ' : ''")
+    change('<navigator wx:if="{{ready && trialCount}}"', `<view wx:if="{{ready && otherUnread}}" class="other-inbox" bindtap="onOtherRole" aria-role="button">
+  <text>{{isClient ? '求职者' : '企业方'}}有 {{otherUnread}} 条未读</text>
+  <text>{{me.canSwitch ? '切换查看 ›' : '暂不能切换，联系邀请人复核'}}</text>
+</view>
+<view wx:if="{{ready && notices.length}}" class="notices">
+  <view class="notice-bar" bindtap="toggleNotices" aria-role="button">
+    <image src="/assets/me/shield.svg"/><text>平台通知</text>
+    <text class="notice-count" wx:if="{{noticeUnread}}">{{noticeUnread}} 未读</text>
+    <text class="notice-link">{{expanded ? '收起 ∧' : '查看 ›'}}</text>
+  </view>
+  <view wx:if="{{!expanded}}" class="notice-latest" bindtap="toggleNotices">{{notices[0].title}} · {{notices[0].subject || notices[0].hint}}</view>
+  <block wx:else>
+    <view class="notice-bar notice-info"><text>近期处理结果 · 每项仅显示最新状态</text><text class="notice-link" wx:if="{{noticeUnread}}" bindtap="onNotice" data-all="true" aria-role="button">全部已读</text></view>
+    <view class="notice-item" wx:for="{{notices}}" wx:key="id" bindtap="onNotice" data-id="{{item.id}}" aria-role="button">
+      <view class="notice-bar"><text class="notice-count" wx:if="{{item.unread}}">未读</text><text>{{item.title}}</text><text class="notice-link">{{item.when}} ›</text></view>
+      <view wx:if="{{item.subject}}">{{item.subject}}</view>
+      <view wx:if="{{item.reply}}">平台回复：{{item.reply}}</view>
+      <view wx:if="{{item.hint}}">{{item.hint}}</view>
+    </view>
+  </block>
+</view>
+<navigator wx:if="{{ready && trialCount}}"`)
+  }
+  if (file === 'aimatch/pages/messages/list/index.wxss') change(/$/, `
+.other-inbox, .notice-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12rpx; font-size: 30rpx; line-height: 1.55; font-weight: 600; }
+.other-inbox { justify-content: space-between; padding: 22rpx 30rpx; background: #e2f5ef; color: #075950; font-size: 27rpx; }
+.notices { padding: 18rpx 32rpx; background: white; color: var(--ink); }
+.notice-bar image { width: 44rpx; height: 44rpx; }
+.notice-count { font-size: 24rpx; color: #b93722; background: #fff0eb; padding: 4rpx 12rpx; border-radius: 20rpx; }
+.notice-link { margin-left: auto; font-size: 27rpx; font-weight: 500; color: #006c64; }
+.notice-latest, .notice-info, .notice-item { margin-top: 12rpx; color: #506773; font-size: 26rpx; line-height: 1.65; font-weight: 400; overflow-wrap: anywhere; }
+.notice-latest { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.notice-item { border-top: 1rpx solid #e3eceb; padding: 18rpx 0 6rpx; }
+.notice-item .notice-bar { color: var(--ink); margin-bottom: 6rpx; }
+`)
   if (file === 'aimatch/pages/me/company/index.js') change('请更新 aimatch 云函数', '请更新 aimatchBeta 云函数')
   if (file === 'aimatch/pages/me/company/index.wxml') {
     change("verified ? '已认证'", "verified ? '内测模拟通过'")
@@ -232,6 +397,7 @@ ${tipStyle}.hero .profile-tip { background: rgba(255,255,255,.82); }
     change("'发布中…' : preview.proposal.category", "'发布中…' : missingBasics ? '完善企业资料' : preview.proposal.category")
   }
   if (file === 'aimatch/pages/privacy/index.wxml') {
+    change('学校、专业、毕业年份、实习和荣誉等可在简历中设为授权后可见，并在聊天中撤回授权。', '新注册求职者的学校、专业、毕业年份、实习、荣誉与证书默认仅授权企业可见。旧账号保留原设置。可在「在线简历」修改可见范围，在聊天中授权或撤销。消息页仅提示另一身份的未读总数，切换后才能查看内容。')
     change('本机演示数据和草稿保存在当前设备。认证材料仅供授权审核，审核结束或撤回时删除。', '草稿保存在当前设备。企业模拟审核只允许使用虚构资料，切勿提交真实证照。模拟图片仅供授权审核员查看，审核结束或撤回时删除。')
     change('云端使用微信账号标识的摘要关联档案。', '同一微信可切换企业方与求职者，两份档案分开保存，切换不会隐藏另一身份已公开的资料。云端使用微信账号标识的摘要关联档案。')
     change('企业可查看求职者昵称', '求职者补齐昵称、城市、方向和至少一项技能后才进入企业推荐。已有会话仍可继续。企业可查看求职者昵称')

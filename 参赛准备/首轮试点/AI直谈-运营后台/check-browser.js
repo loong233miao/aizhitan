@@ -159,10 +159,10 @@ async function verifyBeta (browser) {
   delete room.accounts.demo_5
   const target = 'vr_11_1800000000000'
   const application = room.verifications[0]
-  Object.assign(application, { id: target, betaSimulation: true })
+  Object.assign(application, { id: target, betaSimulation: true, createdAt: Date.now() - 25 * 3600000 })
   room.verifications = [application]
-  room.reports.push({ id: 'private', subject: 'p1', title: '个人资料申请', kind: 'privacy', category: '更正资料', status: 'pending' },
-    { id: 'dispute', subject: 'co2', title: '模拟交付记录', kind: 'chat', category: '履约申诉 · 验收', evidence: '进度摘要', status: 'handling' })
+  room.reports.push({ id: 'private', subject: 'p1', title: '个人资料申请', kind: 'privacy', category: '更正资料', status: 'pending', createdAt: Date.now() - 48 * 3600000 },
+    { id: 'dispute', subject: 'co2', title: '模拟交付记录', kind: 'chat', category: '履约申诉 · 验收', evidence: '进度摘要', status: 'handling', createdAt: Date.now() - 72 * 3600000 })
   const reader = cliReader('aizhitan-test-fixture', async () => JSON.stringify({ data: { results: [[{ schema: 'aizhitan-beta-v1', room }]] } }), true)
   const actor = { name: '独立审核员', id: 'desk-only', writable: true }
   const proof = { labels: ['企业资料模拟图', '发布授权模拟图'], type: 'company', binding: '测试标识', receipt: 'mock-receipt', application: target, images: materials().images }
@@ -193,6 +193,17 @@ async function verifyBeta (browser) {
     assert.equal(await page.innerText('#mode'), '多人内测 · 单条可写')
     assert.equal(await page.locator('.metric b').first().innerText(), '10')
     assert.match(await page.locator('.metric small').first().innerText(), /11 份档案/)
+    await page.click('[data-filter="aged"][data-page="reports"]')
+    assert.equal(await page.inputValue('#filter'), 'aged')
+    assert.match(await page.innerText('tbody'), /已等待 72 小时/)
+    const waiting = await page.locator('tbody [data-id]').evaluateAll(items => items.map(item => item.dataset.id))
+    assert.ok(waiting.indexOf('dispute') >= 0 && waiting.indexOf('dispute') < waiting.indexOf('private'))
+    await page.selectOption('#kind', 'privacy')
+    assert.equal(await page.locator('tbody tr').count(), 1)
+    await page.click('nav [data-page="home"]')
+    await page.click('[data-filter="aged"][data-page="reviews"]')
+    assert.match(await page.innerText('tbody'), /已等待 25 小时/)
+    await page.click('nav [data-page="home"]')
     const download = page.waitForEvent('download')
     await page.click('#export')
     const csv = fs.readFileSync(await (await download).path(), 'utf8')

@@ -9,6 +9,7 @@ const pilot = path.resolve(destination, '../AI直谈-双机联调版')
 const source = path.resolve(destination, '../小程序试点版')
 const filename = path.join(destination, '.generated.json')
 const name = 'aimatchBeta'
+const version = '0.4.2'
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 const text = file => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n')
 const format = value => JSON.stringify(value, null, 2) + '\n'
@@ -31,6 +32,7 @@ function transform (file, input) {
     result = result.replace(find, replacement)
     if (result === original) throw new Error(`基础版结构已变化，请核对 ${file}`)
   }
+  if (file.endsWith('/config/constants.js')) change("PRIVACY_VERSION: '2026-12-19.2'", "PRIVACY_VERSION: '2026-12-20.1'")
   if (['aimatch/utils/backend.js', 'aimatch/components/profile-photo/index.js', 'aimatch/utils/chat-voice.js'].includes(file)) {
     change("name: 'aimatch'", `name: '${name}'`)
   }
@@ -68,7 +70,7 @@ function init () {
   }
   if (file === 'aimatch/pages/welcome/index.wxss') result += '\n.beta-tag { background: #e3f6f3; color: #006e65; font-size: 24rpx; padding: 6rpx 16rpx; border-radius: 20rpx; }\n'
   if (file === 'aimatch/pages/me/index.wxml') {
-    change(/  <view wx:if="\{\{!online\}\}" class="rolebar">[\s\S]*?\n  <\/view>/, '  <view class="beta-label">AI直谈 · 多人内测版　仅使用虚构测试资料</view>')
+    change(/  <view wx:if="\{\{!online\}\}" class="rolebar">[\s\S]*?\n  <\/view>/, `  <view class="beta-label">AI直谈 · 多人内测版 ${version}<view>云函数 {{me.betaVersion || '版本未确认'}} · 仅使用虚构测试资料</view></view>`)
   }
   if (file === 'aimatch/pages/me/index.js') {
     change(/  async onSwitchRole \(e\) \{[\s\S]*?\n  \},\n/, '')
@@ -114,16 +116,31 @@ function init () {
     change('      let value\n', `      if (roles.checkViewer(account, event.viewer)) return { error: '身份已切换，请重新打开小程序' }
       let value
 `)
-    change("        if (action === 'register') {", `        if (action === 'switchRole') {
+    change("        if (action === 'register') {", `        if (action === 'readNotices') {
+          value = require('./utils/notices.js').acknowledge(state, key, data)
+          account = authorize(accounts.resolve(state, key))
+        } else if (action === 'switchRole') {
           account = authorize(roles.switchRole(state, key, data, accounts.register))
           value = { switched: true, existing: !!data.existing }
         } else if (action === 'register') {
           if (!account && roles.full(state)) return { error: '本轮内测名额已满，请联系邀请人' }`)
     change('            if (!value.closed) account =', '            if (value.closed) roles.restoreOther(state, key)\n            else account =')
+    change('      let attachment', `      let receipt
+      let attachment`)
+    change("        if (action === 'readNotices') {", `        if (account && ['addNeed', 'send', 'replyText'].includes(action) && data.requestId !== undefined) {
+          receipt = storage.receipt(state.accounts[key], action, data)
+          if (receipt.previous) return { value: { id: receipt.previous, repeated: true }, view: snapshot(state, account) }
+        }
+        if (action === 'readNotices') {`)
+    change('      state.deskVersion = 2', `      if (receipt) receipt.save(value.id)
+      state.deskVersion = 2`)
     change("      if (action === 'reviewProof') {", `      if (action !== 'sync' && action !== 'getAvatar' && roles.checkViewer(account, event.viewer)) return { error: '身份已切换，请刷新' }
       if (action === 'reviewProof') {`)
   }
   if (file === 'cloudfunctions/aimatch/utils/accounts.js') {
+    change('  view.me.closeReason = closureReason(state, account)', `  view.me.betaVersion = '${version}'
+  view.me.closeReason = closureReason(state, account)`)
+    change('state.providers.push({ ...base, role: direction', 'state.providers.push({ ...base, resumePrivate: true, resumeGrants: [], role: direction')
     change(/function resolve \(state, key, legacyRole\) \{[\s\S]*?\n\}/, "const roles = require('./roles.js')\nconst resolve = roles.resolve")
     change('  const contacts = new Set(view.convs', '  roles.describe(state, account, view)\n  const contacts = new Set(view.convs')
     change('function apply (state, account, action, input) {', 'function apply (state, account, action, input) {\n  roles.validate(state, account, action, input)')
@@ -149,7 +166,7 @@ function init () {
   if (file === 'cloudfunctions/aimatch/package.json') {
     const pkg = JSON.parse(input)
     delete pkg.dependencies['tencentcloud-sdk-nodejs-asr']
-    return format({ ...pkg, name: 'aimatch-beta', version: '0.4.1' })
+    return format({ ...pkg, name: 'aimatch-beta', version })
   }
   return result
 }
@@ -174,7 +191,7 @@ function build (verify = false) {
     }
   }
   files.set('aimatch/config/cloud.js', `module.exports = { env: '${env}' }\n`)
-  for (const moduleName of ['roles.js', 'basics.js']) {
+  for (const moduleName of ['roles.js', 'basics.js', 'notices.js']) {
     files.set(`cloudfunctions/${name}/utils/${moduleName}`, text(path.join(__dirname, moduleName)))
   }
   files.set('aimatch/utils/basics.js', text(path.join(__dirname, 'basics.js')))

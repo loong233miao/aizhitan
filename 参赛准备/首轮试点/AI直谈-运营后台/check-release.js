@@ -36,12 +36,19 @@ function run () {
     const betaRoot = path.join(beta, 'aimatch')
     const betaService = path.join(beta, 'cloudfunctions/aimatchBeta')
     const betaPages = read(path.join(betaRoot, 'app.json')).pages
+    const betaPolicy = require(path.join(betaRoot, 'config/constants.js')).PRIVACY_VERSION
     check('多人版 AppID 和测试环境与联调版匹配，云函数独立', config.appid === project.appid &&
       require(path.join(betaRoot, 'config/cloud.js')).env === require(path.join(root, 'config/cloud.js')).env &&
       fs.existsSync(path.join(betaService, 'index.js')) && !fs.existsSync(path.join(beta, 'cloudfunctions/aimatch')))
     check('多人版前后端隐私版本一致，包含身份及资料编辑入口', !!policy &&
-      [betaRoot, betaService].every(folder => require(path.join(folder, 'config/constants.js')).PRIVACY_VERSION === policy) &&
+      !!betaPolicy && require(path.join(betaService, 'config/constants.js')).PRIVACY_VERSION === betaPolicy &&
       ['me', 'me/resume', 'me/company', 'needs/publish', ...pages].every(name => betaPages.includes(`pages/${name}/index`)))
+    check('多人版云函数与平台通知模块完整，未混入依赖或本地配置',
+      fs.existsSync(path.join(betaService, 'utils/notices.js')) && read(path.join(betaService, 'package.json')).name === 'aimatch-beta' &&
+      fs.readdirSync(betaService, { recursive: true, withFileTypes: true }).every(entry => {
+        const relative = path.relative(betaService, path.join(entry.parentPath || entry.path, entry.name)).replaceAll('\\', '/')
+        return entry.isDirectory() ? ['utils', 'config'].includes(relative) : entry.isFile() && /^(?:index\.js|package\.json|config\/constants\.js|utils\/[a-z-]+\.js)$/.test(relative)
+      }))
   }
   const filenames = fs.readdirSync(service, { recursive: true, withFileTypes: true }).filter(entry => !entry.isDirectory())
   check('云函数源目录无本地依赖、密钥文件或非源码文件', filenames.every(entry => {

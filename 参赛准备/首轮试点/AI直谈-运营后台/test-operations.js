@@ -23,6 +23,31 @@ test('多人审核必须使用专用参数、明确写入模式与独立身份�
   assert.throws(() => cloudSource({}, { ...agent, id: 'viewer' }, { target: 'n1' }, () => agent.name, true), /独立审核员/)
 })
 
+test('多人积压提醒只计有有效提交时间且满 24 小时的未结项，结案立即消除提醒', () => {
+  const room = examples()
+  const now = Date.UTC(2026, 11, 20, 6)
+  const threshold = now - 86400000
+  room.reports = [
+    { id: 'early', status: 'pending', createdAt: threshold + 1 },
+    { id: 'due', status: 'handling', createdAt: threshold },
+    { id: 'done', status: 'resolved', createdAt: threshold - 1 },
+    { id: 'missing', status: 'pending' },
+    { id: 'future', status: 'pending', createdAt: now + 1 }
+  ]
+  room.verifications = [{ id: 'review', type: 'company', betaSimulation: true, proofVersion: 2, status: 'pending', createdAt: threshold - 3600000 }]
+  const snapshot = project(room, now, true)
+  assert.equal(snapshot.totals.agedReviews, 1)
+  assert.equal(snapshot.totals.agedReports, 1)
+  assert.equal(snapshot.reviews[0].waitHours, 25)
+  assert.equal(snapshot.reports.find(row => row.id === 'due').waitHours, 24)
+  assert.equal(snapshot.reports.find(row => row.id === 'early').waitHours, 23)
+  assert.equal(project(room, now).totals.agedReports, undefined)
+  room.reports[1].status = 'dismissed'
+  room.verifications[0].status = 'rejected'
+  assert.equal(project(room, now, true).totals.agedReports, 0)
+  assert.equal(project(room, now, true).totals.agedReviews, 0)
+})
+
 test('多人看板微信去重、按最早注册时间统计，隐私、申诉、普通举报分别计数', () => {
   const room = examples()
   const now = Date.UTC(2026, 11, 19, 4)

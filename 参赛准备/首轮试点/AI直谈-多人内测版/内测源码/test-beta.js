@@ -13,8 +13,9 @@ const entry = path.resolve(__dirname, '../cloudfunctions/aimatchBeta/index.js')
 const resolveModule = createRequire(entry)
 const code = fs.readFileSync(entry, 'utf8')
 
-function fixture (simulation = false) {
+function fixture (simulation = false, conflict = false) {
   const data = new Map([['pilot_v1', { label: '不可读写的原测试档案' }]])
+  let retries = 0
   const database = {
     collection (collection) {
       assert.equal(collection, 'aimatch_rooms')
@@ -27,7 +28,22 @@ function fixture (simulation = false) {
         }
       } }
     },
-    runTransaction: async task => task(database)
+    async runTransaction (task) {
+      if (!conflict) return task(database)
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const revision = data.get('beta_v1')?.room.revision
+        const records = structuredClone(data)
+        const result = await task({ collection: () => ({ doc: id => ({
+          get: async () => ({ data: structuredClone(records.get(id) || null) }),
+          set: async input => records.set(id, structuredClone(input.data)), remove: async () => records.delete(id)
+        }) }) })
+        if (revision !== data.get('beta_v1')?.room.revision) { retries++; continue }
+        data.clear()
+        for (const [id, record] of records) data.set(id, record)
+        return result
+      }
+      throw new Error('事务重试耗尽')
+    }
   }
   const device = identity => {
     const sdk = { init () {}, getWXContext: () => ({ OPENID: identity }), database: options => {
@@ -47,7 +63,7 @@ function fixture (simulation = false) {
       return result
     }
   }
-  return { device, data }
+  return { device, data, retries: () => retries }
 }
 
 function desk (data, target, failure) {
@@ -173,6 +189,8 @@ test('多人审批限定记录、版本与回执；凭证或日志失败回滚�
   assert.doesNotMatch(JSON.stringify(approved), /proofRef|images|receipt|91000000A000000005/)
   const posted = await customer('addNeed', enterprise)
   assert.equal(posted.view.me.canPostEnterprise, true)
+  assert.equal(posted.view.me.notices[0].title, '企业模拟审核 · 模拟通过')
+  assert.doesNotMatch(JSON.stringify(posted.view.me.notices), /proofRef|receipt|desk-only|images/)
   assert.match(posted.view.companies[0].badges[0], /模拟/)
   assert.equal((await maker('sync')).view.needs.length, 2)
   await assert.rejects(review.read(), /备份版本/)
@@ -180,6 +198,7 @@ test('多人审批限定记录、版本与回执；凭证或日志失败回滚�
   const after = await desk(data, id).submit('revoked')
   assert.equal(after.needs.find(item => item.id === posted.value.id).status, 'paused')
   assert.equal(after.totals.open, 1)
+  assert.deepEqual((await customer('sync')).view.me.notices.map(item => item.title), ['企业模拟审核 · 已撤销'])
   const visible = (await maker('sync')).view.needs
   assert.equal(visible.length, 1)
   assert.equal(visible[0].id, smallId)
@@ -233,6 +252,129 @@ test('多人举报与隐私处理分开，限制和恢复仅针对授权身份�
   assert.match((await switchTo(maker, personal, 'client')).error, /受限/)
   await otherIdentity.submit('release')
   assert.equal((await switchTo(maker, personal, 'client')).view.me.id, company)
+})
+
+test('新版默认保护详细简历，授权只对一家企业有效，撤销立即生效，旧账号保留原设置', async () => {
+  const { device, data } = fixture()
+  const maker = device('resume-owner')
+  const client = device('client')
+  const other = device('other')
+  await join(client, 'client', business.name)
+  await join(other, 'client', '其他企业')
+  await client('updateCompany', business)
+  const needId = (await client('addNeed', small)).value.id
+  assert.equal((await join(maker, 'provider', resume.name)).view.me.resumePrivate, true)
+  const school = '虚构学校'
+  await maker('updateResume', { ...resume, school, major: '专业示例', honors: '荣誉示例' })
+  const profile = async member => (await member('sync')).view.providers[0]
+  assert.equal((await profile(client)).school, undefined)
+  const cid = (await maker('direct', { needId })).value.id
+  await maker('shareResume', { cid, allow: true })
+  assert.equal((await profile(client)).school, school)
+  assert.equal((await profile(other)).major, undefined)
+  await maker('shareResume', { cid, allow: false })
+  assert.equal((await profile(client)).honors, undefined)
+  delete data.get('beta_v1').room.providers[0].resumePrivate
+  assert.equal((await profile(client)).school, school)
+})
+
+test('通知只给本人，跨身份只返回总数，旧回执不能清除新处理结果，内部备注不外发', async () => {
+  const { device, data } = fixture()
+  const customer = device('customer')
+  const maker = device('maker')
+  const owner = (await join(customer, 'client', business.name)).view.me.id
+  await customer('updateCompany', business)
+  const needId = (await customer('addNeed', small)).value.id
+  const personal = (await join(maker, 'provider', resume.name)).view.me.id
+  const cid = (await maker('direct', { needId })).value.id
+  await customer('send', { cid, text: '仅本人看的聊天示例' })
+  const report = await maker('report', { kind: 'need', target: needId, category: '虚假信息', detail: '需求描述需要确认' })
+  const review = desk(data, report.view.me.reports[0].id)
+  await review.submit('handling')
+  const old = (await maker('sync')).view.me.notices[0]
+  assert.equal(old.title, '举报反馈 · 核实中')
+  assert.equal((await customer('sync')).view.me.noticeUnread, 0)
+  assert.ok((await customer('readNotices', { owner, ids: [old.id] })).error)
+  await review.submit('resolved', { note: '仅本人看的处理意见' })
+  assert.match((await maker('readNotices', { owner: personal, ids: [old.id] })).error, /更新/)
+  const alternate = (await switchTo(maker, personal, 'client', { existing: false, accepted: true, policy, name: '模拟接单团队' })).view
+  assert.equal(alternate.me.otherUnread, 2)
+  assert.equal(alternate.me.notices.length, 0)
+  assert.doesNotMatch(JSON.stringify(alternate), /仅本人看的|需求描述需要确认/)
+  const current = (await switchTo(maker, alternate.me.id, 'provider')).view
+  assert.equal(current.me.notices[0].reply, '仅本人看的处理意见')
+  const acknowledged = await maker('readNotices', { owner: personal, ids: [current.me.notices[0].id] })
+  assert.equal(acknowledged.view.me.noticeUnread, 0)
+  assert.equal(acknowledged.view.convs[0].unread, 1)
+  assert.equal((await switchTo(maker, personal, 'client')).view.me.otherUnread, 1)
+  const hide = desk(data, needId)
+  await hide.submit('hide', { note: '不公开的内部核对备注' })
+  const hidden = (await customer('sync')).view
+  assert.equal(hidden.me.notices[0].title, '需求已下架')
+  assert.doesNotMatch(JSON.stringify(hidden), /不公开的内部核对备注|仅本人看的处理意见|需求描述需要确认/)
+  await hide.submit('restore')
+  assert.equal((await customer('sync')).view.me.notices[0].title, '需求已解除下架')
+  await desk(data, owner).submit('restrict')
+  const restricted = (await customer('sync')).view.me
+  assert.equal(restricted.notices[0].title, '当前身份已受限')
+  assert.equal((await customer('readNotices', { owner, ids: restricted.notices.map(item => item.id) })).view.me.noticeUnread, 0)
+  await desk(data, owner).submit('release')
+  assert.equal((await customer('sync')).view.me.notices[0].title, '当前身份已解除限制')
+})
+
+test('履约申诉和隐私申请分开提醒，隐私回复不等于已注销', async () => {
+  const { device, data } = fixture()
+  const client = device('client')
+  const maker = device('maker')
+  await join(client, 'client', business.name)
+  await client('updateCompany', business)
+  const needId = (await client('addNeed', small)).value.id
+  const owner = (await join(maker, 'provider', resume.name)).view.me.id
+  const cid = (await maker('direct', { needId })).value.id
+  const trial = await client('trial', { cid, samples: '首页', criteria: '可以预览' })
+  const msgId = trial.view.convs[0].messages.at(-1).id
+  const accepted = await maker('answer', { cid, msgId, accept: true })
+  const evidence = resolveModule('./utils/cooperation.js').evidence(accepted.view.convs[0], msgId)
+  const report = await maker('report', { kind: 'chat', target: cid, category: '履约申诉', issue: '进度延期',
+    consent: true, evidence, msgId, detail: '模拟延期情况说明' })
+  await desk(data, report.view.me.reports[0].id).submit('handling')
+  const current = (await maker('sync')).view
+  assert.equal(current.me.notices[0].title, '履约申诉 · 核实中')
+  const privacy = await maker('requestExit', { owner, revision: current.revision, confirm: true, reason: '退出内测并注销' })
+  await desk(data, privacy.view.me.reports[0].id).submit('resolved')
+  const me = (await maker('sync')).view.me
+  assert.equal(me.noticeUnread, 2)
+  assert.match(me.notices[0].hint, /不代表资料已删除/)
+  assert.equal(me.notices[0].page, 'privacy')
+  assert.equal((await client('sync')).view.me.notices.length, 0)
+})
+
+test('模拟事务竞争：重复发布与重发消息只写一次，双方同时发信不互相覆盖，超限不落库', async () => {
+  const { device, data, retries } = fixture(false, true)
+  const customer = device('client')
+  const maker = device('maker')
+  await Promise.all([join(customer, 'client', business.name), join(maker, 'provider', resume.name)])
+  await customer('updateCompany', business)
+  const proposal = { ...small, requestId: 'request1-abcdefghij' }
+  const results = await Promise.all([customer('addNeed', proposal), customer('addNeed', proposal)])
+  assert.equal(results[0].value.id, results[1].value.id)
+  assert.equal(results.filter(result => result.value.repeated).length, 1)
+  assert.equal(data.get('beta_v1').room.needs.length, 1)
+  assert.match((await customer('addNeed', { ...proposal, title: '另一条不同内容' })).error, /内容已变化/)
+  const cid = (await maker('direct', { needId: results[0].value.id })).value.id
+  const message = { cid, text: '求职者只发送一次', requestId: 'request2-abcdefghij' }
+  await Promise.all([maker('send', message), maker('send', message), customer('send', { ...message, text: '企业同步发送' })])
+  assert.ok(retries() >= 3)
+  const thread = (await maker('sync')).view.convs[0]
+  assert.equal(thread.messages.length, 2)
+  assert.equal(thread.unread, 1)
+  assert.equal((await customer('sync')).view.convs[0].unread, 1)
+  assert.doesNotMatch(JSON.stringify(thread), /request2|fingerprint/)
+  const room = data.get('beta_v1').room
+  room.filler = '0'.repeat(299940 - Buffer.byteLength(JSON.stringify(room)))
+  const before = structuredClone(room)
+  assert.match((await maker('replyText', { cid, msgId: 1, text: '不应写入'.repeat(80), requestId: 'request3-abcdefghij' })).error, /数据已满/)
+  assert.deepEqual(data.get('beta_v1').room, before)
 })
 
 test('允许开发者工具补全默认项，但拒绝改变项目、打包范围或编译设置', () => {
@@ -504,10 +646,7 @@ test('二十名独立注册用户达到上限后仅阻止新注册；数据格�
   assert.deepEqual(data.get('beta_v1'), { schema: 'unknown' })
 })
 
-test('实际我的、欢迎、发布与简历页：首次开通、取消切换、来回切换、缺项跳转及保留预览', async context => {
-  const { device, data } = fixture(true)
-  const member = device('switch-page')
-  const peer = device('nearby-maker')
+function miniProgram (context, member) {
   const clientRoot = path.resolve(__dirname, '../aimatch') + path.sep
   const reset = () => {
     for (const filename of Object.keys(require.cache)) if (filename.startsWith(clientRoot)) delete require.cache[filename]
@@ -515,10 +654,12 @@ test('实际我的、欢迎、发布与简历页：首次开通、取消切换�
   const visited = []
   const launched = []
   const warnings = []
-  const application = { syncBadge () {}, matchNeed: 'old', focusNeed: 'old' }
+  const application = { matchNeed: '', focusNeed: '' }
+  const badges = []
   let current, confirm = false
   reset()
   global.wx = {
+    setTabBarBadge (options) { badges.push(options.text) }, removeTabBarBadge () { badges.push('') },
     cloud: { init () {}, async callFunction ({ data }) {
       return { result: await member(data.action, data.data, data.revision, data.viewer) }
     } },
@@ -527,6 +668,8 @@ test('实际我的、欢迎、发布与简历页：首次开通、取消切换�
     showModal (options) { options.success({ confirm }) }, setNavigationBarTitle () {}, pageScrollTo () {}
   }
   global.getApp = () => application
+  global.App = definition => Object.assign(application, definition)
+  require('../aimatch/app.js')
   const pages = []
   global.Page = definition => {
     current = definition
@@ -547,8 +690,118 @@ test('实际我的、欢迎、发布与简历页：首次开通、取消切换�
     reset()
     delete global.wx
     delete global.getApp
+    delete global.App
     delete global.Page
   })
+  return { open, visited, launched, warnings, badges, application, clientRoot, setConfirm (value) { confirm = value } }
+}
+
+test('实际首页筛选和消息页：空聊天、收藏、分项目推荐、清空、已读、身份未读和按需发布', async context => {
+  const { device, data } = fixture()
+  const member = device('market')
+  const maker = device('maker')
+  const buyer = device('buyer')
+  const { open, visited, badges, setConfirm } = miniProgram(context, member)
+  const store = require('../aimatch/utils/store.js')
+  const client = (await join(member, 'client', business.name)).view.me.id
+  await member('updateCompany', business)
+  const person = (await join(maker, 'provider', resume.name)).view.me.id
+  await maker('updateResume', resume)
+  const event = dataset => ({ currentTarget: { dataset } })
+  const home = await open('needs/list')
+  assert.equal(home.data.hasFilters, false)
+  home.onInvite(event({ id: person }))
+  assert.equal(visited.pop(), '/pages/needs/publish/index')
+  const first = (await member('addNeed', small)).value.id
+  const second = (await member('addNeed', { ...small, title: '项目二网页制作' })).value.id
+  const chat = (await maker('direct', { needId: first })).value.id
+  await home.onShow()
+  await home.onBookmark(event({ id: person }))
+  home.onKind(event({ kind: 'saved' }))
+  home.onFreshOnly()
+  assert.equal(home.data.list[0].id, person)
+  await maker('send', { cid: chat, text: '这个项目可以沟通' })
+  await home.onShow()
+  assert.equal(home.data.list.length, 0)
+  home.onProject({ detail: { value: home.data.projects.findIndex(project => project.id === second) } })
+  assert.equal(home.data.list[0].id, person)
+  home.resetFilters()
+  assert.equal(home.data.hasFilters, false)
+  assert.equal(home.data.selectedId, second)
+  home.onInvite(event({ id: person }))
+  assert.match(visited.pop(), new RegExp('needId=' + second + '$'))
+  home.onHide()
+  await desk(data, first).submit('hide')
+  await member('setNeedStatus', { needId: second, status: 'closed' })
+  const manage = await open('me/needs')
+  assert.equal(manage.data.hiddenCount, 1)
+  assert.equal(manage.data.closedCount, 1)
+  const inbox = await open('messages/list')
+  assert.equal(badges.at(-1), '2')
+  assert.equal(inbox.data.list[0].closedLabel, '平台下架')
+  inbox.toggleNotices()
+  await inbox.onNotice(event({ id: inbox.data.notices[0].id }))
+  assert.equal(visited.pop(), '/pages/needs/detail/index?id=' + first)
+  assert.equal(badges.at(-1), '1')
+  await desk(data, first).submit('restore')
+  await inbox.onShow()
+  await inbox.onNotice(event({ all: true }))
+  assert.equal(inbox.data.noticeUnread, 0)
+  assert.equal(inbox.data.unreadCount, 1)
+  inbox.onHide()
+  await store.execute('switchRole', { owner: client, existing: false, role: 'provider', name: resume.name,
+    direction: resume.role, accepted: true, confirm: true, policy })
+  await join(buyer, 'client', '模拟发布企业')
+  await buyer('updateCompany', business)
+  const needId = (await buyer('addNeed', small)).value.id
+  const thread = (await store.execute('direct', { needId })).id
+  const listings = await open('needs/list')
+  listings.onFreshOnly()
+  assert.equal(listings.data.list[0].id, needId)
+  const personal = await open('messages/list')
+  assert.equal(personal.data.list.length, 0)
+  assert.equal(personal.data.otherUnread, 1)
+  assert.equal(personal.data.notices.length, 0)
+  assert.equal(badges.at(-1), '1')
+  await store.execute('send', { cid: thread, text: '我有兴趣' })
+  await listings.onShow()
+  assert.equal(listings.data.list.length, 0)
+  listings.clearFilters()
+  assert.equal(listings.data.list[0].contacted, true)
+  assert.equal(listings.data.hasFilters, false)
+  setConfirm(true)
+  await personal.onOtherRole()
+  assert.equal(store.getMe().id, client)
+})
+
+test('实际客户端响应丢失后重试不重复发布，成功后有意再次发布不合并', async context => {
+  const { device, data } = fixture()
+  const member = device('lost-reply')
+  let dropped = false
+  const { warnings } = miniProgram(context, async (...args) => {
+    const result = await member(...args)
+    if (args[0] === 'addNeed' && !dropped) { dropped = true; throw new Error('响应丢失') }
+    return result
+  })
+  await join(member, 'client', business.name)
+  await member('updateCompany', business)
+  const store = require('../aimatch/utils/store.js')
+  await store.sync()
+  assert.equal(await store.execute('addNeed', small), null)
+  assert.equal(warnings.pop(), '响应丢失')
+  assert.equal((await store.execute('addNeed', small)).repeated, true)
+  assert.equal(data.get('beta_v1').room.needs.length, 1)
+  assert.ok((await store.execute('addNeed', small)).id)
+  assert.equal(data.get('beta_v1').room.needs.length, 2)
+})
+
+test('实际我的、欢迎、发布与简历页：首次开通、取消切换、来回切换、缺项跳转及保留预览', async context => {
+  const { device, data } = fixture(true)
+  const member = device('switch-page')
+  const peer = device('nearby-maker')
+  const { open, visited, launched, warnings, application, clientRoot, setConfirm } = miniProgram(context, member)
+  application.matchNeed = 'old'
+  application.focusNeed = 'old'
   await join(member, 'client', business.name)
   const store = require('../aimatch/utils/store.js')
   const publish = await open('needs/publish')
@@ -572,13 +825,13 @@ test('实际我的、欢迎、发布与简历页：首次开通、取消切换�
   trust.files = materials().images
   trust.onSubmit()
   assert.equal(data.get('beta_v1').room.verifications.length, 0)
-  confirm = true
+  setConfirm(true)
   let saved
   const save = trust.save.bind(trust)
   trust.save = (...args) => { saved = save(...args) }
   trust.onSubmit()
   await saved
-  confirm = false
+  setConfirm(false)
   assert.equal(warnings.pop(), '已更新')
   const pendingReview = trust.data.rows[0].entry
   assert.equal(pendingReview.status, 'pending')
@@ -621,6 +874,7 @@ test('实际我的、欢迎、发布与简历页：首次开通、取消切换�
   home.onHide()
   nearby.onHide()
   const enterprise = await open('me')
+  assert.equal(enterprise.data.me.betaVersion, resolveModule('./package.json').version)
   await enterprise.onSwitchIdentity()
   assert.equal(visited.pop(), '/pages/welcome/index?create=provider')
   enterprise.onHide()
@@ -653,7 +907,7 @@ test('实际我的、欢迎、发布与简历页：首次开通、取消切换�
   assert.equal(personal.data.missingBasics, '')
   await personal.onSwitchIdentity()
   assert.equal(store.getMe().role, 'provider')
-  confirm = true
+  setConfirm(true)
   await personal.onSwitchIdentity()
   assert.equal(store.getMe().role, 'client')
   assert.equal(launched.pop(), '/pages/needs/list/index')
