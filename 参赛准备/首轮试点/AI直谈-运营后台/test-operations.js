@@ -2,7 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { once } = require('node:events')
 const { examples, cloudSource, demoSource, connect, writeScope } = require('./source.js')
-const { createDesk } = require('./server.js')
+const { createDesk, deskMode } = require('./server.js')
 const { moderate, project } = require('./operations.js')
 const accounts = require('../小程序试点版/cloudfunctions/aimatch/utils/accounts.js')
 const { fresh } = require('../小程序试点版/cloudfunctions/aimatch/utils/room.js')
@@ -11,6 +11,58 @@ const { verified, materials } = require('../小程序试点版/tools/verificatio
 const agent = { id: 'desk-only', name: '审核员A', writable: true }
 const command = (room, action, id) => ({ revision: room.revision, action, id, note: '材料已复查确认', confirmed: true })
 const change = (room, action, id) => moderate(room, command(room, action, id), agent)
+
+test('多人审核必须使用专用参数、明确写入模式与独立身份，默认入口不写入', () => {
+  assert.equal(deskMode(['--beta-read', '--login'], undefined).readOnly, true)
+  assert.equal(deskMode(['--beta-review'], 'beta-write').readOnly, false)
+  for (const [args, mode] of [
+    [[], 'beta-write'], [['--beta-read'], 'beta-write'], [['--beta-review'], 'test-write'], [['--b2'], 'beta-write'],
+    [['--beta-review', '--beta-read'], 'beta-write'], [['--beta-review', '--login'], 'beta-write'], [['--beta-review'], undefined]
+  ]) assert.throws(() => deskMode(args, mode), /混用|不匹配/)
+  assert.throws(() => cloudSource({}, agent, null, () => agent.name, true), /单条授权/)
+  assert.throws(() => cloudSource({}, { ...agent, id: 'viewer' }, { target: 'n1' }, () => agent.name, true), /独立审核员/)
+})
+
+test('多人看板微信去重、按最早注册时间统计，隐私、申诉、普通举报分别计数', () => {
+  const room = examples()
+  const now = Date.UTC(2026, 11, 19, 4)
+  room.accounts = { member: { id: 'p1', role: 'provider', createdAt: now }, member_other: { id: 'co1', role: 'client', createdAt: now - 86400000 } }
+  room.reports.push({ id: 'rp_private', kind: 'privacy', status: 'pending', category: '更正资料' },
+    { id: 'rp_dispute', kind: 'chat', status: 'handling', category: '履约申诉 · 验收' },
+    { id: 'rp_done', kind: 'privacy', status: 'resolved' })
+  const view = project(room, now, true)
+  assert.equal(view.totals.users, 1)
+  assert.equal(view.totals.profiles, 2)
+  assert.equal(view.totals.companies, 1)
+  assert.equal(view.totals.providers, 1)
+  assert.equal(view.trend.at(-2).users, 1)
+  assert.equal(view.trend.at(-1).users, 0)
+  assert.equal(view.totals.privacy, 1)
+  assert.equal(view.totals.disputes, 1)
+  assert.equal(view.totals.reports, 4)
+  assert.equal(view.reports.find(row => row.id === 'rp_private').channel, 'privacy')
+  assert.doesNotMatch(JSON.stringify(view), /member_other|privateContacts|proofRef/)
+})
+
+test('多人看板和恢复招募只认可明确标记的企业模拟申请，不采信旧记录或字符串标记', () => {
+  const room = examples()
+  const company = room.companies[0]
+  const need = room.needs[0]
+  Object.assign(need, { category: 'enterprise', company_id: company.id, moderated: true, status: 'open' })
+  const row = { ...verified(room, company.id).verifications[0], betaSimulation: 'true' }
+  room.verifications = [row]
+  for (const flag of [undefined, 'true', false]) {
+    row.betaSimulation = flag
+    const view = project(room, Date.now(), true)
+    assert.equal(view.reviews[0].status, 'outdated')
+    assert.equal(view.users.find(item => item.id === company.id).badges.length, 0)
+    assert.equal(view.needs.find(item => item.id === need.id).original, 'paused')
+  }
+  const { log } = moderate(room, command(room, 'restore', need.id), agent, Date.now(), null, true)
+  assert.equal(log.after, 'paused')
+  row.betaSimulation = true
+  assert.equal(project(room, Date.now(), true).needs.find(item => item.id === need.id).status, 'open')
+})
 
 function fixture () {
   const room = fresh(true)

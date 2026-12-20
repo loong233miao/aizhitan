@@ -72,14 +72,21 @@ function openDesk (url) {
   execFile('explorer.exe', [url], { windowsHide: true }, () => {})
 }
 
+function deskMode (args, mode) {
+  const flags = args.filter(arg => ['--beta-read', '--test-read', '--b2', '--beta-review'].includes(arg))
+  if (flags.length > 1) throw new OperationError('不能混用不同工作台入口。')
+  const expected = { '--b2': 'test-write', '--beta-review': 'beta-write' }[flags[0]]
+  if (expected || ['beta-write', 'test-write'].includes(mode)) {
+    if (!expected || expected !== mode || args.includes('--login') || args.includes('--open')) {
+      throw new OperationError('审核入口与授权不匹配，请单独配置写入模式。')
+    }
+  }
+  return { readOnly: ['--test-read', '--beta-read'].includes(flags[0]), beta: flags[0] === '--beta-read' }
+}
+
 async function start () {
   try {
-    const beta = process.argv.includes('--beta-read')
-    const readOnly = beta || process.argv.includes('--test-read')
-    if (beta && (process.argv.includes('--test-read') || process.env.AIMATCH_MODE === 'test-write')) throw new OperationError('多人内测只读入口不能混用其他模式。')
-    const b2 = process.argv.includes('--b2')
-    if (b2 && (readOnly || process.env.AIMATCH_MODE !== 'test-write')) throw new OperationError('B2 需要独立的测试写入配置，未启动工作台。')
-    if (!b2 && !readOnly && process.env.AIMATCH_MODE === 'test-write') throw new OperationError('写入模式必须明确使用 --b2，未启动工作台。')
+    const { beta, readOnly } = deskMode(process.argv.slice(2), process.env.AIMATCH_MODE)
     const source = readOnly
       ? require('./read-only.js').cliReader(beta ? require('../AI直谈-多人内测版/aimatch/config/cloud.js').env : require('../AI直谈-双机联调版/aimatch/config/cloud.js').env, undefined, beta)
       : connect(process.env)
@@ -87,7 +94,7 @@ async function start () {
     if (source.target) {
       const view = await source.read()
       if (!view.deskReady) throw new OperationError('请先用新版双机联调小程序提交一条虚构测试记录，再核对版本并备份。')
-      console.log(`B2 · 仅允许处理 ${source.target}，已核对试点版本 v${view.revision}。`)
+      console.log(`${source.beta ? '多人内测' : 'B2'} · 仅允许处理 ${source.target}，已核对试点版本 v${view.revision}。`)
     }
     const { server, key } = createDesk(source)
     const demo = source.mode === 'demo'
@@ -124,4 +131,4 @@ async function start () {
 
 if (require.main === module) start()
 
-module.exports = { createDesk }
+module.exports = { createDesk, deskMode }

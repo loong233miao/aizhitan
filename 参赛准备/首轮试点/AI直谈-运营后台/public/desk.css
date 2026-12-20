@@ -142,3 +142,11 @@ blockquote{margin:12px 0;background:#f5f7fa;padding:13px;border-radius:8px}
 .checks input{width:17px;height:17px;flex:none;margin:2px 0;accent-color:var(--blue)}
 #proof-error{color:#ad3426}
 .paused,.outdated{background:#fff2dd;color:#aa5c03}
+.queue{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:10px 0;margin-bottom:var(--space)}
+.queue button{border:0;gap:8px;padding:10px 6px;color:#42526b;background:transparent}
+.queue button:hover{color:var(--blue);background:#f3f7ff}
+.queue strong{font-size:18px;color:var(--ink)}
+.queue .icon{width:14px;color:#8395b2}
+#alert .link{margin-left:10px}
+@media(max-width:980px){.queue{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:540px){.queue{grid-template-columns:repeat(2,minmax(0,1fr))}.queue button{justify-content:space-between;padding-inline:14px}.queue .icon{display:none}}

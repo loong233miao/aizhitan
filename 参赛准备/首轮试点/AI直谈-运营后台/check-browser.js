@@ -5,6 +5,8 @@ const fs = require('node:fs')
 const { createDesk } = require('./server.js')
 const { demoSource, examples } = require('./source.js')
 const { cliReader } = require('./read-only.js')
+const { moderate } = require('./operations.js')
+const { materials } = require('../小程序试点版/tools/verification-fixture.js')
 
 async function verifyReadOnly (browser) {
   const room = examples()
@@ -150,6 +152,110 @@ async function verifyScoped (browser) {
   }
 }
 
+async function verifyBeta (browser) {
+  const room = examples()
+  room.deskVersion = 2
+  room.accounts.demo_0_other = room.accounts.demo_5
+  delete room.accounts.demo_5
+  const target = 'vr_11_1800000000000'
+  const application = room.verifications[0]
+  Object.assign(application, { id: target, betaSimulation: true })
+  room.verifications = [application]
+  room.reports.push({ id: 'private', subject: 'p1', title: '个人资料申请', kind: 'privacy', category: '更正资料', status: 'pending' },
+    { id: 'dispute', subject: 'co2', title: '模拟交付记录', kind: 'chat', category: '履约申诉 · 验收', evidence: '进度摘要', status: 'handling' })
+  const reader = cliReader('aizhitan-test-fixture', async () => JSON.stringify({ data: { results: [[{ schema: 'aizhitan-beta-v1', room }]] } }), true)
+  const actor = { name: '独立审核员', id: 'desk-only', writable: true }
+  const proof = { labels: ['企业资料模拟图', '发布授权模拟图'], type: 'company', binding: '测试标识', receipt: 'mock-receipt', application: target, images: materials().images }
+  let submissions = 0
+  const source = { ...reader, beta: true, actor, target,
+    async inspect (id) {
+      assert.equal(id, target)
+      return proof
+    },
+    async write (input) {
+      submissions++
+      assert.equal(input.id, target)
+      assert.equal(input.betaSimulation, true)
+      if (submissions === 1) throw new Error('模拟网络中断')
+      moderate(room, input, actor, Date.now(), proof, true)
+      return reader.read()
+    } }
+  const { server, key } = createDesk(source)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.setDefaultTimeout(5000)
+  try {
+    await page.goto(`http://127.0.0.1:${server.address().port}/#${key}`)
+    await page.waitForSelector('.metric')
+    assert.equal(await page.innerText('#mode'), '多人内测 · 单条可写')
+    assert.equal(await page.locator('.metric b').first().innerText(), '10')
+    assert.match(await page.locator('.metric small').first().innerText(), /11 份档案/)
+    const download = page.waitForEvent('download')
+    await page.click('#export')
+    const csv = fs.readFileSync(await (await download).path(), 'utf8')
+    assert.match(csv, /多人内测-非正式运营/)
+    assert.match(csv, /注册微信,10\r\n/)
+    assert.match(csv, /身份档案,11\r\n/)
+    assert.doesNotMatch(csv, /李静|印刷厂|vr_|mock-receipt|进度摘要|demo_0/)
+    for (const [channel, count] of [['privacy', 1], ['dispute', 1], ['complaint', 2]]) {
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+      await page.click(`.queue [data-kind="${channel}"]`)
+      assert.equal(await page.inputValue('#filter'), 'unsettled')
+      assert.equal(await page.inputValue('#kind'), channel)
+      assert.equal(await page.locator('tbody tr').count(), count)
+      await page.locator('tbody [data-id]').first().click()
+      assert.equal(await page.locator('#note,[data-action]').count(), 0)
+      if (channel === 'privacy') {
+        assert.match(await page.innerText('#drawer'), /不执行注销或删除/)
+        assert.equal(await page.locator('#drawer [data-open]').count(), 0)
+      } else if (channel === 'dispute') assert.match(await page.innerText('#drawer'), /进度摘要/)
+      await page.click('#drawer [data-close]')
+      await page.click('nav [data-page="home"]')
+    }
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.click('#alert [data-open="reviews"]')
+      await page.click('#inspect')
+      await page.waitForSelector('#check0')
+      assert.match(await page.innerText('#proof'), /不代表真实资质/)
+      assert.equal(await page.locator('#proof img').count(), 2)
+      await page.check('#check0')
+      assert.equal(await page.isDisabled('[data-action="approved"]'), true)
+      await page.check('#check1')
+      await page.fill('#note', '仅限内测使用虚构材料')
+      await page.click('[data-action="approved"]')
+      assert.match(await page.innerText('#confirm'), /不代表真实认证/)
+      await page.click('#submit')
+      if (width === 390) {
+        await page.waitForSelector('#invalid:not([hidden])')
+        assert.equal(await page.isDisabled('#submit'), true)
+        await page.click('#confirm [data-close]')
+        for (const control of ['#check1', '[data-action="approved"]', '#export']) assert.equal(await page.isDisabled(control), true)
+        await page.click('#drawer [data-close]')
+        await page.click('#refresh')
+        await page.waitForSelector('#alert [data-open="reviews"]')
+        assert.equal(submissions, 1)
+      }
+    }
+    await page.waitForSelector('#drawer', { state: 'hidden' })
+    await page.click('#alert [data-open="reviews"]')
+    await page.click('#drawer [data-page="audit"]')
+    assert.equal(await page.inputValue('#keyword'), target)
+    assert.equal(await page.locator('tbody tr').count(), 1)
+    assert.match(await page.innerText('tbody'), /模拟通过/)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1280)
+    assert.equal(submissions, 2)
+    assert.deepEqual(errors, [])
+    console.log('Edge 多人内测（模拟）：双身份统计、分类队列、隐私保护、单条核验、断连恢复、日志及 CSV 通过')
+  } finally {
+    await page.close()
+    server.close()
+  }
+}
+
 async function verify () {
   const source = demoSource()
   const { server } = createDesk(source)
@@ -253,6 +359,7 @@ async function verify () {
     console.log('Edge: 10 actions, 6 sections, 5 widths, confirmation, filters, pagination and CSV passed')
     await verifyReadOnly(browser)
     await verifyScoped(browser)
+    await verifyBeta(browser)
   } finally {
     await browser?.close()
     server.close()

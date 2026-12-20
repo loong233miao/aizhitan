@@ -84,7 +84,7 @@ function writeScope (env) {
   return { target, revision }
 }
 
-function checkScope (room, actor, scope, id) {
+function checkScope (room, actor, scope, id, beta = false) {
   if (!scope) return
   if (id !== scope.target) throw new OperationError('不是本次授权的测试记录')
   if (room.revision !== scope.revision) throw new OperationError('数据已更新，请停止写入并重新核对备份版本')
@@ -96,10 +96,18 @@ function checkScope (room, actor, scope, id) {
   const matches = groups.map(rows => rows.filter(item => item.id === id))
   if (matches.flat().length !== 1) throw new OperationError('测试记录不存在或编号重复')
   const [[need], [review], [report], [user]] = matches
-  if (need && !need.title?.startsWith('【B2测试】')) throw new OperationError('仅允许处理标题以【B2测试】开头的需求')
-  if (report && !report.detail?.startsWith('【B2测试】')) throw new OperationError('仅允许处理说明以【B2测试】开头的举报')
-  if (user && !user.name?.startsWith('【B2测试】')) throw new OperationError('仅允许处理名称以【B2测试】开头的独立账号')
-  if (review && (!review.subject?.startsWith('【B2测试】') || !profiles.some(profile => profile.id === review.owner &&
+  if (beta) {
+    const accounts = Object.values(room.accounts)
+    const owners = report ? [report.subject, report.reporter] : [need?.company_id || review?.owner || user?.id]
+    if (!owners.every(owner => profiles.some(profile => profile.id === owner) && accounts.filter(account => account.id === owner).length === 1)) {
+      throw new OperationError('仅允许处理多人内测已注册身份的记录')
+    }
+    if (review && (review.betaSimulation !== true || review.type !== 'company')) throw new OperationError('仅允许处理明确标记的内测企业模拟申请')
+  }
+  if (!beta && need && !need.title?.startsWith('【B2测试】')) throw new OperationError('仅允许处理标题以【B2测试】开头的需求')
+  if (!beta && report && !report.detail?.startsWith('【B2测试】')) throw new OperationError('仅允许处理说明以【B2测试】开头的举报')
+  if (!beta && user && !user.name?.startsWith('【B2测试】')) throw new OperationError('仅允许处理名称以【B2测试】开头的独立账号')
+  if (!beta && review && (!review.subject?.startsWith('【B2测试】') || !profiles.some(profile => profile.id === review.owner &&
     /^(?:co_|p_)[a-f0-9]{24}$/.test(profile.id) && profile.name?.startsWith('【B2测试】')))) {
     throw new OperationError('仅允许处理独立测试档案的认证申请')
   }
@@ -111,34 +119,47 @@ function checkScope (room, actor, scope, id) {
   }
 }
 
-function cloudSource (database, actor, scope, checkReviewer) {
+function cloudSource (database, actor, scope, checkReviewer, beta = false) {
+  if (beta && (!scope?.target || !actor.writable || actor.id !== 'desk-only' || typeof checkReviewer !== 'function')) {
+    throw new OperationError('多人内测写入需要独立审核员和单条授权')
+  }
   function verifyOperator () {
     if (checkReviewer && checkReviewer() !== actor.name) throw new OperationError('独立审核员身份已变更，请关闭工作台。')
   }
-  const doc = connection => connection.collection('aimatch_rooms').doc('pilot_v1')
+  const prefix = beta ? 'beta_' : ''
+  const doc = connection => connection.collection('aimatch_rooms').doc(beta ? 'beta_v1' : 'pilot_v1')
   async function get (ref) {
-    return pilotRoom((await ref.get()).data)
+    const { data } = await ref.get()
+    const record = Array.isArray(data) ? data[0] : data
+    if (beta && ((Array.isArray(data) && data.length !== 1) || record?.schema !== 'aizhitan-beta-v1' ||
+      !record.room?.accounts || record.room.deskVersion !== 2 || !Array.isArray(record.room.cases))) {
+      throw new OperationError('多人内测记录不存在或版本不匹配，未写入数据')
+    }
+    return pilotRoom(record)
   }
   async function inspect (connection, room, id) {
     if (!actor.writable || room.deskVersion !== 2) throw new OperationError('当前工作台不可查看凭证')
     try {
       const row = proof.pending(room, id, actor.id)
-      const { data } = await connection.collection('aimatch_rooms').doc(row.proofRef).get()
+      const { data } = await connection.collection('aimatch_rooms').doc(prefix + row.proofRef).get()
       const file = Array.isArray(data) ? data[0] : data
-      return { ...proof.inspect(row, file, actor.id), application: id, labels: trust.proofLabels[row.type] }
+      if (beta && (file?.creditCode !== '91000000A000000005' || row.type !== 'company')) throw new OperationError('请核对模拟材料')
+      const inspected = proof.inspect(row, file, actor.id)
+      if (beta) delete inspected.creditCode
+      return { ...inspected, application: id, labels: beta ? ['企业资料模拟图', '发布授权模拟图'] : trust.proofLabels[row.type] }
     } catch { throw new OperationError('凭证不可用或无查看权限，请刷新后重试') }
   }
-  return { mode: 'test', actor, target: scope?.target,
+  return { mode: 'test', beta, actor, target: scope?.target,
     async read () {
       verifyOperator()
       const room = await get(doc(database))
-      if (scope && room.deskVersion === 2) checkScope(room, actor, scope, scope.target)
-      return project(room)
+      if (scope && room.deskVersion === 2) checkScope(room, actor, scope, scope.target, beta)
+      return project(room, Date.now(), beta)
     },
     async inspect (id) {
       verifyOperator()
       const room = await get(doc(database))
-      checkScope(room, actor, scope, id)
+      checkScope(room, actor, scope, id, beta)
       return inspect(database, room, id)
     },
     async write (input) {
@@ -149,20 +170,27 @@ function cloudSource (database, actor, scope, checkReviewer) {
         const room = await get(ref)
         if (room.deskVersion !== 2) throw new OperationError('请先部署配套云函数，并在小程序完成一次写入后再操作')
         if (input?.revision !== room.revision) throw new OperationError('数据已更新，请刷新后重新确认')
-        checkScope(room, actor, scope, input.id)
+        checkScope(room, actor, scope, input.id, beta)
         const row = (room.verifications || []).find(item => item.id === input?.id)
+        if (beta && input.action === 'approved') {
+          const owner = room.companies.find(company => company.id === row?.owner)
+          if (input.betaSimulation !== true || row?.type !== 'company' || !owner?.name?.trim() || owner.name !== row.subject ||
+            !owner.city?.trim() || !owner.intro?.trim() || room.restrictedUsers?.includes(owner.id)) {
+            throw new OperationError('仅可对资料完整且未受限的企业进行内测模拟核验')
+          }
+        }
         const proofRef = row?.proofRef
         const inspected = input?.action === 'approved' ? await inspect(transaction, room, input.id) : null
-        const { field, log } = moderate(room, input, actor, Date.now(), inspected)
+        const { field, log } = moderate(room, input, actor, Date.now(), inspected, beta)
         const result = await ref.update({ ['room.' + field]: room[field], 'room.revision': room.revision, 'room.opsLog': room.opsLog })
         if (result.updated !== 1) throw new OperationError('本次更新未完成，请刷新重试')
         if (field === 'verifications' && trust.proofPattern.test(proofRef || '') && !row.proofRef) {
-          const removed = await transaction.collection('aimatch_rooms').doc(proofRef).remove()
+          const removed = await transaction.collection('aimatch_rooms').doc(prefix + proofRef).remove()
           if (removed.code || removed.deleted !== 1) throw new OperationError('凭证清理失败，操作已取消')
         }
-        const saved = await transaction.collection('aimatch_rooms').doc('ops_v1_' + room.revision).create({ ...log })
+        const saved = await transaction.collection('aimatch_rooms').doc(prefix + 'ops_v1_' + room.revision).create({ ...log })
         if (saved.inserted !== 1) throw new OperationError('日志未保存，操作已取消')
-        return project(room)
+        return project(room, Date.now(), beta)
       })
       if (scope) scope.revision = committed.revision
       return committed
@@ -172,9 +200,13 @@ function cloudSource (database, actor, scope, checkReviewer) {
 function connect (env) {
   if (env.AIMATCH_MODE === 'demo' || !env.AIMATCH_MODE) return demoSource()
   const { env: testEnvironment } = require('../AI直谈-双机联调版/aimatch/config/cloud.js')
-  if (!['test-read', 'test-write'].includes(env.AIMATCH_MODE) || !/^aizhitan-test-[a-z0-9]+$/.test(testEnvironment || '') ||
+  const beta = env.AIMATCH_MODE === 'beta-write'
+  if (!['test-read', 'test-write', 'beta-write'].includes(env.AIMATCH_MODE) || !/^aizhitan-test-[a-z0-9]+$/.test(testEnvironment || '') ||
     env.AIMATCH_ENV !== testEnvironment) throw new OperationError('仅允许明确指定双机联调测试环境')
-  const writable = env.AIMATCH_MODE === 'test-write'
+  if (beta && (env.AIMATCH_BETA_ROOM !== 'beta_v1' || require('../AI直谈-多人内测版/aimatch/config/cloud.js').env !== testEnvironment)) {
+    throw new OperationError('请核对多人内测环境与 beta_v1 授权，不允许复用双机版配置')
+  }
+  const writable = beta || env.AIMATCH_MODE === 'test-write'
   if (writable && env.AIMATCH_OPERATOR_PROFILE !== 'desk-only') {
     throw new OperationError('B2 仅允许独立电脑审核员，不使用小程序档案。')
   }
@@ -186,7 +218,7 @@ function connect (env) {
   let sdk
   try { sdk = require('@cloudbase/node-sdk') } catch { throw new OperationError('请先安装后台的 CloudBase 依赖') }
   const app = sdk.init({ env: testEnvironment, secretId, secretKey, sessionToken, throwOnCode: true })
-  return cloudSource(app.database(), { name, writable, id: writable ? 'desk-only' : 'viewer' }, scope, writable ? reviewerName : null)
+  return cloudSource(app.database(), { name, writable, id: writable ? 'desk-only' : 'viewer' }, scope, writable ? reviewerName : null, beta)
 }
 
 module.exports = { demoSource, cloudSource, examples, connect, pilotRoom, writeScope }

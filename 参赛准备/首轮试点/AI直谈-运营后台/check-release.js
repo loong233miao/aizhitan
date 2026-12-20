@@ -17,7 +17,7 @@ function run () {
   const offline = spawnSync(process.execPath, [path.join(__dirname, 'check-offline.js')], {
     cwd: __dirname, encoding: 'utf8', windowsHide: true, timeout: 120000
   })
-  console.log((offline.stdout || '').split(/\r?\n/).filter(line => line.includes('tests ') || line.includes('页数:')).join('\n'))
+  console.log((offline.stdout || '').split(/\r?\n/).filter(line => /tests |页数:|多人内测版|待检查/.test(line)).join('\n'))
   check('双端源码、页面、模拟测试与本机工具', offline.status === 0)
   const app = read(path.join(root, 'app.json'))
   const project = read(path.join(pilot, 'project.config.json'))
@@ -30,6 +30,19 @@ function run () {
   const policy = require(path.join(root, 'config/constants.js')).PRIVACY_VERSION
   const service = path.join(pilot, 'cloudfunctions/aimatch')
   check('前后端隐私说明版本相同', !!policy && require(path.join(service, 'config/constants.js')).PRIVACY_VERSION === policy)
+  const beta = path.resolve(__dirname, '../AI直谈-多人内测版')
+  if (fs.existsSync(path.join(beta, 'project.config.json')) && offline.status === 0) {
+    const config = read(path.join(beta, 'project.config.json'))
+    const betaRoot = path.join(beta, 'aimatch')
+    const betaService = path.join(beta, 'cloudfunctions/aimatchBeta')
+    const betaPages = read(path.join(betaRoot, 'app.json')).pages
+    check('多人版 AppID 和测试环境与联调版匹配，云函数独立', config.appid === project.appid &&
+      require(path.join(betaRoot, 'config/cloud.js')).env === require(path.join(root, 'config/cloud.js')).env &&
+      fs.existsSync(path.join(betaService, 'index.js')) && !fs.existsSync(path.join(beta, 'cloudfunctions/aimatch')))
+    check('多人版前后端隐私版本一致，包含身份及资料编辑入口', !!policy &&
+      [betaRoot, betaService].every(folder => require(path.join(folder, 'config/constants.js')).PRIVACY_VERSION === policy) &&
+      ['me', 'me/resume', 'me/company', 'needs/publish', ...pages].every(name => betaPages.includes(`pages/${name}/index`)))
+  }
   const filenames = fs.readdirSync(service, { recursive: true, withFileTypes: true }).filter(entry => !entry.isDirectory())
   check('云函数源目录无本地依赖、密钥文件或非源码文件', filenames.every(entry => {
     const relative = path.relative(service, path.join(entry.parentPath || entry.path, entry.name)).replaceAll('\\', '/')

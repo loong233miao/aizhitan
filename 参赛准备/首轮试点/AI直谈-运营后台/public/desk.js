@@ -24,32 +24,41 @@ const paths = {
 function icon (name) {
   return `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`
 }
-const names = { home: '运营概览', users: '用户管理', needs: '需求管理', reviews: '认证审核', reports: '举报处理', audit: '操作日志' }
+const names = { home: '运营概览', users: '用户管理', needs: '需求管理', reviews: '认证审核', reports: '举报与申请', audit: '操作日志' }
 const labels = { client: '企业', provider: '人才', enterprise: '企业 AI 定制', small: '小型 AI 定制',
   normal: '正常', restricted: '已限制', open: '招募中', closed: '已撤销', moderated: '已下架',
   pending: '待审核', approved: '已通过', rejected: '已退回', revoked: '已撤销', handling: '核实中', resolved: '已处理', dismissed: '未采纳',
-  registered: '注册账号', legacy: '联调档案', paused: '待认证 · 暂停', outdated: '需补交凭证' }
+  registered: '注册账号', legacy: '联调档案', paused: '待认证 · 暂停', outdated: '需补交凭证',
+  privacy: '隐私申请', dispute: '履约申诉', complaint: '普通举报', company: '企业认证', student: '学生认证', skill: '技能认证' }
 const actions = { approved: '通过认证', rejected: '退回申请', revoked: '撤销认证', handling: '开始核实', resolved: '确认处理',
   dismissed: '不予采纳', restrict: '限制账号', release: '解除限制', hide: '下架需求', restore: '解除下架' }
 const choices = { users: ['normal', 'restricted'], needs: ['open', 'closed', 'moderated', 'paused'],
   reviews: ['pending', 'approved', 'rejected', 'revoked', 'outdated'], reports: ['unsettled', 'pending', 'handling', 'resolved', 'dismissed'] }
 const columns = { users: ['用户名称', '身份', '认证情况', '注册时间', '账号状态'],
   needs: ['需求名称', '发布企业', '定制类型', '预算', '发布时间', '状态'], reviews: ['申请主体', '认证类型', '提交时间', '状态'],
-  reports: ['关联需求', '举报对象', '问题类型', '提交时间', '状态'], audit: ['处理对象', '操作', '操作员', '操作时间', '处理结果'] }
+  reports: ['关联事项', '涉及账号', '问题类型', '提交时间', '状态'], audit: ['处理对象', '操作', '操作员', '操作时间', '处理结果'] }
 const descriptions = { users: '固定联调档案不计入注册用户数，B2 不允许限制这两个账号。', needs: '已下架的需求不再公开招募，企业不能自行重新发布。',
   reviews: '请独立核实凭证和申请人权限。旧文字认证需补交材料；审核后删除凭证和申请说明。', reports: '履约申诉仅附提交时的进度摘要，不包含原始材料。结案不会自动限制账号或下架需求。',
   audit: '最近 50 条电脑端操作，按时间倒序排列。' }
 const readOnlyHints = { users: '标有「联调」的档案不计入注册用户数。', needs: '这里也列出联调档案发布的需求，可搜索手机上的需求标题核对。',
   reviews: '仅显示申请说明和审核状态，不提供凭证图片或审核操作。', reports: '仅显示举报人提交的反馈和处理状态，不展示聊天正文。',
   audit: descriptions.audit }
-const hint = section => data.writable ? descriptions[section] : '测试云只读 · ' + readOnlyHints[section]
+function hint (section) {
+  if (!data.beta) return data.writable ? descriptions[section] : '测试云只读 · ' + readOnlyHints[section]
+  const details = { users: '每个身份一条档案。限制当前身份后，同一微信也不能切换身份。',
+    reviews: '仅限内测模拟。使用虚构材料，模拟通过不代表企业真实资质。',
+    reports: '回复仅申请人可见。隐私申请单独核对，回复不会执行删除或注销。' }
+  return (data.writable ? '单条授权 · ' : '多人内测只读 · ') + (details[section] || descriptions[section])
+}
 const canHandle = row => data.writable && (!data.target || data.target === row.id)
 const metrics = { users: '注册用户', needs: '发布需求', chats: '有效会话', accepted: '试做验收' }
+const metricLabels = () => data.beta ? { ...metrics, users: '注册微信' } : metrics
+const actionLabel = action => data.beta && action === 'approved' ? '模拟通过' : actions[action]
 const colors = ['blue', 'teal', 'purple', 'orange']
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
 const stamp = timestamp => timestamp ? dateFormat.format(timestamp) : '—'
 const escapeText = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
-const label = (state, section) => state === 'pending' && section === 'reports' ? '待处理' : state === 'unsettled' ? '未结案' : labels[state]
+const label = (state, section) => state === 'pending' && section === 'reports' ? '待处理' : state === 'unsettled' ? '未结案' : data.beta && state === 'approved' ? '模拟通过' : labels[state]
 const badge = (state, section) => `<span class="status ${escapeText(state)}">${escapeText(label(state, section))}</span>`
 const rowIcon = (symbol, color) => `<span class="disc ${color}">${icon(symbol)}</span>`
 const drawer = element('drawer')
@@ -89,15 +98,17 @@ async function load (input) {
     element('alert').hidden = true
     element('export').disabled = false
     render()
-    if (input) notify(actions[input.action] + '成功，已记录操作日志')
+    if (input) notify(actionLabel(input.action) + '成功，已记录操作日志')
   } catch (error) {
     const region = input ? element('invalid') : element('alert')
     region.textContent = error.message.includes('Failed to fetch') || error.name === 'TimeoutError' ? '连接失败，请检查本机服务并刷新核实结果。' : error.message
     if (input && data?.target) {
       region.textContent += ' 请取消并刷新核实，勿重复提交。'
       data.writable = false
-      element('mode').textContent = '测试云 · 待刷新'
-      for (const button of drawer.querySelectorAll('button[data-action], #inspect')) button.disabled = true
+      element('export').disabled = true
+      element('alert').textContent = '提交结果待核对，请刷新后再操作或导出。'
+      element('mode').textContent = data.beta ? '多人内测 · 待刷新' : '测试云 · 待刷新'
+      for (const control of drawer.querySelectorAll('button[data-action], #inspect, #proof input, #note')) control.disabled = true
     }
     region.hidden = false
     if (!input) {
@@ -116,11 +127,12 @@ async function load (input) {
   }
 }
 
-function navigate (next, preset = '', origin = '') {
+function navigate (next, preset = '', origin = '', category = '', search = '') {
   page = next
   filter = preset
   source = origin
-  keyword = kind = ''
+  keyword = search
+  kind = category
   offset = 0
   render()
   window.scrollTo(0, 0)
@@ -132,23 +144,36 @@ function render () {
   element('nav').innerHTML = `<small>工作台</small>${nav('home')}${nav('users')}${nav('needs')}<small>审核与安全</small>${nav('reviews')}${nav('reports')}${nav('audit')}`
   element('title').textContent = names[page]
   document.title = `${names[page]} · AI直谈运营后台`
-  element('mode').textContent = demo ? '本机演示 · 模拟数据' : data.operator === '多人内测观察员' && !data.writable ? '多人内测 · 只读' : '测试云 · ' + (data.writable ? (data.target ? '单条可写' : '可写入') : '只读')
+  const environment = data.beta ? '多人内测' : '测试云'
+  element('mode').textContent = demo ? '本机演示 · 模拟数据' : environment + ' · ' + (data.writable ? (data.target ? '单条可写' : '可写入') : '只读')
   element('mode').className = demo ? 'sample' : 'cloud'
-  if (!demo && !data.deskReady) {
+  if (data.beta && data.revision === 0) {
+    element('alert').textContent = '还没有多人内测记录。首次注册后点击刷新，无需导入双机版数据。'
+    element('alert').hidden = false
+  } else if (!demo && !data.deskReady) {
     element('alert').textContent = '当前数据未标记新版审核协议，仅供查看。只读核对无需新增或修改记录。'
     element('alert').hidden = false
   } else if (data.target) {
-    element('alert').textContent = `B2 · 仅允许处理记录 ${data.target}，其余记录只读。`
+    element('alert').textContent = `${data.beta ? '多人内测' : 'B2'} · 仅允许处理记录 ${data.target}，其余记录只读。`
+    const section = ['reviews', 'reports', 'needs', 'users'].find(name => data[name].some(item => item.id === data.target))
+    if (section) {
+      const open = document.createElement('button')
+      open.className = 'link'
+      open.textContent = '打开授权记录 ›'
+      open.dataset.open = section
+      open.dataset.id = data.target
+      element('alert').append(open)
+    }
     element('alert').hidden = false
   }
   element('clock').textContent = (demo ? '' : `v${data.revision} · `) + stamp(data.updated) + ' 更新'
   element('profile').innerHTML = `<div class="avatar">${escapeText(data.operator.slice(0, 1))}</div><div><strong>${escapeText(data.operator)}</strong><small>${demo ? '重启后还原演示数据' : '测试环境 · ' + (data.writable ? '允许修改' : '仅可查看')}</small></div>`
   if (page === 'home') return overview()
   const options = (keys, current) => keys.map(value => `<option value="${value}" ${current === value ? 'selected' : ''}>${escapeText(label(value, page))}</option>`).join('')
-  const kinds = page === 'users' ? ['client', 'provider'] : page === 'needs' ? ['enterprise', 'small'] : []
-  element('content').innerHTML = `<div class="panel list"><div class="toolbar"><label class="search">${icon('search')}<input id="keyword" type="search" placeholder="搜索${page === 'audit' ? '对象、操作或理由' : '名称或关键词'}" aria-label="搜索" value="${escapeText(keyword)}"></label>
+  const kinds = { users: ['client', 'provider'], needs: ['enterprise', 'small'], reports: ['complaint', 'dispute', 'privacy'], reviews: ['company', 'student', 'skill'] }[page] || []
+  element('content').innerHTML = `<div class="panel list"><div class="toolbar"><label class="search">${icon('search')}<input id="keyword" type="search" placeholder="搜索${page === 'audit' ? '记录 ID、对象、操作或理由' : '记录 ID、名称或关键词'}" aria-label="搜索" value="${escapeText(keyword)}"></label>
     ${kinds.length ? `<select id="kind" aria-label="分类"><option value="">全部${page === 'users' ? '身份' : '类型'}</option>${options(kinds, kind)}</select>` : ''}
-    ${!demo && kinds.length ? `<select id="source" aria-label="档案来源"><option value="">全部来源</option>${options(['registered', 'legacy'], source)}</select>` : ''}
+    ${!demo && !data.beta && ['users', 'needs'].includes(page) ? `<select id="source" aria-label="档案来源"><option value="">全部来源</option>${options(['registered', 'legacy'], source)}</select>` : ''}
     ${choices[page] ? `<select id="filter" aria-label="状态"><option value="">全部状态</option>${options(choices[page], filter)}</select>` : ''}
     <button id="reset">重置</button></div><p class="hint">${icon('info')}${hint(page)}</p><div id="results"></div></div>`
   element('keyword').oninput = event => { keyword = event.target.value; offset = 0; results() }
@@ -162,9 +187,9 @@ function render () {
 function results () {
   const rows = data[page].filter(row => {
     if (source && row.source !== source) return false
-    if (kind && (row.role || row.category) !== kind) return false
+    if (kind && (row.role || row.channel || row.type || row.category) !== kind) return false
     if (filter === 'unsettled' ? !['pending', 'handling'].includes(row.status) : filter && row.status !== filter) return false
-    const fields = [row.title, row.name, row.company, row.category, row.code, row.target, row.note, row.operator, actions[row.action], row.badges, labels[row.source], row.detail]
+    const fields = [row.id, row.recordId, row.title, row.name, row.company, row.category, row.code, row.target, row.note, row.operator, actionLabel(row.action), row.badges, labels[row.source], row.detail]
     return fields.join(' ').toLowerCase().includes(keyword.trim().toLowerCase())
   })
   if (offset >= rows.length) offset = Math.max(0, Math.ceil(rows.length / pageSize) - 1) * pageSize
@@ -182,7 +207,7 @@ function table (section, rows) {
     if (section === 'users') fields = [`<div class="row">${row.role === 'client' ? rowIcon('company', 'blue') : rowIcon('person', 'teal')}${text(row.name)}${row.source === 'legacy' ? '<small>联调</small>' : ''}</div>`, labels[row.role], text(row.badges.join('、')), time]
     if (section === 'reviews') fields = [text(row.name), text(row.category), time]
     if (section === 'reports') fields = [text(row.title), text(row.name), text(row.category), time]
-    if (section === 'audit') fields = [text(row.target), text(actions[row.action]), text(row.operator), time]
+    if (section === 'audit') fields = [text(row.target), text(actionLabel(row.action)), text(row.operator), time]
     const status = section === 'audit' ? row.after : row.status
     fields.push(badge(status, section))
     const todo = canHandle(row) && (data.target ? available(section, row).length > 0 : ['reviews', 'reports'].includes(section) && ['pending', 'handling'].includes(status))
@@ -212,25 +237,31 @@ function chart () {
 function overview () {
   const totals = data.totals
   const pilot = data.pilot
-  const check = data.mode === 'test' && pilot.profiles ? `<section class="pilot" aria-label="联调核对">
+  const check = data.mode === 'test' && !data.beta && pilot.profiles ? `<section class="pilot" aria-label="联调核对">
     <div class="row"><h3>联调核对</h3>
       <button class="link" data-page="users" data-source="legacy">联调档案 ${pilot.profiles}${icon('right')}</button>
       <button class="link" data-page="needs" data-source="legacy">联调需求 ${pilot.needs}${icon('right')}</button>
       <span>有消息的联调会话 ${pilot.chats}</span></div>
     <small>预置档案不代表有人登录。联调需求和涉及联调档案的会话单独计数，不计入下方指标。</small></section>` : ''
   const notes = [`企业 ${totals.companies}　人才 ${totals.providers}`, `招募中 ${totals.open}　未招募 ${totals.needs - totals.open}`, `涉及 ${totals.projects} 条需求`, '按通过验收的试做计次']
-  const cards = Object.entries(metrics).map(([key, title], index) => `<div class="panel metric"><div class="split"><span>${title}</span>${rowIcon(key, colors[index])}</div><b>${totals[key]}</b><small>${notes[index]}</small></div>`).join('')
-  const tasks = [['reviews', '待审核认证', 'pending', 'teal'], ['reports', '待处理举报', 'unsettled', 'orange']].map(([section, title, status, color]) =>
+  if (data.beta) notes[0] = `共 ${totals.profiles} 份档案 · 企业 ${totals.companies} / 人才 ${totals.providers}`
+  const cards = Object.entries(metricLabels()).map(([key, title], index) => `<div class="panel metric"><div class="split"><span>${title}</span>${rowIcon(key, colors[index])}</div><b>${totals[key]}</b><small>${notes[index]}</small></div>`).join('')
+  const tasks = [['reviews', '待审核认证', 'pending', 'teal'], ['reports', '未结案事项', 'unsettled', 'orange']].map(([section, title, status, color]) =>
     `<button class="task" data-page="${section}" data-filter="${status}">${rowIcon(section, color)}${title}<strong>${totals[section]}</strong>${icon('right')}</button>`).join('')
   const smallWidth = totals.needs ? totals.small / totals.needs * 100 : 0
+  const queue = [['reports', 'unsettled', 'complaint', '普通举报', totals.reports - totals.disputes - totals.privacy],
+    ['reports', 'unsettled', 'dispute', '履约申诉', totals.disputes], ['reports', 'unsettled', 'privacy', '隐私申请', totals.privacy],
+    ['users', 'restricted', '', '已限制身份', totals.restricted], ['needs', 'moderated', '', '已下架需求', totals.moderated]]
+  const shortcuts = queue.map(([section, status, channel, title, count]) => `<button data-page="${section}" data-filter="${status}" data-kind="${channel}">${title}<strong>${count}</strong>${icon('right')}</button>`).join('')
   element('content').innerHTML = `${check}<div class="metrics">${cards}</div>
+    <div class="panel queue" aria-label="分项处理">${shortcuts}</div>
     <div class="middle"><div class="panel trend"><div class="split"><h2>新增趋势</h2><div class="segments">${[7, 14].map(days => `<button data-days="${days}" aria-pressed="${period === days}">近 ${days} 天</button>`).join('')}</div></div>
     <div class="legend"><span>注册用户</span><span>发布需求</span></div>${chart()}</div>
     <div class="panel tasks"><div class="split"><h2>待办事项</h2><small>共 ${totals.reviews + totals.reports} 项</small></div>${tasks}
     <div class="ratio"><h3>需求构成</h3><svg viewBox="0 0 100 2.5" preserveAspectRatio="none" aria-label="定制类型分布"><rect width="100" height="3" fill="${totals.needs ? '#265ff5' : '#e8ecf3'}"/><rect x="${100 - smallWidth}" width="${smallWidth}" height="3" fill="#10ac97"/></svg>
     <div class="split legend"><span>企业定制 ${totals.needs - totals.small}</span><span>小型定制 ${totals.small}</span></div></div></div></div>
     <div class="panel latest"><div class="split"><h2>${check ? '注册企业最新发布' : '最新发布'}</h2><button class="link" data-page="needs">全部需求 ${icon('right')}</button></div>${table('needs', data.needs.filter(need => need.source === 'registered').slice(0, 5))}</div>
-    <p class="hint">${icon('info')}统计仅含注册账号及其需求，双方已注册且有消息的会话才计入。验收不代表付款。待办包含联调档案。</p>`
+    <p class="hint">${icon('info')}${data.beta ? '同一微信的双身份只计一人，企业与人才按档案计数。内测数据不代表正式运营。' : '统计仅含注册账号及其需求，待办包含联调档案。'}双方已注册且有消息的会话才计入。验收不代表付款。</p>`
 }
 
 function available (section, row) {
@@ -251,21 +282,23 @@ function detail (section, id) {
     needs: [['发布企业', row.company], ['发布来源', labels[row.source]], ['需求编号', row.code], ['定制类型', labels[row.category]], ['预算', row.budget], ['需求描述', row.description]],
     reviews: [['认证类型', row.category], ['核验说明', row.evidence || (row.status === 'pending' ? '未补充说明' : '审核后已删除')], ['审核意见', row.note || '尚无意见']],
     reports: [['举报对象', row.name], ['举报来源', row.kind === 'chat' ? '会话' : '需求'], ['问题类型', row.category], ['举报说明', row.detail], ['平台回复', row.note || '尚未回复']],
-    audit: [['操作', actions[row.action]], ['操作员', row.operator], ['变更', `${label(row.before, ['handling', 'resolved', 'dismissed'].includes(row.action) ? 'reports' : '')} → ${labels[row.after]}`], ['理由', row.note]]
+    audit: [['记录 ID', row.recordId], ['操作', actionLabel(row.action)], ['操作员', row.operator], ['变更', `${label(row.before, ['handling', 'resolved', 'dismissed'].includes(row.action) ? 'reports' : '')} → ${label(row.after)}`], ['理由', row.note]]
   }[section]
   if (section === 'reports' && row.evidence) entries.splice(4, 0, ['申诉时的履约摘要', row.evidence])
   if (section === 'reports' && row.kind === 'privacy') entries.splice(0, 4, ['申请人', row.name], ['申请来源', '隐私与协议'], ['事项', row.category], ['处理范围', '只记录回复，不执行注销或删除。不得当作违规举报处罚申请人。'])
   const related = (type, target, caption) => `<button class="link" data-open="${type}" data-id="${escapeText(target)}">${caption}${icon('right')}</button>`
-  const links = section === 'reports' && row.kind !== 'privacy' ? related('users', row.subject, '查看被举报账号') + related('needs', row.needId, '查看关联需求') : ''
+  let links = section === 'reports' && row.kind !== 'privacy' ? related('users', row.subject, '查看被举报账号') + related('needs', row.needId, '查看关联需求') : ''
+  if (section === 'reviews') links += related('users', row.owner, '申请人档案')
+  if (section !== 'audit') links += `<button class="link" data-page="audit" data-search="${escapeText(row.id)}">查看处理记录${icon('right')}</button>`
   if (data.mode === 'test' && section !== 'audit') entries.push(['记录 ID', row.id], ['数据版本', `v${data.revision}`])
   const options = canHandle(row) ? available(section, row) : []
-  const buttons = options.map(action => `<button data-action="${action}" ${action === 'approved' ? 'disabled' : ''} class="${['restrict', 'hide', 'revoked'].includes(action) ? 'danger' : action === options[0] ? 'primary' : ''}">${actions[action]}</button>`).join('')
+  const buttons = options.map(action => `<button data-action="${action}" ${action === 'approved' ? 'disabled' : ''} class="${['restrict', 'hide', 'revoked'].includes(action) ? 'danger' : action === options[0] ? 'primary' : ''}">${actionLabel(action)}</button>`).join('')
   drawer.innerHTML = `<div class="split"><h2 id="drawer-title">${names[section]} · 详情</h2><button class="close" aria-label="关闭" data-close>${icon('close')}</button></div>
     <h2 class="subject">${escapeText(title)}</h2><div class="row">${badge(row.status || row.after, section)}<small>${stamp(row.createdAt)}</small></div>
     <dl>${entries.map(([key, value]) => `<dt>${key}</dt><dd>${escapeText(value || '—')}</dd>`).join('')}</dl>
-    ${options.includes('approved') && data.writable ? '<div id="proof"><button id="inspect">查看脱敏凭证</button><p role="alert" id="proof-error"></p></div>' : ''}
+    ${options.includes('approved') && data.writable ? `<div id="proof"><button id="inspect">${data.beta ? '查看模拟材料' : '查看脱敏凭证'}</button><p role="alert" id="proof-error"></p></div>` : ''}
     <div class="row">${links}</div><p class="hint">${data.target && !canHandle(row) && section !== 'audit' ? '本条只读，不在本次授权范围内。' : hint(section)}</p>
-    ${options.length && data.writable ? `<div class="actionbar"><label for="note">${section === 'reports' ? '回复举报人' : section === 'reviews' ? '给申请人的审核意见' : '内部操作理由'}</label>
+    ${options.length && data.writable ? `<div class="actionbar"><label for="note">${section === 'reports' ? '回复提交人' : section === 'reviews' ? '给申请人的审核意见' : '内部操作理由'}</label>
       <textarea id="note" maxlength="100" placeholder="请填写 4–100 字，不包含私人信息"></textarea><div class="row">${buttons}</div></div>` : ''}`
   if (!drawer.open) drawer.showModal()
   if (element('inspect')) element('inspect').onclick = () => inspect(focusRecord)
@@ -284,15 +317,15 @@ async function inspect (record) {
     const proof = await request({ id: record.row.id }, '/api/proof')
     if (record !== focusRecord || !drawer.open) return
     const company = proof.type === 'company'
-    const checks = company ? ['已在公示系统核对企业全称、信用代码及经营状态', '已核对授权书公章、日期、账号标识，并通过独立公开渠道确认发布权限'] : ['已独立核对证明来源和有效性', '已核对材料归属及申请人身份或实际贡献']
+    const checks = data.beta ? ['两份均为虚构示例，无真实证照、公章和个人信息', '已核对模拟主体、账号标识与发布范围，仅用于内测'] : company ? ['已在公示系统核对企业全称、信用代码及经营状态', '已核对授权书公章、日期、账号标识，并通过独立公开渠道确认发布权限'] : ['已独立核对证明来源和有效性', '已核对材料归属及申请人身份或实际贡献']
     const documents = proof.labels.map((name, index) => `<div class="document"><b>${escapeText(name)}</b>${proof.demo ? '<p>模拟材料 · 仅演示流程，不可用于真实认证</p>' : `<img alt="${escapeText(name)}" src="data:image/jpeg;base64,${escapeText(proof.images[index])}">`}</div>`).join('')
-    element('proof').innerHTML = `${company ? `<p>统一社会信用代码<br><strong>${escapeText(proof.creditCode)}</strong></p><p>授权书应注明：${escapeText(proof.binding)}</p><a href="https://www.gsxt.gov.cn/" target="_blank" rel="noopener noreferrer">打开国家企业信用信息公示系统 ↗</a>` : ''}
+    element('proof').innerHTML = `${data.beta ? `<p>模拟材料 · 账号标识 ${escapeText(proof.binding)}，不代表真实资质。</p>` : company ? `<p>统一社会信用代码<br><strong>${escapeText(proof.creditCode)}</strong></p><p>授权书应注明：${escapeText(proof.binding)}</p><a href="https://www.gsxt.gov.cn/" target="_blank" rel="noopener noreferrer">打开国家企业信用信息公示系统 ↗</a>` : ''}
       ${documents}<div id="proof-error" role="alert"></div><div class="checks">${checks.map((text, index) => `<label><input type="checkbox" id="check${index}">${text}</label>`).join('')}</div>`
     const images = [...element('proof').querySelectorAll('img')]
     await Promise.all(images.map(image => image.decode()))
     if (record !== focusRecord || !drawer.open) return
     record.receipt = proof.receipt
-    const validate = () => { drawer.querySelector('[data-action="approved"]').disabled = !element('check0').checked || !element('check1').checked }
+    const validate = () => { drawer.querySelector('[data-action="approved"]').disabled = !canHandle(record.row) || !element('check0').checked || !element('check1').checked }
     element('proof').onchange = validate
     validate()
   } catch (error) {
@@ -304,6 +337,7 @@ async function inspect (record) {
 
 function confirmAction (action) {
   const { row, section, revision } = focusRecord
+  if (!canHandle(row)) return
   const checks = action === 'approved' ? { receipt: focusRecord.receipt, sourceChecked: element('check0').checked, ownerChecked: element('check1').checked } : {}
   const note = element('note').value.trim()
   if (note.length < 4) {
@@ -315,17 +349,24 @@ function confirmAction (action) {
   const effects = { users: action === 'restrict' ? '将限制该账号发布、发信和修改资料，历史记录保留。' : '将恢复该账号的操作权限。',
     needs: action === 'hide' ? '停止公开招募，不删除历史会话。' : row.original === 'paused' ? '企业认证失效，解除后仍暂停招募。' : row.original === 'closed' ? '原发布者已撤销，解除后仍不公开。' : '将恢复原有招募状态。',
     reviews: action === 'revoked' && row.type === 'company' ? '企业需求将暂停招募，小型需求不受影响。' : '意见将向申请人展示，凭证和待审核说明将被删除。', reports: '回复将向举报人展示，不自动处罚被举报对象。' }
-  confirmBox.innerHTML = `<h2 id="confirm-title">确认${actions[action]}？</h2><p>${escapeText(row.title || row.name)}</p><p>${effects[section]}</p><blockquote>${escapeText(note)}</blockquote>
-    <small>${data.mode === 'demo' ? '只修改本机演示数据' : `将写入双机联调测试环境 · ${escapeText(row.id)} · v${revision}`}</small><p id="invalid" role="alert" hidden></p><div class="row"><button data-close>取消</button><button class="primary" id="submit">确认${actions[action]}</button></div>`
+  if (row.kind === 'privacy') effects.reports = '回复只对申请人可见。此操作不删除资料、不注销或处罚账号。'
+  if (data.beta && action === 'approved') {
+    checks.betaSimulation = true
+    effects.reviews = '仅开放内测企业需求试发，不代表真实认证。将删除本次模拟材料并保存处理记录。'
+  }
+  if (data.beta && action === 'restrict') effects.users = '限制该身份发布、发信及修改资料，并暂停同一微信的身份切换。历史记录保留。'
+  const destination = data.beta ? '多人内测' : '双机联调测试环境'
+  confirmBox.innerHTML = `<h2 id="confirm-title">确认${actionLabel(action)}？</h2><p>${escapeText(row.title || row.name)}</p><p>${effects[section]}</p><blockquote>${escapeText(note)}</blockquote>
+    <small>${data.mode === 'demo' ? '只修改本机演示数据' : `将写入${destination} · ${escapeText(row.id)} · v${revision}`}</small><p id="invalid" role="alert" hidden></p><div class="row"><button data-close>取消</button><button class="primary" id="submit">确认${actionLabel(action)}</button></div>`
   element('submit').onclick = () => load({ action, id: row.id, note, revision, confirmed: true, ...checks })
   confirmBox.showModal()
 }
 
 function exportStats () {
-  const source = data.mode === 'demo' ? '模拟数据-非真实业绩' : '测试云-非正式运营'
-  const summary = { ...metrics, companies: '企业', providers: '人才', open: '招募中', small: '小型定制', reviews: '待审核认证', reports: '未结案举报' }
+  const source = data.mode === 'demo' ? '模拟数据-非真实业绩' : data.beta ? '多人内测-非正式运营' : '测试云-非正式运营'
+  const summary = { ...metricLabels(), profiles: '身份档案', companies: '企业', providers: '人才', open: '招募中', small: '小型定制', reviews: '待审核认证', reports: '未结案事项', disputes: '其中履约申诉', privacy: '其中隐私申请', restricted: '已限制身份', moderated: '已下架需求' }
   const lines = [['数据来源', source], ['北京时间', new Date(data.updated + 28800000).toISOString().slice(0, 19).replace('T', ' ')],
-    ['统计口径', '不含联调档案及其需求与会话；待办包含联调档案；验收不代表付款'],
+    ['统计口径', data.beta ? '同一微信双身份只计一人；企业和人才按档案计；验收不代表付款' : '不含联调档案及其需求与会话；待办包含联调档案；验收不代表付款'],
     ...Object.entries(summary).map(([key, title]) => [title, data.totals[key]]), [], ['日期', '新增注册', '新增需求'],
     ...data.trend.map(item => [item.date, item.users, item.needs])]
   const link = document.createElement('a')
@@ -339,7 +380,10 @@ document.addEventListener('click', event => {
   const button = event.target.closest('button')
   if (!button || busy || !data) return
   const { page, filter, days, open, id, action, close, source } = button.dataset
-  if (page) navigate(page, filter, source)
+  if (page) {
+    if (drawer.open) drawer.close()
+    navigate(page, filter, source, button.dataset.kind, button.dataset.search)
+  }
   if (days) { period = Number(days); overview() }
   if (open) detail(open, id)
   if (action) confirmAction(action)

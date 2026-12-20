@@ -1,6 +1,8 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
+const { isDeepStrictEqual } = require('node:util')
+const { clientChanges } = require('./client.js')
 
 const destination = path.resolve(__dirname, '..')
 const pilot = path.resolve(destination, '../AI直谈-双机联调版')
@@ -10,6 +12,17 @@ const name = 'aimatchBeta'
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 const text = file => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n')
 const format = value => JSON.stringify(value, null, 2) + '\n'
+
+function matchesProjectConfig (actual, expected) {
+  const defaults = { simulatorPluginLibVersion: {}, packOptions: { ignore: [], include: [] }, editorSetting: {} }
+  const settings = {
+    compileWorklet: false, uglifyFileName: false, uploadWithSourceMap: true, packNpmManually: false,
+    packNpmRelationList: [], minifyWXSS: true, minifyWXML: true, localPlugins: false, disableUseStrict: false,
+    useCompilerPlugins: false, condition: false, babelSetting: { ignore: [], disablePlugins: [], outputPath: '' }
+  }
+  const normalize = config => ({ ...defaults, ...config, setting: { ...settings, ...config.setting } })
+  return isDeepStrictEqual(normalize(actual), normalize(expected))
+}
 
 function transform (file, input) {
   let result = input
@@ -46,7 +59,7 @@ function init () {
   }
   if (file === 'aimatch/pages/welcome/index.wxml') {
     change('class="mini-brand"><image src="/assets/brand-avatar.png"/>AI直谈', 'class="mini-brand"><image src="/assets/brand-avatar.png"/>AI直谈<text class="beta-tag">多人内测</text>')
-    change('当前微信仅绑定一个身份，注册后自动登录。', '请选择本次内测的身份。每个微信绑定一个身份，下次自动登录。原双机联调版的资料不会带入。')
+    change('当前微信仅绑定一个身份，注册后自动登录。', '先选一个身份，之后可在「我的」切换。企业资料与求职简历分开保存。')
     change('我是企业方', '我要找人')
     change('发需求，找人才', '企业方 · 发布需求')
     change('我是求职者', '我要接单')
@@ -60,7 +73,7 @@ function init () {
   if (file === 'aimatch/pages/me/index.js') {
     change(/  async onSwitchRole \(e\) \{[\s\S]*?\n  \},\n/, '')
     change(/  onAbout \(\) \{[\s\S]*?\n  \}\n/, `  onAbout () {
-    wx.showModal({ title: 'AI直谈 · 多人内测', content: '一个微信绑定一个身份。账号与双机版分开，测试资料只用于本轮体验。建议先发布小型 AI 定制需求，使用模拟资料完成沟通与验收。', showCancel: false })
+    wx.showModal({ title: 'AI直谈 · 多人内测', content: '可在「我的」切换企业方和求职者。两种身份的资料、收藏和聊天分开保存。仅使用虚构测试资料。', showCancel: false })
   }
 `)
   }
@@ -74,20 +87,46 @@ function init () {
   if (file === 'aimatch/pages/needs/list/index.wxml') {
     change('可以先整理项目案例，方便企业了解你的能力。', '企业发布需求后会出现在这里。你可以先完善简历，或下拉刷新。')
   }
+  if (file.startsWith('aimatch/')) clientChanges(file, change)
   if (file === 'cloudfunctions/aimatch/index.js') {
+    change("const storage = require('./utils/storage.js')", "const storage = require('./utils/storage.js')\nconst roles = require('./utils/roles.js')")
     change('cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })', 'cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV, throwOnNotFound: false })')
     change('const db = cloud.database()', 'const db = cloud.database({ throwOnNotFound: false })')
     change(/const photo = .*\n/, 'const photo = storage.material\n')
     change(/  const \{ CLIENT_OPENID, PROVIDER_OPENID \}[\s\S]*?(?=  const key = accounts.accountKey)/, "  if (!OPENID) return { error: '请用微信小程序打开' }\n")
-    change(/  const reviewers = .*\n  const reviewEnabled = .*\n  const authorize = .*\n/, '  const authorize = account => account && { ...account, reviewer: false, reviewEnabled: false }\n')
+    change(/  const reviewers = .*\n  const reviewEnabled = .*\n  const authorize = .*\n/, `  const authorize = account => account && { ...account, reviewer: false,
+    reviewEnabled: account.role === 'client' && process.env.AIMATCH_BETA_REVIEW === 'simulation' }
+`)
+    change('            material = proof.prepare(data)', `            if (data.type !== 'company' || data.betaSimulation !== true || data.creditCode !== '91000000A000000005') {
+              throw new Error('内测只接受模拟企业材料，请更新小程序')
+            }
+            if (!require('./utils/basics.js').ready('client', state.companies.find(item => item.id === account.id))) {
+              throw new Error('请先完善企业名称、所在城市和简介')
+            }
+            material = proof.prepare(data)`)
+    change('      state.deskVersion = 2', `      if (material) state.verifications.find(item => item.owner === account.id && item.type === material.type).betaSimulation = true
+      state.deskVersion = 2`)
     change("  const mode = process.env.AIMATCH_STORAGE", "  const mode = 'beta'")
     change("return asr.handle(db, process.env, key, legacyRole, data)", "return { error: '内测未启用语音识别，仍可播放语音' }")
     change("const asr = require('./utils/asr.js')\n", '')
     change(/accounts\.resolve\(state, key, legacyRole\)/g, 'accounts.resolve(state, key)')
-    change("        if (action === 'register') {", "        if (action === 'register') {\n          if (!account && Object.keys(state.accounts).length >= 20) return { error: '本轮内测名额已满，请联系邀请人' }")
+    change('accounts.snapshot(state, account, event.origin)', "accounts.snapshot(state, account, action === 'switchRole' ? null : event.origin)")
+    change('      let value\n', `      if (roles.checkViewer(account, event.viewer)) return { error: '身份已切换，请重新打开小程序' }
+      let value
+`)
+    change("        if (action === 'register') {", `        if (action === 'switchRole') {
+          account = authorize(roles.switchRole(state, key, data, accounts.register))
+          value = { switched: true, existing: !!data.existing }
+        } else if (action === 'register') {
+          if (!account && roles.full(state)) return { error: '本轮内测名额已满，请联系邀请人' }`)
+    change('            if (!value.closed) account =', '            if (value.closed) roles.restoreOther(state, key)\n            else account =')
+    change("      if (action === 'reviewProof') {", `      if (action !== 'sync' && action !== 'getAvatar' && roles.checkViewer(account, event.viewer)) return { error: '身份已切换，请刷新' }
+      if (action === 'reviewProof') {`)
   }
   if (file === 'cloudfunctions/aimatch/utils/accounts.js') {
-    change(/function resolve \(state, key, legacyRole\) \{[\s\S]*?\n\}/, 'function resolve (state, key) {\n  return state.accounts[key]\n}')
+    change(/function resolve \(state, key, legacyRole\) \{[\s\S]*?\n\}/, "const roles = require('./roles.js')\nconst resolve = roles.resolve")
+    change('  const contacts = new Set(view.convs', '  roles.describe(state, account, view)\n  const contacts = new Set(view.convs')
+    change('function apply (state, account, action, input) {', 'function apply (state, account, action, input) {\n  roles.validate(state, account, action, input)')
     change('input.policy !== undefined && input.policy !== PRIVACY_VERSION', 'input.policy !== PRIVACY_VERSION')
     change("update(openid)", "update('beta:' + openid)")
     change('input.providerId !== state.me.provider_id && ', '')
@@ -101,10 +140,16 @@ function init () {
     change('module.exports = { fresh, snapshot, apply }', 'module.exports = { snapshot, apply }')
   }
   if (file === 'cloudfunctions/aimatch/utils/storage.js') return text(path.join(__dirname, 'storage.js'))
+  if (file === 'cloudfunctions/aimatch/utils/trust.js' || file === 'aimatch/utils/trust.js') {
+    change("return row.status === 'approved'", "return row.type === 'company' && row.betaSimulation === true && row.status === 'approved'")
+    change("approved: '已通过'", "approved: '内测模拟通过'")
+    change("publicLabels[row.owner].push(row.type === 'skill' ? row.skill + '已核验' : labels[row.type] + '通过')", "publicLabels[row.owner].push(labels[row.type] + ' · 内测模拟')")
+    change("includes('企业认证通过')", "includes('企业认证 · 内测模拟')")
+  }
   if (file === 'cloudfunctions/aimatch/package.json') {
     const pkg = JSON.parse(input)
     delete pkg.dependencies['tencentcloud-sdk-nodejs-asr']
-    return format({ ...pkg, name: 'aimatch-beta', version: '0.4.0' })
+    return format({ ...pkg, name: 'aimatch-beta', version: '0.4.1' })
   }
   return result
 }
@@ -129,6 +174,11 @@ function build (verify = false) {
     }
   }
   files.set('aimatch/config/cloud.js', `module.exports = { env: '${env}' }\n`)
+  for (const moduleName of ['roles.js', 'basics.js']) {
+    files.set(`cloudfunctions/${name}/utils/${moduleName}`, text(path.join(__dirname, moduleName)))
+  }
+  files.set('aimatch/utils/basics.js', text(path.join(__dirname, 'basics.js')))
+  files.set('aimatch/utils/role-switch.js', text(path.join(__dirname, 'role-switch.js')))
   files.set('project.config.json', format({ projectname: 'AI直谈-多人内测版', compileType: 'miniprogram', appid: config.appid,
     miniprogramRoot: 'aimatch/', cloudfunctionRoot: 'cloudfunctions/', setting: { es6: true, postcss: true, minified: true, enhance: true, urlCheck: true } }))
   for (const directory of ['aimatch', 'cloudfunctions']) {
@@ -146,12 +196,17 @@ function build (verify = false) {
     const full = path.join(destination, relative)
     current[relative] = digest(data)
     const found = fs.existsSync(full) && digest(fs.readFileSync(full))
+    if (relative === 'project.config.json' && found && matchesProjectConfig(JSON.parse(text(full)), JSON.parse(data))) {
+      current[relative] = found
+      continue
+    }
     if (found !== current[relative] && (verify || (found && previous[relative] !== found))) throw new Error(`输出缺失或已单独修改：${relative}`)
   }
   if (Object.keys(previous).some(key => !files.has(key))) throw new Error('存在过时文件，请核对旧内测包')
   if (!verify) {
     for (const [relative, data] of files) {
       const full = path.join(destination, relative)
+      if (relative === 'project.config.json' && fs.existsSync(full) && current[relative] === digest(fs.readFileSync(full))) continue
       fs.mkdirSync(path.dirname(full), { recursive: true })
       fs.writeFileSync(full, data)
     }
@@ -161,4 +216,4 @@ function build (verify = false) {
 }
 
 if (require.main === module) build(process.argv.includes('--check'))
-module.exports = { build }
+module.exports = { build, matchesProjectConfig }

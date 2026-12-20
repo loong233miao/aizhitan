@@ -4,6 +4,7 @@ const { spawnSync } = require('node:child_process')
 
 const project = path.resolve(__dirname, '../小程序试点版')
 const pilot = path.resolve(__dirname, '../AI直谈-双机联调版')
+const beta = path.resolve(__dirname, '../AI直谈-多人内测版')
 const issues = []
 
 function check (title, args) {
@@ -16,6 +17,7 @@ function check (title, args) {
   } else {
     console.log(result.stdout.trim().split(/\r?\n/).filter(line => /页数:|tests |pass |fail |skipped /.test(line)).join('  '))
   }
+  return passed
 }
 
 console.log('AI直谈 · 本机离线自检（不登录、不部署、不查询云端）')
@@ -43,6 +45,12 @@ if (!issues.length) {
   const tests = fs.readdirSync(path.join(project, 'tools')).filter(name => /^test-.*\.js$/.test(name))
   if (!tests.length) issues.push('缺少小程序测试文件')
   else check('小程序及运营后台模拟测试', ['--test', '--test-reporter=spec', ...tests.map(name => path.join('tools', name)), path.join(__dirname, 'test-operations.js')])
+  if (!['.generated.json', 'aimatch', 'cloudfunctions', 'project.config.json'].some(file => fs.existsSync(path.join(beta, file)))) {
+    console.log('跳过 · 多人内测版尚未生成。需要测试该版时，在多人版目录运行 node 内测源码/build.js 后重新检查。')
+  } else if (check('多人内测版与当前源码及本机配置一致', [path.join(beta, '内测源码/build.js'), '--check'])) {
+    check('多人内测版页面、图标和跳转', ['tools/check-miniprogram.js', path.join(beta, 'aimatch')])
+    check('多人内测版注册、身份、推荐与审核模拟联调', ['--test', '--test-reporter=spec', path.join(beta, '内测源码/test-beta.js')])
+  }
   try {
     require.resolve('@cloudbase/cli/bin/tcb')
     require('./read-only.js').cliReader(require('../AI直谈-双机联调版/aimatch/config/cloud.js').env)
