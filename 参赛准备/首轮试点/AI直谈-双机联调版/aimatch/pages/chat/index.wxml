@@ -69,7 +69,6 @@
         <view class="ava msg__ava" style="background:{{item.bg}}"><profile-photo photo="{{item.avatar}}" initial="{{item.initial}}"/></view>
         <view class="msg__body {{item.mine ? 'msg__body--me' : ''}}">
 
-        <!-- 普通文字 -->
         <view wx:if="{{item.replyTo}}" class="reply-context" bindtap="locateQuote" data-id="{{item.replyTo}}">引用：{{item.replyText}}</view>
         <view wx:if="{{item.kind === 'text'}}" class="bubble" bindlongpress="messageActions" data-id="{{item.id}}">{{item.text}}</view>
         <view wx:if="{{item.reviewLine}}" class="review-line">{{item.reviewLine}}</view>
@@ -117,7 +116,6 @@
           <view wx:if="{{item.contact.status === 'expired'}}" class="exchange-copy">联系方式已变更，如有需要请重新申请。</view>
         </view>
 
-        <!-- 案例卡 -->
         <view wx:if="{{item.kind === 'case' && item.caseInfo}}" class="ccard">
           <view class="ccard__hd">
             <text class="ccard__tag">案例</text>
@@ -131,7 +129,6 @@
           <view wx:if="{{item.caseInfo.proof}}" class="ccard__p">{{item.caseInfo.proof}}</view>
         </view>
 
-        <!-- 试测卡 -->
         <view wx:if="{{item.kind === 'trial'}}" class="tcard">
           <view class="tcard__hd">
             <text class="tcard__tag">{{item.stage ? '合作约定 · ' + item.stage : preview ? preview.label + '邀请' : '样品试测'}}</text>
@@ -184,7 +181,7 @@
           <view wx:if="{{item.trial.phase === 'working' || item.trial.phase === 'submitted' || item.trial.phase === 'revision'}}" class="stop" data-id="{{item.id}}" data-step="stop" bindtap="openStep">终止试做</view>
         </view>
 
-        <!-- 兜底：卡片引用了不存在的案例 -->
+        <!-- 案例已删除时，旧消息里仍能看到当时的留言。 -->
         <view wx:if="{{item.kind === 'case' && !item.caseInfo}}" class="bubble">{{item.text}}</view>
         <text wx:if="{{item.isRead}}" class="msg__receipt">已读</text>
         </view>

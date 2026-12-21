@@ -11,7 +11,6 @@ page { padding-bottom: 48rpx; }
 .body .company-meta { font-size: 25rpx; }
 .home-loading { padding: 240rpx 0; color: var(--t2); font-size: 27rpx; text-align: center; }
 
-/* 筛选入口 */
 .filter__n {
   min-width: 30rpx;
   height: 30rpx;
@@ -25,7 +24,6 @@ page { padding-bottom: 48rpx; }
   text-align: center;
 }
 
-/* 已选条件 */
 .selbar {
   display: flex;
   gap: 12rpx;
@@ -51,7 +49,6 @@ page { padding-bottom: 48rpx; }
   color: #7C93FF;
 }
 
-/* 卡片补充 */
 .quick-row { display: flex; align-items: center; margin: 10rpx 28rpx 18rpx; gap: 12rpx; }
 .quick { font-size: 24rpx; background: #fff; color: var(--t2); padding: 14rpx 18rpx; border-radius: 12rpx; }
 .quick--on { color: #fff; background: var(--brand); }
@@ -88,7 +85,7 @@ page { padding-bottom: 48rpx; }
   color: #FFB020;
 }
 
-/* 筛选弹层里的标签组（弹层外壳在 app.wxss） */
+/* 遮罩和弹层定位由 app.wxss 统一处理。 */
 .grp {
   padding-top: 16rpx;
 }

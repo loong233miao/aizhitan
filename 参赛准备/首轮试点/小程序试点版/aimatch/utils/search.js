@@ -1,6 +1,5 @@
 const C = require('../config/constants.js')
 
-// 搜索口语、车间叫法和常见技术说法，映射到少量稳定筛选字段。
 const RULES = [
   { terms: ['智能客服试答', '客服试答', '客服机器人', '智能客服', '售后客服', '客服'], groups: { scenes: ['support'] } },
   { terms: ['视频生成与剪辑', '视频制作', '视频剪辑', '制作视频', '短视频', '宣传片', '产品视频', '视频', '样片'], groups: { scenes: ['video'] } },
@@ -122,6 +121,7 @@ function matches (record, info, selectText) {
   if (groups.scenes.length && !matching.length) return false
   const autoTagged = matching.some(item => !item.industry)
   if (!autoTagged && groups.industry.length && !groups.industry.some(value => related.some(item => item.industry === value))) return false
+  // 搜「漏印」时 OCR 和视觉都可能够用。用户点名的技术才要求全部匹配。
   if (info.explicitTechs.length) {
     if (!info.explicitTechs.every(tech => related.some(item => hasTech(item, tech)))) return false
   } else if (!autoTagged && groups.techs.length && !groups.techs.some(value => related.some(item => (item.techs || []).includes(value)))) return false

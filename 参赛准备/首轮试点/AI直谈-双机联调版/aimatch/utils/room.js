@@ -1,4 +1,4 @@
-// 单机演示与两人云端联调共用。消息方向始终以企业为基准，显示时再按身份转换。
+// 两端共用一份会话。存储时 mine 表示企业发的消息，生成求职者视图时才取反。
 const seed = require('./seed.js')
 const C = require('../config/constants.js')
 const { distanceKm } = require('./geo.js')
@@ -598,7 +598,7 @@ function apply (room, role, action, input, now = Date.now()) {
       }
       break
     case 'markRead':
-      // 只确认页面已经显示的对方消息，并将已读状态同步回消息发送方。
+      // 回执到达前可能又来了消息，throughId 之后的仍算未读。
       {
         const throughId = Math.max(0, Number(input.throughId) || 0)
         let acknowledged = 0

@@ -7,7 +7,6 @@ Page(live({
     isMine: false,
     btnText: '立即沟通',
     btnOff: false,
-    // 带案例联系的弹层
     sheetShow: false,
     cases: [],
     pickedId: '',
@@ -99,8 +98,6 @@ Page(live({
     this.opening = false
     if (result) wx.navigateTo({ url: '/pages/chat/index?cid=' + result.id })
   },
-
-  /* ---------- 带案例联系 ---------- */
 
   openSheet () {
     this.setData({

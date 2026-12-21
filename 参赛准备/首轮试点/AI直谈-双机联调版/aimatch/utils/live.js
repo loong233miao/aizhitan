@@ -1,9 +1,9 @@
-// 仅可见页面拉取数据。刷新列表和聊天记录时保留用户尚未提交的草稿。
 const store = require('./store.js')
 
 module.exports = function live (page, poll = false) {
   const render = page.onShow
   const hide = function () {
+    // 清掉定时器拦不住已发出的请求。页面再打开时，要丢掉上次的响应。
     this._generation = (this._generation || 0) + 1
     clearTimeout(this._timer)
   }

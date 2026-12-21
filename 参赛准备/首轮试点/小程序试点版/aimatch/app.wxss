@@ -24,7 +24,6 @@ view, text, input, textarea {
 
 profile-photo { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: inherit; overflow: hidden; }
 
-/* ---------- 自定义导航（搜索型页面） ---------- */
 .topbar {
   position: fixed;
   top: 0;
@@ -114,7 +113,6 @@ profile-photo { display: flex; align-items: center; justify-content: center; wid
   transform: translateY(4rpx);
 }
 
-/* ---------- 筛选 chips ---------- */
 .chips {
   display: flex;
   background: #fff;
@@ -169,7 +167,6 @@ profile-photo { display: flex; align-items: center; justify-content: center; wid
   font-weight: 600;
 }
 
-/* ---------- 卡片 ---------- */
 .card {
   background: #fff;
   margin-top: 16rpx;
@@ -266,7 +263,6 @@ profile-photo { display: flex; align-items: center; justify-content: center; wid
   color: #12855B;
 }
 
-/* ---------- 空状态 ---------- */
 .empty {
   padding: 160rpx 60rpx;
   text-align: center;
@@ -282,7 +278,6 @@ profile-photo { display: flex; align-items: center; justify-content: center; wid
   line-height: 1.6;
 }
 
-/* ---------- 表格行 ---------- */
 .kv {
   display: flex;
   font-size: 26rpx;
@@ -302,7 +297,6 @@ profile-photo { display: flex; align-items: center; justify-content: center; wid
   color: #3B4048;
 }
 
-/* ---------- 箭头 ---------- */
 .arw {
   width: 14rpx;
   height: 14rpx;
@@ -312,7 +306,6 @@ profile-photo { display: flex; align-items: center; justify-content: center; wid
   flex-shrink: 0;
 }
 
-/* ---------- 底部固定操作条 ---------- */
 .cta {
   position: fixed;
   left: 0;
@@ -340,7 +333,7 @@ profile-photo { display: flex; align-items: center; justify-content: center; wid
   opacity: 0.9;
 }
 
-/* ---------- 弹层（筛选 / 带案例联系 / 约试测共用） ---------- */
+/* 筛选、带案例联系和约试做都用这层遮罩。 */
 .mask {
   position: fixed;
   left: 0;
@@ -414,7 +407,7 @@ profile-photo { display: flex; align-items: center; justify-content: center; wid
   opacity: 0.9;
 }
 
-/* ---------- 案例卡（选案例、聊天卡片共用） ---------- */
+/* 选择案例和聊天记录共用这套样式。 */
 .pickcard {
   border: 2rpx solid #EDEFF3;
   border-radius: 12rpx;
@@ -456,7 +449,6 @@ profile-photo { display: flex; align-items: center; justify-content: center; wid
   line-height: 1.6;
 }
 
-/* 案例结果徽章 */
 .badge {
   flex-shrink: 0;
   font-size: 21rpx;
@@ -479,7 +471,6 @@ profile-photo { display: flex; align-items: center; justify-content: center; wid
   color: #12855B;
 }
 
-/* ---------- 表单 ---------- */
 .fld {
   padding: 8rpx 0 20rpx;
 }.fld__t {
@@ -510,7 +501,7 @@ profile-photo { display: flex; align-items: center; justify-content: center; wid
 }
 
 
-/* ---------- 标签分组（详情 / 服务方页共用） ---------- */
+/* 需求详情和人才页共用这组标签。 */
 .tgrp {
   display: flex;
   padding: 10rpx 0;
@@ -535,7 +526,6 @@ profile-photo { display: flex; align-items: center; justify-content: center; wid
   margin-top: 14rpx;
 }
 
-/* 选需求的列表行 */
 .needpick {
   border: 2rpx solid #EDEFF3;
   border-radius: 12rpx;
@@ -557,7 +547,6 @@ profile-photo { display: flex; align-items: center; justify-content: center; wid
   color: var(--t3);
 }
 
-/* ---------- 零散通用 ---------- */
 .tag--soft {
   background: #F1F4FA;
   color: #6B7C99;

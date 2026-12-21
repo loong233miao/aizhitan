@@ -98,7 +98,6 @@ Page(live({
     firstTime: '',
     role: 'client',
     quick: ['这个能做吗', '周期多久', '报价什么范围'],
-    // 弹层
     sheetType: '',
     progress: null,
     step: '',
@@ -158,6 +157,7 @@ Page(live({
       this.setData({ conv: null, deliveryMissing: true })
       return
     }
+    // 搜索定位不发已读回执。回看旧交付时，只读到选中的那一版。
     const readLimit = deliveryTarget || target
     const received = (conv.messages || []).filter(message => !message.mine && (!readLimit || message.id <= readLimit.id))
     const throughId = received.reduce((latest, message) => {
@@ -207,7 +207,6 @@ Page(live({
       nextStage: !!m.trial?.agreement?.stages[m.trial.stageIndex + 1],
       canRate: !conv.blocked && canReview(m.trial, me.role),
       reviewLine: reviewLine(m.payload?.review),
-      // 对方发来的待确认试测邀请，我这边才能接
       canAnswer: m.kind === 'trial' && !m.mine && m.trial && m.trial.status === 'pending'
     }))
 
@@ -456,8 +455,6 @@ Page(live({
     }
   },
 
-  /* ---------- 试测邀请 ---------- */
-
   onAcceptTrial (event) {
     const card = this.data.msgs.find(item => item.id === Number(event.currentTarget.dataset.id))
     if (card?.trial?.agreement) return this.readAgreement(event)
@@ -479,8 +476,6 @@ Page(live({
       this.refresh()
     } finally { this.setData({ saving: false }) }
   },
-
-  /* ---------- 弹层 ---------- */
 
   openTrial () {
     const conv = this.data.conv

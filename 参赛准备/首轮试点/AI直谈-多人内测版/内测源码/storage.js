@@ -12,6 +12,7 @@ function receipt (account, action, input, now = Date.now()) {
   const { requestId } = input
   if (typeof requestId !== 'string' || !/^[a-z0-9]{6,12}-[a-z0-9]{10}$/.test(requestId)) throw new Error('请求标识无效，请重试')
   const recent = (account.receipts || []).filter(item => item.at >= now - 300000)
+  // 写入成功后手机可能没收到响应。重试同一笔时复用原 ID，避免重复发消息或需求。
   const prior = recent.find(item => item.key === requestId)
   const fingerprint = require('crypto').createHash('sha256').update(JSON.stringify([action, input])).digest('hex')
   if (prior && prior.fingerprint !== fingerprint) throw new Error('提交内容已变化，请刷新后重试')

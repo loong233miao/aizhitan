@@ -91,7 +91,6 @@
   color: var(--t3);
 }
 
-/* 卡片里露一条案例：老板扫一眼就能判断做没做过这个活 */
 .pcase {
   margin-top: 16rpx;
   background: #F5F8F8;

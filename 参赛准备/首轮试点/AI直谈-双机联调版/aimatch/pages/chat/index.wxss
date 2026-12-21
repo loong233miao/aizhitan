@@ -5,7 +5,6 @@
   background: var(--bg);
 }
 
-/* 顶部需求上下文条：聊的是哪条需求 */
 .ctx {
   flex-shrink: 0;
   display: flex;
@@ -75,12 +74,11 @@
 .exchange-action.secondary { background: #f0f5f5; color: #334b4e; }
 .exchange-action:active { opacity: .75; }
 
-/* 消息区 */
 .scroll {
   flex: 1;
   height: 0;
 }
-/* 消息少的时候贴在底部，不顶着顶端往下排 */
+/* 消息不满一屏时也要贴近输入框。 */
 .msg-wrap {
   min-height: 100%;
   display: flex;
@@ -156,7 +154,6 @@
 .drop-quote, .date-choice { padding: 16rpx; font-size: 27rpx; color: #006c64; }
 .date-choice { background: var(--brand-weak); border-radius: 14rpx; padding: 22rpx; }
 
-/* 案例卡（聊天里） */
 .ccard {
   width: 480rpx;
   margin: 0 16rpx;
@@ -216,7 +213,6 @@
   line-height: 1.6;
 }
 
-/* 试测卡 */
 .tcard {
   width: 480rpx;
   margin: 0 16rpx;
@@ -321,7 +317,6 @@
 .material-row--selected .material-check { background: var(--brand); color: white; border-color: var(--brand); }
 .sheet__body .exchange-row { margin-bottom: 20rpx; }
 
-/* 快捷短语 */
 .quick {
   flex-shrink: 0;
   display: flex;
@@ -343,7 +338,6 @@
   background: var(--brand);
 }
 
-/* 输入区 */
 .composer {
   flex-shrink: 0;
   background: #F7F8FA;

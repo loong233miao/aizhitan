@@ -2,7 +2,6 @@ page {
   padding-bottom: 60rpx;
 }
 
-/* 企业头 */
 .chd {
   display: flex;
   align-items: center;
@@ -61,7 +60,6 @@ page {
 .map-link { font-size: 27rpx; flex: none; }
 .visit { flex-wrap: wrap; justify-content: space-between; color: #35545a; font-size: 27rpx; margin-top: 18rpx; }
 
-/* 区块 */
 .blk {
   background: #fff;
   margin: 20rpx 22rpx 0;
@@ -94,7 +92,6 @@ page {
   line-height: 1.75;
 }
 
-/* 在招项目行 */
 .nrow {
   padding: 22rpx 0;
   border-top: 1rpx solid #F5F6F8;

@@ -28,6 +28,7 @@ function matchesProjectConfig (actual, expected) {
 function transform (file, input) {
   let result = input
   function change (find, replacement) {
+    // 这里按试点版源码做替换。匹配失败就停下来，免得把旧逻辑带进多人版。
     const original = result
     result = result.replace(find, replacement)
     if (result === original) throw new Error(`基础版结构已变化，请核对 ${file}`)

@@ -170,9 +170,8 @@ Page(live({
     this.applySelection({ ...this.data.sel, provisions: selected.includes(value) ? selected.filter(item => item !== value) : selected.concat(value) })
   },
 
-  /* ---------- 标签筛选弹层 ---------- */
-
   openSheet () {
+    // 直接关掉弹层要能放弃这轮选择，点确定后才更新列表。
     const draft = { ...this.data.sel }
     this.setData({ sheetShow: true, draft, groups: buildGroups(draft) })
   },

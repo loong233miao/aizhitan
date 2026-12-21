@@ -3,8 +3,6 @@ const { relativeTime, clockTime } = require('./format.js')
 const backend = require('./backend.js')
 const read = backend.read
 
-/* ---------------- 需求 ---------------- */
-
 function decorateNeed (n) {
   const fav = read().favorites || []
   const company = read().companies.find(item => item.id === n.company_id)
@@ -39,8 +37,7 @@ function chattingCount (needId) {
   return read().counts[needId] || 0
 }
 
-// opts: { industry, scenes, techs, provisions, kw, withClosed }
-// 多选标签之间是 AND：勾了「印刷包装」+「可寄样品」，就只出同时满足的
+// 同一组合作条件满足一项就够，选中的技能、场景和交付条件要全部满足。
 function getNeeds (opts) {
   const o = opts || {}
   const list = read().needs.slice()
@@ -115,8 +112,6 @@ async function toggleNeed (page, needId) {
   }
 }
 
-/* ---------------- 企业 ---------------- */
-
 function decorateCompany (co) {
   const needs = read().needs.filter(n => n.company_id === co.id && n.status !== 'closed')
   const verified = !co.example && co.verified === true
@@ -155,8 +150,6 @@ function getCompanies (kw) {
     .sort((a, b) => b.openCount - a.openCount)
 }
 
-/* ---------------- 服务方与案例 ---------------- */
-
 function decorateCase (c) {
   const p = read().providers.find(i => i.id === c.provider_id)
   return Object.assign({}, c, {
@@ -164,7 +157,6 @@ function decorateCase (c) {
     sceneLabels: C.labelsOf(C.SCENES, c.scenes),
     techLabels: C.labelsOf(C.TECHS, c.techs),
     resultLabel: C.labelOf(C.RESULTS, c.result),
-    // 类名在这里拼好，wxml 里不做字符串拼接
     resultClass: 'badge--' + c.result,
     providerName: p ? p.name : '',
     providerRole: p ? p.role : ''
@@ -220,8 +212,6 @@ function getCasesByProvider (providerId) {
   return read().cases.filter(c => c.provider_id === providerId).map(decorateCase)
 }
 
-/* ---------------- 收藏 ---------------- */
-
 function favNeeds () {
   const d = read()
   return d.favorites
@@ -229,8 +219,6 @@ function favNeeds () {
     .filter(Boolean)
     .map(decorateNeed)
 }
-
-/* ---------------- 会话 ---------------- */
 
 const phaseNames = { working: '待交付', submitted: '待验收', revision: '待修改', accepted: '已验收', rated: '已评价', stopped: '已终止' }
 
@@ -297,8 +285,6 @@ function getConv (id) {
 function totalUnread () {
   return read().convs.reduce((s, c) => s + (c.unread || 0), 0)
 }
-
-/* ---------------- 我的 ---------------- */
 
 function getMe () {
   return read().me

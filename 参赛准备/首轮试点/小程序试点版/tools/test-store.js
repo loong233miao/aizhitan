@@ -1,5 +1,3 @@
-// 数据层功能测试：mock 掉 wx，直接跑 store.js。
-// 用法：node tools/test-store.js aimatch
 const path = require('path')
 const root = process.argv[2] || 'aimatch'
 

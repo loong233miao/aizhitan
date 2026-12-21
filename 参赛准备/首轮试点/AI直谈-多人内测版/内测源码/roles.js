@@ -10,6 +10,7 @@ function resolve (state, key) {
 }
 
 function full (state) {
+  // 两份档案共用一个微信名额，切换身份时两条记录会交换位置。
   return Object.keys(state.accounts).filter(key => !key.endsWith('_other')).length >= 20
 }
 

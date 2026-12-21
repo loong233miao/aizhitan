@@ -2,7 +2,6 @@
   padding-bottom: 180rpx;
 }
 
-/* 顶部信息区 */
 .hero {
   background: var(--wash);
   padding: 40rpx 32rpx 32rpx;
@@ -60,7 +59,6 @@
   font-weight: 500;
 }
 
-/* 内容块 */
 .block {
   background: #fff;
   margin: 20rpx 22rpx 0;
@@ -95,7 +93,6 @@
   white-space: pre-wrap;
 }
 
-/* 标签分组 */
 .tgrp {
   display: flex;
   padding: 10rpx 0;
@@ -118,7 +115,6 @@
   margin-top: 24rpx;
 }
 
-/* 企业行 */
 .co {
   display: flex;
   align-items: center;
@@ -159,12 +155,10 @@
   padding: 12rpx 0 0 94rpx;
 }
 
-/* 底部操作 */
 .cta__btn--off {
   background: #C9CDD4;
 }
 
-/* 弹层里的空态 */
 .empty--sm {
   padding: 60rpx 20rpx;
 }

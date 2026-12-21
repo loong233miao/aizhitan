@@ -62,7 +62,6 @@
   font-weight: 500;
 }
 
-/* 认证状态行 */
 .authline {
   display: flex;
   align-items: center;

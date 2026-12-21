@@ -1,7 +1,4 @@
-// 所有枚举与标签集中在这里。
-// 关键约定：需求、服务方、案例共用同一套标签（industry / scenes / techs / provisions），
-// 双方才能按同一套词互找——企业按「做过药品标签错漏检」找人，服务方按同一套词找单。
-
+// 需求、简历和案例都存标签的 value。改显示文字用 label，改 value 得一起迁移旧数据。
 const INDUSTRIES = [
   { value: 'business', label: '商贸与服务' },
   { value: 'print', label: '印刷包装' },
@@ -31,7 +28,6 @@ const SCENES = [
   { value: 'stock', label: '库存预警' }
 ]
 
-// 技术与系统
 const TECHS = [
   { value: 'aigc_video', label: '视频生成与剪辑' },
   { value: 'web_dev', label: '网页开发' },
@@ -74,7 +70,6 @@ function termLabels (terms = {}) {
   return TERM_GROUPS.map(group => labelOf(group.list, terms[group.key])).filter(Boolean)
 }
 
-// 交付条件：决定这单接不接得了，比技术标签更能筛掉不合适的人
 const PROVISIONS = [
   { value: 'sample', label: '可寄样品' },
   { value: 'remote', label: '可远程' },
@@ -84,15 +79,12 @@ const PROVISIONS = [
   { value: 'line', label: '有现成产线' }
 ]
 
-// 筛选弹层按这四组渲染，加一组只需在这里加一项
 const TAG_GROUPS = [
   { key: 'industry', label: '行业', list: INDUSTRIES },
   { key: 'scenes', label: '业务场景', list: SCENES },
   { key: 'techs', label: '技术与系统', list: TECHS },
   { key: 'provisions', label: '交付条件', list: PROVISIONS }
 ]
-
-/* ---------------- 其他枚举 ---------------- */
 
 const BUDGETS = ['500 元以下', '500–999 元', '1000–2999 元', '3-8K', '8-15K', '15-30K', '20-50K', '面议']
 
@@ -109,7 +101,7 @@ function budgetLabel (input) {
   return (min === max ? String(min) : min + '–' + max) + ' 元'
 }
 
-// 案例做到哪一步。只写「做过」不够，工厂要看有没有真的跑过样
+// 案例阶段由本人填写，平台验收次数另算。
 const RESULTS = [
   { value: 'preview', label: '样稿预览' },
   { value: 'delivered', label: '已交付' },
@@ -135,12 +127,12 @@ const CATEGORIES = [
 
 function categoryOf (need) {
   if (labelOf(CATEGORIES, need.category)) return need.category
+  // 早期需求没存 category，只能按当时的场景推断。
   return (need.scenes || []).some(scene => scene === 'video' || scene === 'web') ? 'small' : 'enterprise'
 }
 
 const NEED_FILTERS = [{ key: 'all', label: '全部' }].concat(CATEGORIES.map(item => ({ key: item.value, label: item.label })))
 
-// 服务方顶部按技术筛，对应「我需要什么技术才接得了」
 const PROVIDER_FILTERS = [{ key: 'all', label: '推荐' }]
   .concat([{ key: 'visible', label: '本周可接单' }])
   .concat(TECHS.slice(0, 8).map(t => ({ key: t.value, label: t.label })))
@@ -167,14 +159,12 @@ const AVA_COLORS = {
   slate: 'linear-gradient(135deg,#94A3B8,#475569)'
 }
 
-/* ---------------- 工具 ---------------- */
-
 function labelOf (list, value) {
   const hit = list.find(i => i.value === value)
   return hit ? hit.label : ''
 }
 
-// 批量翻译，返回标签文字数组；过滤空值，避免 wxml 里出现空白 tag
+// 旧记录里可能有已移除的标签，跳过它，免得页面上多一个空框。
 function labelsOf (list, values) {
   return (values || [])
     .map(v => labelOf(list, v))

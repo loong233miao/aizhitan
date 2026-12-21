@@ -1,7 +1,6 @@
 const store = require('./utils/store.js')
 
 App({
-  // 未读数挂在「消息」tab 上
   syncBadge () {
     const role = store.getMe().role
     if (role !== this.tabRole && wx.setTabBarItem) {

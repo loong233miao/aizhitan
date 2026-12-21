@@ -1,12 +1,9 @@
-// 时间与文本格式化
-
 const MIN = 60 * 1000
 
 function pad (n) {
   return n < 10 ? '0' + n : '' + n
 }
 
-// 会话列表里的相对时间：刚刚 / 10:23 / 昨天 / 周一 / 12-01
 function relativeTime (ts) {
   if (!ts) return ''
   const now = Date.now()
@@ -22,6 +19,7 @@ function relativeTime (ts) {
     d.getDate() === today.getDate()
   if (isSameDay) return pad(d.getHours()) + ':' + pad(d.getMinutes())
 
+  // 按本地日历判断「昨天」，跨过午夜时两条消息可能只差一小时。
   const yst = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
   if (d.getFullYear() === yst.getFullYear() &&
       d.getMonth() === yst.getMonth() &&
@@ -33,7 +31,6 @@ function relativeTime (ts) {
   return (d.getMonth() + 1) + '-' + pad(d.getDate())
 }
 
-// 聊天气泡上的时刻
 function clockTime (ts) {
   const d = new Date(ts)
   return pad(d.getHours()) + ':' + pad(d.getMinutes())
