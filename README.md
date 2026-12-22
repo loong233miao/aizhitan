@@ -168,3 +168,5 @@ node server.js --temporary
 
 - 仓库为开发与竞赛原型档案，**不含真实 AppID、云环境密钥与生产数据库**。
 - 内测名额限制 `20` 个微信仅控制注册数，高并发压测与正式商业上线前需另行验证支付、实名、内容合规审查与备份策略。
+
+- 更多子目录索引见 [`参赛准备/README.md`](参赛准备/README.md) 与 [`docs/README.md`](docs/README.md)。
