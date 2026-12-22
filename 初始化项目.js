@@ -1,3 +1,4 @@
+// 一键生成小程序试点版与双机联调版所需的本地 project.config.json 与 cloud.js 模板
 const fs = require('node:fs')
 const path = require('node:path')
 
