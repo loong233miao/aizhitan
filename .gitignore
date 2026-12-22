@@ -1,3 +1,4 @@
+# Git 忽略规则：排除本地 AppID/云环境配置、密钥与内测构建输出
 /*
 !/.gitignore
 !/README.md
