@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 190" width="1120" height="190" role="img" aria-label="AI直谈 End-to-End Flow">
+  <defs>
+    <marker id="arr-f" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M0,1 L7,4 L0,7 Z" fill="#165DFF"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="190" rx="16" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="34" y="36" font-family='ui-monospace, SFMono-Regular, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace' font-size="11.5" font-weight="700" fill="#165DFF" letter-spacing="1.4">CLOSED-LOOP WORKFLOW · 核心业务闭环</text>
+  <g transform="translate(34, 56)" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'>
+    <!-- Step 1 -->
+    <rect x="0" y="0" width="152" height="104" rx="12" fill="#EFF6FF" stroke="#BFDBFE"/>
+    <text x="76" y="28" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace' font-size="11" font-weight="700" fill="#165DFF">STEP 01</text>
+    <text x="76" y="54" text-anchor="middle" font-size="14.5" font-weight="700" fill="#0F172A">发布需求 / 简历</text>
+    <text x="76" y="76" text-anchor="middle" font-size="11" fill="#475569">企业认证门槛</text>
+    <text x="76" y="92" text-anchor="middle" font-size="11" fill="#475569">简历隐私默认隐藏</text>
+    <line x1="156" y1="52" x2="174" y2="52" stroke="#165DFF" stroke-width="2" marker-end="url(#arr-f)"/>
+
+    <!-- Step 2 -->
+    <rect x="178" y="0" width="152" height="104" rx="12" fill="#EFF6FF" stroke="#BFDBFE"/>
+    <text x="254" y="28" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace' font-size="11" font-weight="700" fill="#165DFF">STEP 02</text>
+    <text x="254" y="54" text-anchor="middle" font-size="14.5" font-weight="700" fill="#0F172A">双向匹配推荐</text>
+    <text x="254" y="76" text-anchor="middle" font-size="11" fill="#475569">全角技术词检索</text>
+    <text x="254" y="92" text-anchor="middle" font-size="11" fill="#475569">未沟通筛选 + 案例</text>
+    <line x1="334" y1="52" x2="352" y2="52" stroke="#165DFF" stroke-width="2" marker-end="url(#arr-f)"/>
+
+    <!-- Step 3 -->
+    <rect x="356" y="0" width="152" height="104" rx="12" fill="#EFF6FF" stroke="#BFDBFE"/>
+    <text x="432" y="28" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace' font-size="11" font-weight="700" fill="#165DFF">STEP 03</text>
+    <text x="432" y="54" text-anchor="middle" font-size="14.5" font-weight="700" fill="#0F172A">富媒体即时沟通</text>
+    <text x="432" y="76" text-anchor="middle" font-size="11" fill="#475569">文字 / 语音上滑取消</text>
+    <text x="432" y="92" text-anchor="middle" font-size="11" fill="#475569">PDF 收发 · 防骚扰</text>
+    <line x1="512" y1="52" x2="530" y2="52" stroke="#165DFF" stroke-width="2" marker-end="url(#arr-f)"/>
+
+    <!-- Step 4 -->
+    <rect x="534" y="0" width="152" height="104" rx="12" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <text x="610" y="28" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace' font-size="11" font-weight="700" fill="#059669">STEP 04</text>
+    <text x="610" y="54" text-anchor="middle" font-size="14.5" font-weight="700" fill="#0F172A">试做与版本交付</text>
+    <text x="610" y="76" text-anchor="middle" font-size="11" fill="#475569">分阶段交付卡片</text>
+    <text x="610" y="92" text-anchor="middle" font-size="11" fill="#475569">图/PDF/网页多版本</text>
+    <line x1="690" y1="52" x2="708" y2="52" stroke="#165DFF" stroke-width="2" marker-end="url(#arr-f)"/>
+
+    <!-- Step 5 -->
+    <rect x="712" y="0" width="152" height="104" rx="12" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <text x="788" y="28" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace' font-size="11" font-weight="700" fill="#059669">STEP 05</text>
+    <text x="788" y="54" text-anchor="middle" font-size="14.5" font-weight="700" fill="#0F172A">验收与双向互评</text>
+    <text x="788" y="76" text-anchor="middle" font-size="11" fill="#475569">历史消息定位回溯</text>
+    <text x="788" y="92" text-anchor="middle" font-size="11" fill="#475569">未读状态边界保护</text>
+    <line x1="868" y1="52" x2="886" y2="52" stroke="#165DFF" stroke-width="2" marker-end="url(#arr-f)"/>
+
+    <!-- Step 6 -->
+    <rect x="890" y="0" width="162" height="104" rx="12" fill="#0F172A"/>
+    <text x="971" y="28" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace' font-size="11" font-weight="700" fill="#60A5FA">STEP 06</text>
+    <text x="971" y="54" text-anchor="middle" font-size="14.5" font-weight="700" fill="#FFFFFF">风控申诉与审计</text>
+    <text x="971" y="76" text-anchor="middle" font-size="11" fill="#94A3B8">举报 / 履约申诉</text>
+    <text x="971" y="92" text-anchor="middle" font-size="11" fill="#94A3B8">站内通知 + 后台留痕</text>
+  </g>
+</svg>
