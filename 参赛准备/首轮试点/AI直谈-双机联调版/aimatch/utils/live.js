@@ -1,6 +1,7 @@
 const store = require('./store.js')
+const incomingMessage = require('./incoming-message.js')
 
-module.exports = function live (page, poll = false) {
+module.exports = function live (page, poll = false, { messageBanner = false } = {}) {
   const render = page.onShow
   const hide = function () {
     // 清掉定时器拦不住已发出的请求。页面再打开时，要丢掉上次的响应。
@@ -9,10 +10,12 @@ module.exports = function live (page, poll = false) {
   }
   page.onHide = function () {
     hide.call(this)
+    if (messageBanner) incomingMessage.clear(this)
     if (this.onLeave) this.onLeave(false)
   }
   page.onUnload = function () {
     hide.call(this)
+    if (messageBanner) incomingMessage.clear(this)
     if (this.onLeave) this.onLeave(true)
   }
   page.onShow = async function () {
@@ -23,6 +26,7 @@ module.exports = function live (page, poll = false) {
         const view = await store.sync()
         if (generation !== this._generation) return
         if (view.registrationRequired) {
+          if (messageBanner) incomingMessage.clear(this)
           wx.reLaunch({ url: '/pages/welcome/index?register=1' })
           return
         }
@@ -32,9 +36,11 @@ module.exports = function live (page, poll = false) {
           if (render) render.call(this)
           getApp().syncBadge()
         }
+        if (messageBanner && store.online) incomingMessage.update(this, view)
         this._failed = false
       } catch (e) {
         if (generation !== this._generation) return
+        if (messageBanner && this.data.messageNotice) this.setData({ messageNotice: null })
         if (first || !this._failed) wx.showToast({ icon: 'none', title: e.message || '连接失败，请重新进入' })
         this._failed = true
         if (!this.data.ready) return

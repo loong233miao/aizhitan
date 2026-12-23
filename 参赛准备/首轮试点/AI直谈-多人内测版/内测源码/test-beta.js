@@ -774,6 +774,96 @@ test('实际首页筛选和消息页：空聊天、收藏、分项目推荐、�
   assert.equal(store.getMe().id, client)
 })
 
+test('浏览页定时显示当前身份的新私聊，关闭保留未读，点提示打开对应会话', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  const { device } = fixture()
+  const employer = device('banner-employer')
+  const developer = device('banner-developer')
+  const { open, visited, badges, launched } = miniProgram(context, employer)
+  const client = (await join(employer, 'client', business.name)).view.me.id
+  await employer('updateCompany', business)
+  await join(developer, 'provider', resume.name)
+  const need = (await employer('addNeed', small)).value.id
+  const cid = (await developer('direct', { needId: need })).value.id
+  await developer('send', { cid, text: '浏览前已有的未读' })
+
+  const home = await open('needs/list')
+  assert.equal(home.data.messageNotice, null)
+  assert.equal(badges.at(-1), '1')
+  const poll = async () => {
+    context.mock.timers.tick(5000)
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  await employer('send', { cid, text: '我自己发出的消息' })
+  await poll()
+  assert.equal(home.data.messageNotice, null)
+
+  await developer('send', { cid, text: '想看一下试做安排' })
+  await developer('send', { cid, text: '我今天可以沟通' })
+  await poll()
+  const firstBanner = home.data.messageNotice
+  assert.deepEqual(firstBanner, { cid, messageId: 4, sender: resume.name, preview: '我今天可以沟通', count: 2 })
+  assert.equal(badges.at(-1), '3')
+  await poll()
+  assert.equal(home.data.messageNotice, firstBanner)
+
+  let definition
+  global.Component = spec => { definition = spec }
+  context.after(() => { delete global.Component })
+  require('../aimatch/components/message-banner/index.js')
+  const banner = { ...definition.methods, data: { ...definition.data },
+    setData (patch) { Object.assign(this.data, patch) } }
+  const show = notice => {
+    banner.data.notice = notice
+    definition.properties.notice.observer.call(banner, notice)
+  }
+  show(firstBanner)
+  context.mock.timers.tick(7000)
+  assert.equal(banner.data.visible, false)
+  assert.equal((await employer('sync')).view.convs[0].unread, 3)
+  show(firstBanner)
+  banner.dismiss()
+  assert.equal(banner.data.visible, false)
+  assert.equal((await employer('sync')).view.convs[0].unread, 3)
+
+  await developer('send', { cid, text: '这是下一条新消息' })
+  await poll()
+  show(home.data.messageNotice)
+  assert.equal(banner.data.visible, true)
+  assert.equal(home.data.messageNotice.preview, '这是下一条新消息')
+  banner.open()
+  assert.equal(visited.pop(), '/pages/chat/index?cid=' + encodeURIComponent(cid))
+  assert.equal(banner.data.visible, false)
+
+  const alternate = await employer('switchRole', { owner: client, existing: false, role: 'provider', name: resume.name,
+    direction: resume.role, accepted: true, confirm: true, policy })
+  assert.equal(alternate.error, undefined)
+  assert.equal(alternate.view.me.role, 'provider')
+  assert.equal((await developer('send', { cid, text: '另一身份的消息' })).error, undefined)
+  await poll()
+  assert.equal(home.data.messageNotice, null)
+  assert.equal(launched.pop(), '/pages/welcome/index')
+  home.onHide()
+  await home.onShow()
+  assert.equal(home.data.messageNotice, null)
+  assert.equal(badges.at(-1), '5')
+  home.onHide()
+  assert.equal((await switchTo(employer, alternate.view.me.id, 'client')).error, undefined)
+  await home.onShow()
+  assert.equal(launched.pop(), '/pages/welcome/index')
+  await home.onShow()
+  assert.equal(home.data.messageNotice, null)
+
+  const nextNeed = (await employer('addNeed', { ...small, title: '第二个网页项目' })).value.id
+  const newChat = (await developer('direct', { needId: nextNeed })).value.id
+  await developer('send', { cid: newChat, text: '第一次联系' })
+  await poll()
+  assert.deepEqual(home.data.messageNotice, { cid: newChat, messageId: 1, sender: resume.name, preview: '第一次联系', count: 1 })
+  await developer('recallText', { cid: newChat, msgId: 1 })
+  await poll()
+  assert.equal(home.data.messageNotice, null)
+})
+
 test('实际客户端响应丢失后重试不重复发布，成功后有意再次发布不合并', async context => {
   const { device, data } = fixture()
   const member = device('lost-reply')

@@ -3,6 +3,7 @@ const store = require('../../../utils/store.js')
 
 Page(live({
   data: {
+    messageNotice: null,
     need: null,
     isMine: false,
     btnText: '立即沟通',
@@ -134,4 +135,4 @@ Page(live({
     this.setData({ sheetShow: false })
     wx.navigateTo({ url: '/pages/chat/index?cid=' + r.id })
   }
-}, true))
+}, true, { messageBanner: true }))

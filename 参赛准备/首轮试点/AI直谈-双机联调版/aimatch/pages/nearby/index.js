@@ -7,6 +7,7 @@ const RADII = [5, 10, 30, 50, 100]
 
 Page(live({
   data: {
+    messageNotice: null,
     kind: 'providers',
     radius: 30,
     radiusOptions: RADII.map(km => ({ km, label: km + ' km' })),
@@ -91,4 +92,4 @@ Page(live({
       : '/pages/company/index?id=' + e.currentTarget.dataset.id
     wx.navigateTo({ url })
   }
-}))
+}, true, { messageBanner: true }))

@@ -1,3 +1,4 @@
+<message-banner notice="{{messageNotice}}" />
 <view wx:if="{{co}}">
   <view class="chd">
     <view class="chd__logo"><profile-photo photo="{{co.avatar}}" initial="{{co.publisher.initial}}"/></view>

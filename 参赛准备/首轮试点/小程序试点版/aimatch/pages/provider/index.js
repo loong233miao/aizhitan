@@ -3,6 +3,7 @@ const store = require('../../utils/store.js')
 
 Page(live({
   data: {
+    messageNotice: null,
     p: null,
     myNeeds: [],
     sheetShow: false,
@@ -96,4 +97,4 @@ Page(live({
       this.sending = false
     }
   }
-}, true))
+}, true, { messageBanner: true }))

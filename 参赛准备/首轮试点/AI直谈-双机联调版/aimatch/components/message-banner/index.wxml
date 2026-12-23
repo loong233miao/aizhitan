@@ -1,0 +1,13 @@
+<view wx:if="{{visible && notice}}" class="message-banner" style="top: {{offset}}px">
+  <button class="message-banner__open" bindtap="open" aria-label="{{notice.sender}}发来新消息，查看会话">
+    <image class="message-banner__icon" src="/assets/me/chat.svg" mode="aspectFit" />
+    <view class="message-banner__text">
+      <view class="message-banner__header">
+        <text class="message-banner__sender">{{notice.sender}}</text>
+        <text class="message-banner__label">{{notice.count > 1 ? notice.count + ' 条新消息' : '新消息'}}</text>
+      </view>
+      <view class="message-banner__preview">{{notice.preview}}</view>
+    </view>
+  </button>
+  <button class="message-banner__close" bindtap="dismiss" aria-label="关闭消息提示">×</button>
+</view>

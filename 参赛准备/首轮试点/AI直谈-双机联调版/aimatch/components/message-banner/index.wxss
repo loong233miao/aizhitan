@@ -1,0 +1,55 @@
+.message-banner {
+  position: fixed;
+  z-index: 55;
+  left: 24rpx;
+  right: 24rpx;
+  margin-top: 14rpx;
+  display: flex;
+  align-items: center;
+  background: #fff;
+  border: 1rpx solid #dceeea;
+  border-radius: 24rpx;
+  box-shadow: 0 10rpx 32rpx rgba(23, 63, 75, .16);
+}
+.message-banner button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.message-banner button::after { border: 0; }
+.message-banner .message-banner__open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 16rpx 0 16rpx 20rpx;
+  text-align: left;
+  line-height: 1.4;
+}
+.message-banner__icon {
+  flex: none;
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 16rpx;
+  background: #e1f6f1;
+}
+.message-banner__text { flex: 1; min-width: 0; }
+.message-banner__header { display: flex; align-items: center; gap: 10rpx; }
+.message-banner__sender, .message-banner__preview {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.message-banner__sender { color: #172829; font-size: 27rpx; font-weight: 600; }
+.message-banner__label { flex: none; color: #007c74; font-size: 22rpx; }
+.message-banner__preview { color: #536466; font-size: 24rpx; }
+.message-banner .message-banner__close {
+  flex: none;
+  width: 88rpx;
+  height: 88rpx;
+  color: #536466;
+  font-size: 38rpx;
+  line-height: 88rpx;
+}

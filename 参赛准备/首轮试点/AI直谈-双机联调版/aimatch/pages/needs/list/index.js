@@ -33,6 +33,7 @@ function buildSelChips (sel) {
 Page(live({
   ...talent.methods,
   data: {
+    messageNotice: null,
     ...talent.data,
     filters: [],
     rankedByProfile: true,
@@ -220,4 +221,4 @@ Page(live({
     const { g, v } = e.currentTarget.dataset
     this.applySelection({ ...this.data.sel, [g]: this.data.sel[g].filter(item => item !== v) })
   }
-}, true))
+}, true, { messageBanner: true }))

@@ -1,3 +1,4 @@
+<message-banner notice="{{messageNotice}}" />
 <view wx:if="{{need}}" class="wrap">
   <view class="hero">
     <view class="hero__title">{{need.title}}</view>

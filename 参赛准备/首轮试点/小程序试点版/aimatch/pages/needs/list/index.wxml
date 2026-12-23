@@ -1,3 +1,4 @@
+<message-banner notice="{{messageNotice}}" offset="{{navTotal}}" />
 <view wx:if="{{!ready}}" class="home-loading">正在加载推荐…</view>
 <block wx:elif="{{isClient}}"><include src="../../providers/list/index.wxml" /></block>
 <block wx:else>

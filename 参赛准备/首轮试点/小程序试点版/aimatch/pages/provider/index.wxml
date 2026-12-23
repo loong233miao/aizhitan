@@ -1,3 +1,4 @@
+<message-banner notice="{{messageNotice}}" />
 <view wx:if="{{p}}">
   <view class="phd">
     <view class="phd__ava" style="background:{{p.avaBg}}"><profile-photo photo="{{p.avatar}}" initial="{{p.initial}}"/></view>

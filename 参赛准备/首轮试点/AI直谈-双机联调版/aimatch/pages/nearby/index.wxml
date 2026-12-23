@@ -1,3 +1,4 @@
+<message-banner notice="{{messageNotice}}" />
 <view class="nearby-page">
   <view class="search-box">
     <input value="{{kw}}" placeholder="{{isClient ? '搜人才、技术或案例' : '搜企业或项目'}}" placeholder-class="search-ph" bindinput="onSearch" />

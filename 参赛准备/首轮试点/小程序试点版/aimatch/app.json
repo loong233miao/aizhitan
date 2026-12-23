@@ -23,7 +23,10 @@
     "pages/nearby/index",
     "pages/me/location/index"
   ],
-  "usingComponents": { "profile-photo": "/components/profile-photo/index" },
+  "usingComponents": {
+    "profile-photo": "/components/profile-photo/index",
+    "message-banner": "/components/message-banner/index"
+  },
   "requiredPrivateInfos": ["getLocation", "chooseLocation"],
   "permission": {
     "scope.userLocation": {
